@@ -4,6 +4,14 @@ DAPtimizer gets a music library ready for portable music players. It resizes alb
 
 ![DAPtimizer in its Dark, Light and Retro themes](Themes.png)
 
+## Download
+
+Get the latest version from [Releases](https://github.com/mitchellmobile/DAPtimizer/releases/latest).
+
+- **Mac:** unzip it and open DAPtimizer. macOS blocks it the first time because it isn't signed with an Apple developer account. Go to System Settings, Privacy & Security, and click **Open Anyway**.
+- **Windows:** unzip it and open `DAPtimizer.exe`. Windows may warn that it doesn't know the app.
+- **Linux:** unpack it and start with `Read me first.txt`. You need to install FFmpeg yourself.
+
 ## Players
 
 | Player | Covers |
