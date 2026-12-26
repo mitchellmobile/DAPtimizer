@@ -1,0 +1,12 @@
+DAPtimizer for Linux (64-bit Intel and AMD computers)
+
+1. Install ffmpeg, which measures the volume of your songs:
+     Ubuntu, Debian, Mint    sudo apt install ffmpeg
+     Fedora                  sudo dnf install ffmpeg-free
+     Arch, Manjaro           sudo pacman -S ffmpeg
+2. Open DAPtimizer in this folder. If a double-click does nothing, open a terminal here and type ./DAPtimizer
+3. To have it in your app menu, run "Add to app menu.sh".
+
+"Check this computer.sh" tests the engine with made-up songs and doesn't touch your music.
+
+This version was built on a Mac and has not been tried on a real Linux computer yet.

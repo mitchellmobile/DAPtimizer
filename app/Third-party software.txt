@@ -1,0 +1,9 @@
+DAPtimizer includes these programs:
+
+FFmpeg     LGPL 2.1 or later   ffmpeg.org           reads audio and measures loudness (unmodified, built by app/get_tools.sh)
+Python     PSF License         python.org           runs the program
+Mutagen    GPL 2.0 or later    github.com/quodlibet/mutagen   reads and writes tags
+Pillow     MIT-CMU             python-pillow.org    resizes pictures
+
+Because Mutagen is under the GPL, anyone you give DAPtimizer to must also be able to get its source code:
+daptimizer.py, players.json and the app folder.

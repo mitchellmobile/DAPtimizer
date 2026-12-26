@@ -1,0 +1,87 @@
+# DAPtimizer
+
+DAPtimizer gets a music library ready for portable music players. It resizes album covers for the player's screen, tidies artist tags, levels the volume, makes playlists, and syncs it all to the player's card.
+
+![DAPtimizer in its Dark, Light and Retro themes](Themes.png)
+
+## Players
+
+| Player | Covers |
+|---|---|
+| Shanling Q2 | 320 px |
+| Fosi Audio DAP Neo | 240 px |
+| Snowsky Echo Mini | 170 px |
+| Android with Poweramp | 720 px |
+
+## What it does
+
+- **Covers:** finds missing ones on Apple Music or Deezer and sizes them for the player.
+- **Artist tags:** can turn "Daft Punk feat. Pharrell Williams" into "Daft Punk", and back again.
+- **Volume leveling:** adds ReplayGain tags. The audio itself is never changed.
+- **Playlists:** make them by hand, import a list, or build one that leans toward hits or deep cuts.
+- **Sync:** shows what it will copy before it touches the card.
+- **Gather music:** copies songs scattered over several folders and drives into one.
+- **Undo** for optimizing runs.
+
+[How to use](How%20to%20use.md) explains every feature.
+
+## Status
+
+| System | Status |
+|---|---|
+| Mac (macOS 15 or later, Apple or Intel) | In use |
+| Windows (64-bit) | Not yet tried on a real computer |
+| Linux (64-bit Intel or AMD) | Not yet tried on a real computer |
+
+The Android and Poweramp settings haven't been tried on a real device either. Try DAPtimizer on a copy of some music first. Reports of what works and what doesn't are welcome in Issues.
+
+## What it sends online
+
+Looking up covers and song popularity sends artist, album and song names to Apple's and Deezer's public search. There are no accounts and no analytics.
+
+## Build it
+
+**Mac:** needs Xcode Command Line Tools, [Homebrew](https://brew.sh) and [uv](https://docs.astral.sh/uv/).
+
+```bash
+./app/build.sh
+```
+
+The first build also makes a small FFmpeg and a private copy of Python in `app/tools`, so it takes longer.
+
+**Windows and Linux:** both are built on a Mac, with the .NET 10 SDK and uv.
+
+```bash
+./desktop/build.sh linux
+```
+
+```bash
+./desktop/build.sh windows
+```
+
+The Windows build also needs a `desktop/tools` folder, which isn't in this repository and has no script yet. It holds:
+
+- `ffmpeg.exe` and its DLLs, from an LGPL shared build at [BtbN/FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds)
+- `python`, a 64-bit Windows Python with Mutagen and Pillow installed
+
+**Command line only:** with uv and FFmpeg installed, this previews changes to a music folder without making any.
+
+```bash
+./daptimizer.py "/path/to/music"
+```
+
+## Test it
+
+The tests use made-up songs and simulated cards. They need FFmpeg.
+
+```bash
+uv run --no-project --python 3.12 --with mutagen==1.47.0 --with "pillow>=11,<13" python -B tests/checks.py
+```
+
+[CLAUDE.md](CLAUDE.md) maps the code and lists the rules changes should follow. The main one: only Sync may write to a player or its card.
+
+## License
+
+DAPtimizer is free software under the [GNU General Public License, version 3](LICENSE) or later. The programs it bundles keep their own licenses, listed in [the Mac list](app/Third-party%20software.txt) and [the Windows and Linux list](desktop/Third-party%20software.txt).
+
+DAPtimizer isn't made or endorsed by the makers of these players.

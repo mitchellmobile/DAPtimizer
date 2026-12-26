@@ -1,0 +1,94 @@
+import Foundation
+
+// Chooses songs for a playlist. No window code here, so it can be tested by itself.
+
+struct Song: Decodable, Identifiable, Hashable {
+    let path, title, artist, album, by: String
+    let genres: [String]
+    let year, secs, disc, track: Int
+    let key: String      // the same for every copy of a song
+    let depth: Double?   // 0 is the artist's biggest hit, 1 the least played
+    let prefer: Int      // lower is the better copy
+    var bytes: Int64? = nil
+    var id: String { path }
+    var folder: String { (path as NSString).deletingLastPathComponent }
+}
+
+struct Recipe: Equatable {
+    var artists: Set<String> = []
+    var genres: Set<String> = []
+    var from = "", to = ""
+    var byTime = false
+    var count = 25, minutes = 60
+    var depth = 0.5
+    var perArtist = 3
+    var skipVersions = true, skipShort = true
+    var inOrder = false
+
+    /// How far the slider is from the middle, 0 to 1. Near the middle popularity is ignored.
+    var pull: Double { max(0, abs(depth - 0.5) * 2 - 0.1) / 0.9 }
+    var usesDepth: Bool { pull > 0 }
+}
+
+private func has(_ s: String, _ pattern: String) -> Bool { s.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
+
+func isVersion(_ s: Song) -> Bool {
+    has(s.title, #"[\(\[][^\)\]]*\b(live|remix|mix|instrumental|a ?cappella|demo|karaoke|alternate|rehearsal|take|outtakes?|rmx)\b"#)
+        || has(s.title, #"\s[-–]\s.*\b(live|remix|instrumental|demo)\b"#)
+        || has(s.album, #"\blive (at|in|from|on)\b|[\(\[]live\b|\bunplugged\b|^live$|\balive \d{4}"#)
+}
+
+func isFiller(_ s: Song) -> Bool { s.secs < 60 || s.secs > 1200 || has(s.title, #"\b(intro|outro|skit|interlude)\b"#) }
+
+/// One copy of each song that fits the choices.
+func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
+    let from = Int(r.from) ?? 0, to = Int(r.to) ?? 0, reach = r.pull * 0.6
+    var best: [String: Song] = [:]
+    for s in songs {
+        if !r.artists.isEmpty && !r.artists.contains(s.artist) { continue }
+        if !r.genres.isEmpty && r.genres.isDisjoint(with: s.genres) { continue }
+        if from > 0 && s.year < from { continue }
+        if to > 0 && (s.year == 0 || s.year > to) { continue }
+        if r.skipVersions && isVersion(s) { continue }
+        if r.skipShort && isFiller(s) { continue }
+        if r.usesDepth {
+            guard let d = s.depth else { continue }
+            if r.depth > 0.5 ? d < reach : d > 1 - reach { continue }
+        }
+        if let b = best[s.key], b.prefer < s.prefer { continue }
+        best[s.key] = s
+    }
+    return best.values.sorted { $0.path < $1.path }
+}
+
+func pick<G: RandomNumberGenerator>(_ pool: [Song], _ r: Recipe, maxSongs: Int, maxFolders: Int, using g: inout G) -> [Song] {
+    let scored = pool.map { s -> (Song, Double) in
+        let d = s.depth ?? 0.5, w = r.usesDepth ? pow(max(0.02, r.depth > 0.5 ? d : 1 - d), r.pull * 5) : 1
+        return (s, -log(Double.random(in: 1e-9..<1, using: &g)) / w)
+    }.sorted { $0.1 < $1.1 }
+    let limit = maxSongs > 0 ? maxSongs : Int.max, goal = r.minutes * 60
+    var out: [Song] = [], total = 0, artists: [String: Int] = [:], folders: Set<String> = []
+    for (s, _) in scored {
+        if out.count >= limit || (r.byTime ? total >= goal - 60 : out.count >= r.count) { break }
+        if r.byTime && total + s.secs > goal + 60 { continue }
+        if r.perArtist > 0 && r.artists.count != 1 && artists[s.artist, default: 0] >= r.perArtist { continue }
+        if maxFolders > 0 && folders.count >= maxFolders && !folders.contains(s.folder) { continue }
+        out.append(s); total += s.secs; artists[s.artist, default: 0] += 1; folders.insert(s.folder)
+    }
+    return r.inOrder ? out.sorted { ($0.year, $0.album, $0.disc, $0.track, $0.path) < ($1.year, $1.album, $1.disc, $1.track, $1.path) } : spread(out, using: &g)
+}
+
+/// Mixes the songs so the same artist doesn't play twice in a row when that can be avoided.
+func spread<G: RandomNumberGenerator>(_ songs: [Song], using g: inout G) -> [Song] {
+    var left = Dictionary(grouping: songs.shuffled(using: &g), by: \.artist), out: [Song] = []
+    while out.count < songs.count {
+        let rest = songs.count - out.count, last = out.last?.artist
+        let names = left.keys.sorted().filter { $0 != last }
+        let crowded = names.first { left[$0]!.count * 2 > rest }
+        // Choose by songs left, so big and small artists are spread evenly
+        let name = crowded ?? names.flatMap { n in Array(repeating: n, count: left[n]!.count) }.randomElement(using: &g) ?? last!
+        out.append(left[name]!.removeLast())
+        if left[name]!.isEmpty { left[name] = nil }
+    }
+    return out
+}

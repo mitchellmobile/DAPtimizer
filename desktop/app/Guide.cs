@@ -1,0 +1,104 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Threading;
+using static DAPtimizer.Ui;
+
+namespace DAPtimizer;
+
+/// The guide shown the first time the app opens. It walks through the real window, one part at a time.
+public class Guide : Panel
+{
+    record Step(string? Spot, string Icon, string Title, string Text, Filter? Page = null);
+    static readonly Step[] steps =
+    [
+        new(null, "hand", "Welcome to DAPtimizer", "It gets your music ready for your player: covers that fit its screen, cleaner artist names and even volume. This guide takes about a minute, and nothing changes while you're in it."),
+        new("player", "headphones", "Set up your DAP", "Give your player a name and pick its model. If you have more than one, add each of them here. The app remembers their settings and music, and fits songs to each one as it copies them.", Filter.All),
+        new("folder", "folder", "Choose your music folder", "This is your library, on this computer or another drive. Don't pick the player itself.", Filter.All),
+        new("gather", "gather", "Music in several places?", "If your songs are spread over different folders and drives, this page finds them and copies them into one tidy folder. The originals stay where they are. Skip it if your music is already together.", Filter.Gather),
+        new("optimize", "sliders", "Choose what gets optimized", "Covers, artist names and tags are set for each DAP. Looking for missing covers and volume are for your whole library. The usual choices are already on, so you can leave it as it is and come back later.", Filter.Options),
+        new("albums", "grid", "Check your albums", "Click an album to see what it needs, with every song and its current tags. Choose Cover lets you pick another cover or use your own picture, and Combine Discs joins the discs of one album.", Filter.All),
+        new("bar", "wand", "Optimize", "When albums need work, an Optimize All button appears here. It resizes covers, finds missing ones and levels the volume. The sound itself isn't changed, and Undo Last Run puts everything back.", Filter.All),
+        new("sidebar", "person", "Move music between artists", "Drag an artist or an album onto another artist here to change who it's listed under. You can also right-click and choose Change Artist.", Filter.All),
+        new("page", "list", "Make playlists", "Let the app pick songs, from hits to deep cuts, or build your own: drag songs, albums or artists onto New playlist in the sidebar. You can also right-click them, or import a list. Sync to Player puts one on your player.", Filter.New),
+        new("options", "sync", "Sync to your player", "Connect the player or its card and say which DAP it's for. After that, the app loads that DAP by itself. Choose what to copy and click Check the Card. You see every change before anything is copied. If the card comes loose, Resume picks up where it stopped.", Filter.Sync),
+        new("switches", "switches", "Three switches for each player", "Track what's synced shows what's on your DAP, what isn't, and what's waiting to sync. Sync automatically starts when you connect it. Bring music in copies songs from the player to your library. Set each one the way you like.", Filter.Sync),
+        new("settings", "gear", "Make it yours", "Click the gear to choose how the app looks: Dark, Light or Retro.", Filter.All),
+        new(null, "checked", "You're ready", "Start by setting up your DAP and choosing your music folder. To see this again, click the i button at the top right."),
+    ];
+
+    public static bool Showing { get; private set; }
+    readonly Window window;
+    readonly Shade shade;
+    readonly Dictionary<string, Control> spots = [];
+    int at = -1; Filter before = Filter.Needs; Rect? hole; Border? card;
+
+    public Guide(Window w) { window = w; shade = new(this); IsVisible = false; Focusable = true; Background = Brushes.Transparent; w.SizeChanged += (_, _) => Update(); }
+
+    /// Marks a part of the window that a step points at.
+    public T Spot<T>(string id, T c) where T : Control { spots[id] = c; return c; }
+
+    public void Start() { if (at >= 0) return; before = App.Store.Filter; Go(0); }
+
+    public void Go(int n)
+    {
+        if (n < 0 || n >= steps.Length) { End(); return; }
+        at = n; Showing = IsVisible = true;
+        if (steps[n].Page is { } p) App.Store.Filter = p;
+        var s = steps[n]; var last = n == steps.Length - 1;
+        var next = Button(last ? "Done" : n == 0 ? "Start" : "Next", () => Go(at + 1), "warm"); next.IsDefault = true;
+        var skip = last ? null : Button("Skip", End, "plain"); if (skip != null) skip.IsCancel = true;
+        card = new Border
+        {
+            Width = 350, Padding = new(20), CornerRadius = R(14), Background = Raised, BorderBrush = Line, BorderThickness = new(1), BoxShadow = BoxShadows.Parse("0 8 24 0 #90000000"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
+            Child = Col(12, Row(12, Icon(s.Icon, 21, Amber), Text(s.Title, 16, bold: true)), Text(s.Text, color: Soft, wrap: true), Wide(Text($"{n + 1} of {steps.Length}", 11.5, Soft), skip, n == 0 ? null : Button("Back", () => Go(at - 1)), next)),
+        }.Named("Guide: " + s.Title);
+        KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
+        Children.Clear(); Children.Add(shade); Children.Add(card);
+        App.Changed();
+        Dispatcher.UIThread.Post(() => { if (s.Spot != null && spots.TryGetValue(s.Spot, out var c)) c.BringIntoView(); Update(); next.Focus(); }, DispatcherPriority.ContextIdle);
+    }
+
+    void End()
+    {
+        at = -1; Showing = IsVisible = false; Children.Clear(); card = null;
+        Settings.Now.GuideSeen = true; Settings.Now.Save();
+        App.Store.Filter = before;
+        App.Changed();
+        _ = App.Cards.Watch();  // a player connected during the guide
+    }
+
+    /// Finds the part the step is about, then puts the card beside it, wherever there's room.
+    public void Update()
+    {
+        if (at < 0 || card == null) return;
+        var size = window.ClientSize;
+        hole = steps[at].Spot is { } id && spots.TryGetValue(id, out var c) && c.IsEffectivelyVisible && c.TranslatePoint(default, window) is { } p ? new Rect(p, c.Bounds.Size).Inflate(6).Intersect(new Rect(size).Deflate(3)) : null;
+        if (hole is { Width: < 8 } or { Height: < 8 }) hole = null;
+        card.Measure(new(card.Width, size.Height));
+        double w = card.Width, h = card.DesiredSize.Height, gap = 16, x = (size.Width - w) / 2, y = (size.Height - h) / 2;
+        if (hole is { } r)
+        {
+            y = Math.Clamp(r.Center.Y - h / 2, 16, Math.Max(16, size.Height - h - 16));
+            if (r.Right + gap + w + 12 < size.Width) x = r.Right + gap;
+            else if (r.Left - gap - w - 12 > 0) x = r.Left - gap - w;
+            else if (r.Top - gap - h > 0) { x = r.Center.X - w / 2; y = r.Top - gap - h; }
+            else { x = r.Center.X - w / 2; y = r.Center.Y - h / 2; }
+        }
+        card.Margin = new(Math.Clamp(x, 12, Math.Max(12, size.Width - w - 12)), y, 0, 0);
+        shade.InvalidateVisual();
+    }
+
+    /// Darkens everything except the part the step is about.
+    class Shade(Guide guide) : Control
+    {
+        public override void Render(DrawingContext d)
+        {
+            Geometry all = new RectangleGeometry(new(Bounds.Size));
+            if (guide.hole is { } r) { all = new CombinedGeometry(GeometryCombineMode.Exclude, all, new RectangleGeometry(r, 12, 12)); d.DrawRectangle(null, new Pen(Amber, 2), new RoundedRect(r, 12)); }
+            d.DrawGeometry(new SolidColorBrush(Color.Parse("#A8000000")), null, all);
+        }
+    }
+}

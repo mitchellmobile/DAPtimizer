@@ -1,0 +1,22 @@
+# Built apps
+/DAPtimizer.app/
+/desktop/DAPtimizer for Windows*
+/desktop/DAPtimizer for Linux*
+bin/
+obj/
+
+# Bundled programs, made or downloaded when building
+/app/tools/
+/desktop/tools/
+/desktop/linux/python/
+
+# Python and macOS leftovers
+__pycache__/
+*.pyc
+.ruff_cache/
+.DS_Store
+._*
+
+# Personal settings
+.claude/
+CLAUDE.local.md

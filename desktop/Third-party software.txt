@@ -1,0 +1,10 @@
+DAPtimizer includes these programs:
+
+FFmpeg     LGPL             ffmpeg.org           reads audio and measures loudness (Windows build from github.com/BtbN/FFmpeg-Builds; on Linux you install it yourself)
+Python     PSF License      python.org           runs the engine
+Mutagen    GPL 2.0 or later github.com/quodlibet/mutagen   reads and writes tags
+Pillow     MIT-CMU          python-pillow.org    resizes pictures
+.NET       MIT              dotnet.microsoft.com runs the window
+Avalonia   MIT              avaloniaui.net       draws the window (with SkiaSharp and HarfBuzzSharp, MIT)
+
+Because Mutagen is under the GPL, anyone you give DAPtimizer to must also be able to get its source code.

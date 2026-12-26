@@ -1,0 +1,361 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Templates;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using Avalonia.Themes.Fluent;
+using Avalonia.Threading;
+using static DAPtimizer.Ui;
+
+namespace DAPtimizer;
+
+public class TheApp : Application
+{
+    public override void Initialize()
+    {
+        Styles.Add(new FluentTheme());
+        Look.Set(Settings.Now.Theme, false);
+    }
+    public override void OnFrameworkInitializationCompleted()
+    {
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime d) { var w = new MainWindow(); d.MainWindow = w; w.Begin(); }
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    [STAThread]
+    public static void Main(string[] args)
+    {
+        using var one = new Mutex(true, (OperatingSystem.IsLinux() ? "Global\\" : "") + "DAPtimizer-app", out var first);
+        if (!first) return;  // it's open already, and two copies would get in each other's way
+        AppBuilder.Configure<TheApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
+    }
+}
+
+record SideRow(string Label, string Icon, int Count, Filter? Filter, SavedList? List = null);
+
+public class MainWindow : Window
+{
+    readonly Action update;
+    readonly Panel layers = new();
+    readonly TextBox search = new() { Width = 230, VerticalAlignment = VerticalAlignment.Center };
+    readonly ListBox side = new() { Background = Clear, BorderThickness = new(0), Padding = new(0, 0, 0, 10) };
+    readonly Guide guide;
+    bool queued;
+    object? sideKey;
+    DispatcherTimer? timer;
+
+    public MainWindow()
+    {
+        Title = "DAPtimizer"; Background = Back; MinWidth = 960; MinHeight = 600; Foreground = Bright; FontSize = 14;
+        Width = Settings.Now.Width; Height = Settings.Now.Height;
+        try { Icon = new(AssetLoader.Open(new("avares://DAPtimizer/icon.png"))); } catch (Exception x) when (x is FileNotFoundException or InvalidOperationException) { }
+        guide = new(this);
+        App.Changed = () => { App.Themed?.Invoke(); if (queued) return; queued = true; Dispatcher.UIThread.Post(() => { queued = false; Show_(); }, DispatcherPriority.Background); };
+        App.Ask = Ask; App.ShowReport = r => _ = Report(r); App.ShowMove = m => _ = AskMove(m);
+        App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show);
+        App.EditDap = (d, c) => Profiles.Edit(d, c, Show); App.AskWhose = c => Profiles.Whose(c, Show);
+        (var root, update) = Part.Root(() => Look.Now, Window_);
+        layers.Children.Add(root);
+        layers.Children.Add(new Part(() => (App.Lists.Notice, Look.Now), NoticeView));
+        layers.Children.Add(new Part(() => (Engine.Slow > 0, Look.Now), () => Engine.Slow == 0 ? null : SlowView()));
+        layers.Children.Add(guide);
+        notice = (Part)layers.Children[1]; slow = (Part)layers.Children[2];
+        Content = layers;
+        search.TextChanged += (_, _) => { if (App.Store.Search == (search.Text ?? "")) return; App.Store.Search = search.Text ?? ""; App.Changed(); };
+        KeyDown += async (_, e) =>
+        {
+            if (dialog != null || Guide.Showing) return;
+            var ctrl = e.KeyModifiers == KeyModifiers.Control;
+            if (ctrl && e.Key == Key.O) { e.Handled = true; await ChooseFolder(); }
+            else if (ctrl && e.Key == Key.F) { e.Handled = true; search.Focus(); }
+            else if (e.Key == Key.F5 && App.Store.Phase == Phase.Idle) { e.Handled = true; await App.Store.Scan(); }
+        };
+        Closing += OnClosing;
+        side.Classes.Add("side");
+        side.ItemTemplate = new FuncDataTemplate<SideRow>((r, _) => r == null ? null : SideView(r), false);
+        side.ContainerPrepared += (_, e) => { if (e.Container is ListBoxItem i && side.Items[e.Index] is SideRow r) { i.IsEnabled = r.Filter != null; i.Opacity = 1; } };
+        side.SelectionChanged += (_, _) => { if (side.SelectedItem is SideRow { Filter: { } f }) App.Store.Filter = f; };
+    }
+    readonly Part notice, slow;
+
+    static Control SlowView() => new Border
+    {
+        Width = 420, Padding = new(14), Margin = new(0, 12, 0, 0), CornerRadius = R(12), Background = Raised, BorderBrush = Line, BorderThickness = new(1),
+        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
+        Child = new Grid { ColumnDefinitions = new("30,*") }.With(Icon("warning", 17, Amber).At(new(0, 1, 0, 0)), Col(3, Text("Waiting for a drive", 13, medium: true),
+            Text("Your music folder or card is slow to answer. It may be waking up, or files kept in the cloud may still be downloading.", 12, Soft, wrap: true)).In(1)),
+    };
+
+    public async void Begin()
+    {
+        if (!Settings.Now.GuideSeen) guide.Start();
+        App.Store.SettingsChanged();
+        await App.Cards.Watch();
+        var drives = await Task.Run(Computer.Drives); var looking = false;
+        timer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, async (_, _) =>
+        {
+            if (looking) return;
+            looking = true;
+            var now = await Task.Run(Computer.Drives);
+            looking = false;
+            if (now == drives && (now == App.Cards.DrivesThen || App.Cards.Busy != null)) return;
+            drives = now;
+            await Task.Delay(1000);
+            while (App.Cards.Busy != null) await Task.Delay(300);
+            await App.Cards.Watch();
+        });
+        timer.Start();
+    }
+
+    /// Finishes the song it's on before the app closes, so nothing is left half done.
+    async void OnClosing(object? _, WindowClosingEventArgs e)
+    {
+        if (WindowState == WindowState.Normal) { Settings.Now.Width = Width; Settings.Now.Height = Height; Settings.Now.Save(); }
+        if (App.Store.Phase != Phase.Working && !App.Cards.Copying && !App.Places.Copying) return;
+        e.Cancel = true;
+        if (App.Closing) return;
+        App.Closing = true;
+        App.Store.Stop(); App.Cards.Stop(); App.Places.Stop();
+        while (App.Store.Phase == Phase.Working || App.Cards.Copying || App.Places.Copying) await Task.Delay(100);
+        Close();
+    }
+
+    public void Show_()
+    {
+        reshape?.Invoke();
+        update(); notice.Update(); slow.Update(); guide.Update();
+        if ((search.Text ?? "") != App.Store.Search) search.Text = App.Store.Search;
+        search.PlaceholderText = App.Store.Filter.IsPlaylist ? "Add a song" : "Album or artist";
+        ShowSide();
+    }
+
+    public async Task ChooseFolder()
+    {
+        if (App.Store.Phase == Phase.Working) return;
+        var start = await StorageProvider.TryGetFolderFromPathAsync(App.Store.Folder ?? Environment.GetFolderPath(Environment.SpecialFolder.MyMusic));
+        var got = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose the folder that holds your music. Don't choose your player.", SuggestedStartLocation = start });
+        if (got.Count > 0 && got[0].TryGetLocalPath() is { } p) App.Store.ChooseFolder(p);
+    }
+
+    // ---------- the window ----------
+    Control Window_()
+    {
+        var g = new Grid { ColumnDefinitions = new("284,*") };
+        var left = new DockPanel { Background = Side };
+        var card = PlayerCard(); DockPanel.SetDock(card, Dock.Top);
+        left.Children.Add(card); left.Children.Add(guide.Spot("sidebar", side.Loose()));
+        sideKey = null;  // its rows are made again, in the shapes of the theme
+        var right = new DockPanel();
+        var top = TopBar(); DockPanel.SetDock(top, Dock.Top);
+        right.Children.Add(top);
+        right.Children.Add(new Part(() => App.Store.Filter.IsPlaylist ? 1 : App.Store.Filter.Page switch { Page.Sync => 2, Page.Gather => 3, Page.Options => 4, _ => 0 }, () => App.Store.Filter.IsPlaylist ? new PlaylistPage(guide, this) : App.Store.Filter.Page == Page.Sync ? new SyncPage(guide) : App.Store.Filter.Page == Page.Gather ? new GatherPage(guide, this) : App.Store.Filter.Page == Page.Options ? new OptimizePage(guide) : new AlbumPage(guide, this)));
+        Grid.SetColumn(right, 1);
+        g.Children.Add(left); g.Children.Add(right);
+        return g;
+    }
+
+    Control TopBar()
+    {
+        var title = new Part(() => (App.Store.Filter, App.Lists.Saved), () => Text(App.Store.Filter.Page switch
+        {
+            Page.All => "All albums", Page.Needs => "Needs work", Page.Ready => "Ready", Page.Attention => "Needs attention", Page.Skipped => "Not included", Page.Artist => App.Store.Filter.Name,
+            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
+        }, 17, bold: true));
+        var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options ? null : Row(4,
+            Ui.Button(Icon("undo"), ConfirmUndo, "plain").Named("Undo last run", "Undo the last run").If(App.Store.UndoDate != null && App.Store.Phase == Phase.Idle),
+            Ui.Button(Icon("refresh"), App.Store.Scan, "plain").Named("Check again", "Check the library again (F5)").If(App.Store.Phase == Phase.Idle && App.Store.Folder != null)));
+        var help = Ui.Button(Icon("info"), guide.Start, "plain").Named("Show the guide", "Show the guide");
+        var gear = guide.Spot("settings", Ui.Button(Icon("gear"), OpenSettings, "plain").Named("Settings", "Settings"));
+        return new Border { Background = Look.Now.Bright || Look.Retro ? BarBack : Clear, Height = 56, Padding = new(24, 0, 16, 0), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Wide(title, tools, search.Loose().Named("Search"), help, gear) };
+    }
+
+    public async Task OpenSettings() { await Show(Look.Page, 700); App.Themed = null; }
+
+    async Task ConfirmUndo()
+    {
+        if (await Ask("Undo the last run?", $"This puts back {Say.Plural(App.Store.UndoFiles, "file")} from {App.Store.UndoneWhen}. " + (App.Store.UndoOlder ? "This run is from an older version of the app, so any later edits to the same covers and tags are lost." : "Covers and tags you've changed since then are kept."), ["Undo", "Cancel"]) == "Undo") await App.Store.Undo();
+    }
+
+    Control PlayerCard()
+    {
+        var info = Ui.Button(Icon("info", 15, Soft), () => { }, "plain").Named("About this DAP's settings");
+        info.Flyout = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop };
+        ((Flyout)info.Flyout).Opening += (_, _) => ((Flyout)info.Flyout).Content = Col(8, Text(App.Store.Player.Name, 14, bold: true), Text(App.Store.Player.Note, 13, wrap: true)).At(new(6)).Wid(290);
+        return new Border
+        {
+            Background = Look.Retro ? Avalonia.Media.Brushes.Black : Look.Now.Bright ? Raised : Fill, BorderBrush = Line, BorderThickness = new(Look.Now.Bright || Look.Retro ? 1 : 0), [Avalonia.Controls.Documents.TextElement.ForegroundProperty] = Look.Retro ? Amber : Bright, CornerRadius = R(12), Padding = new(14), Margin = new(10, 12, 10, 8),
+            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder), () => Col(12,
+                Wide(Text("Your DAP", 12.6, Soft, medium: true), info.Loose()),
+                guide.Spot("player", Col(8, Choose("Your DAP", Daps.List, d => d.Id == Daps.Now.Id, d => Daps.Load(d.Id)).Wide_().If(!App.Cards.Copying),
+                    Row(8, Ui.Button("Edit\u2026", () => App.EditDap(Daps.Now, null), "small").Named("Edit this DAP"), Ui.Button("Add a DAP\u2026", () => App.EditDap(Daps.Another(), null), "small").Named("Add a DAP")))),
+                Col(3, Text(Daps.Now.Covers ? $"Covers up to {Daps.Now.CoverSize} px" : "Covers as in your library", 13.6, medium: true), Text(Daps.Now.Name.Contains(Daps.Now.Player.Name) ? Daps.Now.Player.Screen + " screen" : Daps.Now.Player.Name, 12.6, Soft)),
+                Divider(),
+                guide.Spot("folder", Wide(Col(2, Text("Music folder", 13.6, medium: true), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 12.6, Soft)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music"))).If(App.Store.Phase != Phase.Working)),
+        };
+    }
+
+    // ---------- the sidebar ----------
+    void ShowSide()
+    {
+        var s = App.Store; var draft = App.Lists.Draft(Filter.New).Entries.Count;
+        var key = (s.Albums, s.Skipped, s.Folder, App.Lists.Saved, draft);
+        if (!Equals(key, sideKey))
+        {
+            sideKey = key;
+            List<SideRow> l = [new("Library", "", 0, null), new("Needs work", "wand", s.Needs.Length, Filter.Needs), new("Ready", "checked", s.Ready.Length, new(Page.Ready))];
+            if (s.Attention.Length > 0) l.Add(new("Needs attention", "warning", s.Attention.Length, new(Page.Attention)));
+            if (s.Skipped.Length > 0) l.Add(new("Not included", "minus", s.Skipped.Length, new(Page.Skipped)));
+            l.Add(new("All albums", "grid", s.Albums.Length, Filter.All));
+            l.Add(new("Gather music", "gather", 0, Filter.Gather));
+            l.Add(new("Optimization settings", "sliders", 0, Filter.Options));
+            if (s.Folder != null)
+            {
+                l.AddRange([new("Player", "", 0, null), new("Sync", "sync", 0, Filter.Sync), new("Playlists", "", 0, null), new("New playlist", "plus", draft, Filter.New), new("Import a list", "import", 0, Filter.Import)]);
+                l.AddRange(App.Lists.Saved.Select(x => new SideRow(x.Name, "list", x.Paths.Length, new(Page.Playlist, x.File), x)));
+            }
+            if (s.Albums.Length > 0) l.Add(new("Artists", "", 0, null));
+            l.AddRange(s.Artists.Select(a => new SideRow(a, "", 0, new(Page.Artist, a))));
+            var at = side.Scroll?.Offset ?? default;
+            side.ItemsSource = l;
+            if (at.Y > 0) Dispatcher.UIThread.Post(() => { if (side.Scroll is ScrollViewer v) v.Offset = at; }, DispatcherPriority.Loaded);
+        }
+        var row = side.Items.OfType<SideRow>().FirstOrDefault(r => r.Filter == s.Filter);
+        if (!Equals(side.SelectedItem, row)) side.SelectedItem = row;
+    }
+
+    Control SideView(SideRow r)
+    {
+        if (r.Filter == null) return Text(r.Label, 12.6, Soft, bold: true).At(new(8, 14, 8, 4));
+        var name = Text(r.Label, 14.2, medium: true);
+        var row = Wide(r.Icon == "" ? name : new Grid { ColumnDefinitions = new("30,*") }.With(Icon(r.Icon, 18, Amber).LeftSide(), name.In(1)), r.Count > 0 ? Text(r.Count.ToString("N0"), 12.6, Soft, medium: true) : null);
+        var b = new Border { Child = row, Padding = new(8, 6), CornerRadius = R(7), Background = Clear };
+        if (r.Filter.Page == Page.Artist)
+        {
+            Move All() => new([.. App.Store.Albums.Where(a => a.Artist == r.Label).SelectMany(a => a.Songs)], r.Label, r.Label);
+            b.TakesArtist(r.Label).Drags(All).Menu(() => [AddToPlaylist(() => All().Songs), ChangeArtist(All)]);
+        }
+        else if (r.Filter.Page is Page.NewPlaylist or Page.Playlist) b.Takes(x => x is Move, (x, _) => App.Lists.Add(((Move)x).Songs, r.Filter));
+        if (r.List is { } l) b.Menu(() => [Item("Sync to Player", () => _ = App.Cards.Send(l)), Ui.Show(Computer.Full(App.Store.Folder, l.File)), Item("Move to " + Computer.Bin, () => _ = App.Lists.Trash(l))]);
+        return b;
+    }
+
+    Control? NoticeView()
+    {
+        if (App.Lists.Notice is not { } n) return null;
+        return new Border
+        {
+            Background = Raised, BorderBrush = Line, BorderThickness = new(1), CornerRadius = R(20), Padding = new(18, 12), Margin = new(20, 0, 20, 84), MaxWidth = 560, BoxShadow = BoxShadows.Parse("0 6 16 0 #80000000"),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom,
+            Child = Wide(Text(n.Text, wrap: true), n.Undo == null ? null : Ui.Button("Undo", () => { n.Undo(); App.Lists.Notice = null; App.Changed(); }, "link")),
+        };
+    }
+
+    // ---------- questions ----------
+    Control? dialog; Action? reshape;
+    readonly Queue<(Control, TaskCompletionSource)> later = [];
+
+    /// Shows a panel in the middle of the window. One at a time, the rest wait.
+    async Task Show(Func<Action, Control> make, double width = 430)
+    {
+        while (dialog != null) await Task.Delay(100);
+        var done = new TaskCompletionSource();
+        var before = FocusManager?.GetFocusedElement();
+        var box = new Border { Child = make(() => done.TrySetResult()), Width = width, Padding = new(26), Background = Raised, CornerRadius = R(14), BorderBrush = Line, BorderThickness = new(1), BoxShadow = BoxShadows.Parse("0 12 40 0 #A0000000"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        var was = Look.Now;
+        void Reshape() { if (was == Look.Now) return; was = Look.Now; box.CornerRadius = R(14); }  // the theme can change while Settings is open
+        reshape = Reshape;
+        dialog = new Panel { Background = new SolidColorBrush(Color.Parse("#99000000")), Children = { box } };
+        KeyboardNavigation.SetTabNavigation(dialog, KeyboardNavigationMode.Cycle);
+        layers.Children[0].IsEnabled = false;
+        layers.Children.Add(dialog);
+        Dispatcher.UIThread.Post(() => FirstButton(box)?.Focus(), DispatcherPriority.Loaded);
+        await done.Task;
+        layers.Children.Remove(dialog); dialog = null; reshape = null;
+        layers.Children[0].IsEnabled = true;
+        before?.Focus();
+    }
+    static Control? FirstButton(Control c) => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(c).OfType<Control>().FirstOrDefault(x => x is TextBox or Avalonia.Controls.Button);
+
+    /// The first button is the main one. Escape picks Cancel or Later, or the only button.
+    async Task<string?> Ask(string title, string text, string[] buttons)
+    {
+        string? picked = null;
+        await Show(close =>
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+            foreach (var b in buttons.Reverse())
+            {
+                var x = Ui.Button(b, () => { picked = b; close(); }, b == buttons[0] ? "warm" : "");
+                x.IsDefault = b == buttons[0]; x.IsCancel = buttons.Length == 1 || b is "Cancel" or "Later" || b == "OK";
+                row.Children.Add(x);
+            }
+            return Col(14, Text(title, 17, bold: true, wrap: true), new ScrollViewer { MaxHeight = 300, Content = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Foreground = Soft } }, row);
+        });
+        return picked;
+    }
+
+    async Task Report(Report r) => await Show(close =>
+    {
+        var s = r.Undone ? $"{Say.Plural(r.Changed, "file")} put back." + (r.Stopped ? " Undo again to put back the rest." : "")
+            : $"{Say.Plural(r.Changed, "song")} updated." + (r.Covers > 0 ? $" {Say.Plural(r.Covers, "new cover")} found." : "") + (r.Stopped ? " The rest are unchanged." : "");
+        var ok = Ui.Button("Done", close, "warm"); ok.IsDefault = ok.IsCancel = true; ok.HorizontalAlignment = HorizontalAlignment.Center;
+        var head = Message(r.Problems.Length == 0 ? "checked" : "warning", r.Stopped ? "Stopped" : r.Undone ? "Changes undone" : "All done", s).At(new(0));
+        return Col(16, head, r.Problems.Length == 0 ? null : new Border { Background = Fill, CornerRadius = R(10), Child = new ScrollViewer { MaxHeight = 190, Content = new SelectableTextBlock { Text = string.Join("\n\n", r.Problems), FontSize = 13, TextWrapping = TextWrapping.Wrap, Margin = new(12) } } }, ok);
+    });
+
+    /// Says what will change before anything does.
+    async Task AskMove(Move m)
+    {
+        if (m.Songs.Length == 0) return;
+        string? to = null;
+        await Show(close =>
+        {
+            var name = new TextBox { PlaceholderText = "Artist" }.Named("Artist");
+            var known = new StackPanel(); var what = Text("", color: Soft, wrap: true); var wait = Text("Wait for the sync page to finish first.", color: Amber, wrap: true);
+            string To() => (m.To ?? name.Text ?? "").Trim();
+            var go = Ui.Button("Change Artist", () => { to = To(); close(); }, "warm"); go.IsDefault = true;
+            var cancel = Ui.Button("Cancel", close); cancel.IsCancel = true;
+            void Fresh()
+            {
+                var t = To();
+                what.Text = $"The artist and album artist of {Say.Plural(m.Songs.Length, "song")} will change from {m.From}{(t == "" ? "" : " to " + t)}. Guests in the artist tag and song titles are kept. The files stay in their folders, and you can undo this.";
+                wait.IsVisible = App.Cards.Working;
+                go.IsEnabled = t != "" && t != m.From && !App.Cards.Working && App.Store.Phase == Phase.Idle;
+                known.Children.Clear();
+                if (m.To == null && t != "") foreach (var a in App.Store.Artists.Where(a => Say.Has(a, t) && a != t && a != m.From).Take(4)) known.Children.Add(Ui.Button(a, () => name.Text = a, "link"));
+            }
+            name.TextChanged += (_, _) => Fresh();
+            Fresh();
+            var tick = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { if (wait.IsVisible != (App.Cards.Working) || !go.IsEnabled) Fresh(); });
+            what.AttachedToVisualTree += (_, _) => tick.Start(); what.DetachedFromVisualTree += (_, _) => tick.Stop();
+            return Col(14, Text(m.To == null ? $"Change the artist of {m.Name}" : $"Move {m.Name} to {m.To}?", 17, bold: true, wrap: true), m.To == null ? name : null, m.To == null ? known : null, what, wait,
+                new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right }.With(cancel, go));
+        });
+        if (to == null || App.Store.Folder is not { } folder) return;
+        var paths = m.Songs.Select(p => Computer.Rel(folder, p)).ToHashSet();
+        string[][] albums = [.. App.Lists.Songs.Where(s => paths.Contains(s.Path)).Select(s => (s.AlbumKey, New: to + "\u0001" + s.Album)).Distinct().Select(x => (string[])[x.AlbumKey, x.New])];
+        var was = App.Store.Filter;
+        await App.Store.ChangeArtist(m, to, albums);
+        string[] add = [.. albums.Where(a => App.Cards.Picks.Contains(a[0])).Select(a => a[1])];
+        if (!App.Cards.Everything && add.Length > 0) App.Cards.Set(() => App.Cards.Picks = [.. App.Cards.Picks, .. add]);
+        else { App.Cards.Plan = null; App.Cards.Refresh(); }
+        if (was.Page == Page.Artist && App.Store.Filter == was && !App.Store.Artists.Contains(was.Name)) App.Store.Filter = new(Page.Artist, to);
+    }
+}
+
+static class Lay
+{
+    public static T Wid<T>(this T c, double w) where T : Layoutable { c.Width = w; return c; }
+    public static T Wide_<T>(this T c) where T : Layoutable { c.HorizontalAlignment = HorizontalAlignment.Stretch; return c; }
+    public static T LeftSide<T>(this T c) where T : Layoutable { c.HorizontalAlignment = HorizontalAlignment.Left; return c; }
+    public static T In<T>(this T c, int column) where T : Control { Grid.SetColumn(c, column); return c; }
+    /// Takes a control that is used again out of where it was before.
+    public static T Loose<T>(this T c) where T : Control { switch (c.Parent) { case Panel p: p.Children.Remove(c); break; case Decorator d: d.Child = null; break; } return c; }
+}

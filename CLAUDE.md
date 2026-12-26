@@ -1,0 +1,86 @@
+# DAPtimizer
+
+Gets a music library ready for portable players (covers, artist tags, volume leveling), makes playlists, and syncs to the player's card. It's for the user and for other owners of these players. `How to use.md` is the user guide and describes how every feature should behave.
+
+One Python engine does the work. Two apps run it as a subprocess and read one JSON object per line from stdout: SwiftUI on the Mac (`app/`), and C# with Avalonia on Windows and Linux (`desktop/`).
+
+## Searching
+
+Only about 40 files here are ours. The rest is bundled Python and build output, so search these paths and not the whole folder:
+
+```
+*.py players.json app/*.swift app/*.sh desktop/app/*.cs desktop/check/*.cs desktop/*.sh desktop/self_test.py tests/
+```
+
+Skip `app/tools`, `desktop/tools`, `desktop/linux/python`, any `bin` or `obj`, `DAPtimizer.app` and `desktop/DAPtimizer for *`. The big files are 900 to 1,500 lines: find the function first, then read that part.
+
+## Engine
+
+| File | Does |
+|---|---|
+| `daptimizer.py` | Covers, artist tags, ReplayGain, undo journal, library scan. Also the command line tool. The other engine files import it as `q` |
+| `playlists.py` | Song index, Deezer popularity, list import, saving in each player's format |
+| `sync.py` | Finds cards, plans and copies to them, sync log, brings music in from a player |
+| `fit.py` | Fits a song to one DAP while Sync copies it (cover size, artist names, tag fixes) and keeps the ready-made covers per size |
+| `organize.py` | Gather music: copies songs from several places into one folder, with undo |
+| `host.py` | Everything that depends on the operating system. Mac, Windows and Linux versions of the same functions |
+| `players.json` | Player profiles: cover size, notes, playlist formats per firmware |
+
+## Apps
+
+The same feature usually lives in both apps, so a change to one normally needs the other.
+
+| Feature | Mac `app/` | Windows and Linux `desktop/app/` |
+|---|---|---|
+| Main window, sidebar, running the engine | `DAPtimizer.swift` | `Main.cs`, `Library.cs`, `Engine.cs` |
+| Saved DAPs, their settings and cards | `Profiles.swift` | `Profiles.cs` |
+| Album grid and details | `DAPtimizer.swift`, `Tags.swift` | `Albums.cs` |
+| Choosing covers, combining discs, optimization settings page | `Optimize.swift` | `Optimize.cs` |
+| Playlists | `Playlists.swift`, `Add.swift` | `Playlists.cs`, `PlaylistPage.cs` |
+| Choosing songs for a playlist | `PlaylistPicker.swift` | `Mix.cs` |
+| Sync | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
+| Gather music | `Gather.swift` | `Gather.cs` |
+| Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |
+| Themes | `Theme.swift` | `Look.cs`, `Ui.cs` (shared controls) |
+| First-run guide | `Tour.swift` | `Guide.cs` |
+| Data types | in each file | `Model.cs` |
+
+A new Swift file must be added to the `swiftc` line in `app/build.sh`. A new engine file must be added to the `cp` line there; the desktop build picks up `*.py` by itself.
+
+## Build
+
+- **Mac:** `./app/build.sh` replaces `DAPtimizer.app` in this folder. Check its output for `error:`. Plain `swiftc -typecheck` reports false macro errors.
+- **Windows and Linux:** `desktop/build.sh [windows|linux]`. Needs the .NET 10 SDK, or set `DOTNET` to a copy's path.
+- `app/tools`, `desktop/tools` and `desktop/linux/python` go into the builds. Don't move or delete them. `app/get_tools.sh` remakes only the first, and `desktop/build.sh linux` the last. None of them are in the repository.
+- Don't edit Swift or C# files while a build or check is running.
+
+## Test
+
+Run the ones that cover your change. They use made-up songs and simulated cards, and need `brew install ffmpeg`.
+
+```
+app/tools/python-arm64/bin/python3 -B tests/checks.py                 # engine
+app/tools/python-arm64/bin/python3 -B tests/checks.py . playlists     # only checks with this word in their name
+tests/app_checks.sh                                                   # Mac app code
+tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
+```
+
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `sync` or `looks`. Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+
+The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
+
+## Rules
+
+- **Only Sync may write to a player or card.** The one exception is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
+- Sync shows a preview first, asks before replacing files it didn't copy, and removes only its own unchanged files, only when that's turned on.
+- Bringing music in only reads the player. Gather only reads the originals.
+- Tracking, auto sync and bringing music in are switches per player, and people must be able to turn them off.
+- Never try things out on the user's real library or card. For tests set `DAPTIMIZER_TEST_STATE` to a temporary folder and `DAPTIMIZER_TEST_CARD` to a test card or `/nowhere`.
+- Players are the four in `players.json`. Add others only when asked. AI playlists are left for later.
+- Each saved DAP has its own settings and cards. The library suits all of them (largest covers, fullest names), and Sync fits the copy. Loading a DAP must never change the library. A new setting that differs per DAP goes in `Dap` and in its `fit`.
+- New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`.
+- Visual changes go on all three systems. Keep text large, sidebar text most of all. Light is iTunes-inspired with real contrast; Retro is Winamp on Windows XP, and should look strongly vintage.
+
+## App data
+
+On a Mac: `~/Library/Application Support/DAPtimizer` (undo history, card records) and `~/Library/Caches/DAPtimizer`. Don't delete the first.
