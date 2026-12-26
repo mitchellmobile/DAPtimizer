@@ -456,7 +456,7 @@ def same_artist(want, got):
 
 
 def fetch(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "daptimizer/2.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "daptimizer/1.0"})
     with urllib.request.urlopen(req, timeout=15) as r:
         return r.read(20_000_000)
 
