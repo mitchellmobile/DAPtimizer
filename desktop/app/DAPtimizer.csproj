@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DAPtimizer</AssemblyName>
     <RootNamespace>DAPtimizer</RootNamespace>
-    <Version>1.0.0-prc</Version>
+    <Version>1.0.0-rc.1</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon Condition="Exists('icon.ico')">icon.ico</ApplicationIcon>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
