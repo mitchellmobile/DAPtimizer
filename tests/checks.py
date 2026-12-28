@@ -627,6 +627,24 @@ def sync_on_simulated_cards():
 
 
 @test
+def player_profiles():
+    everyone = json.loads((ENGINE / "players.json").read_text(encoding="utf-8"))
+    makers = [p["maker"] for p in everyone]
+    check("players of one maker are together", all(m == makers[i - 1] or m not in makers[:i] for i, m in enumerate(makers)), makers)
+    ids, firms = [p["id"] for p in everyone], [f["id"] for p in everyone for f in p["playlists"]]
+    check("no two players or firmwares share an ID", len(set(ids)) == len(ids) and len(set(firms)) == len(firms), firms)
+    w = World()
+    w.card = image("fat32")
+    flac(w.lib / "Band/Album/01.flac", "One", "Band", "Album", 1, 440)
+    w.run("playlists.py", "save", req={"format": "m1-plus-stock", "name": "Mix", "paths": ["Band/Album/01.flac"]})
+    s = w.sync(firmware="m1-plus-stock")["synced"]
+    m = w.card / "_explaylist_data/Mix.m3u"
+    check("a Shanling touch player's playlist is copied to the folder it imports from", s["playlists"] == 1 and m.is_file() and not s["problems"], s)
+    rows = [l for l in m.read_text(encoding="utf-8").splitlines() if l[0] != "#"]
+    check("with paths that start at A:", len(rows) == 1 and rows[0].startswith("A:\\") and (w.card / rows[0][3:].replace("\\", "/")).is_file(), rows)
+
+
+@test
 def android_with_poweramp():
     w = World()
     w.card = image("fat32")

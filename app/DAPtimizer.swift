@@ -22,7 +22,7 @@ struct Album: Identifiable, Hashable {
 }
 
 struct Player: Decodable, Identifiable, Hashable {
-    let id, name, screen: String
+    let id, maker, name, screen: String
     let cover: Int
     let tidy: Bool?
     let note: String
@@ -31,6 +31,8 @@ struct Player: Decodable, Identifiable, Hashable {
         guard let u = Bundle.main.url(forResource: "players", withExtension: "json"), let d = try? Data(contentsOf: u) else { return [] }
         return (try? JSONDecoder().decode([Player].self, from: d)) ?? []
     }()
+    /// The manufacturers, in the order of the file.
+    static let makers: [String] = all.reduce(into: []) { if !$0.contains($1.maker) { $0.append($1.maker) } }
 }
 
 struct Settings: Hashable { var library: String?; var options: [String] }

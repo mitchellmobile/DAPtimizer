@@ -252,7 +252,9 @@ struct DapSheet: View {
             }
             SwiftUI.Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow { Text("Name"); TextField("Such as Gym Q2", text: Binding(get: { d.name }, set: { if $0 != d.name { typed = true }; d.name = $0 })).textFieldStyle(.roundedBorder).focused($naming) }
-                GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.model }, set: { model($0) })) { ForEach(Player.all) { Text($0.name).tag($0.id) } }.labelsHidden() }
+                GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.model }, set: { model($0) })) {
+                    ForEach(Player.makers, id: \.self) { m in Section(m) { ForEach(Player.all.filter { $0.maker == m }) { Text($0.name).tag($0.id) } } }
+                }.labelsHidden() }
                 GridRow { Text("Firmware"); Picker("Firmware", selection: Binding(get: { d.format?.id ?? "" }, set: { d.firmware = $0 })) { ForEach(d.player?.playlists ?? []) { Text($0.name).tag($0.id) } }.labelsHidden() }
                 GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { d.covers ? d.coverChoice : -1 }, set: { d.covers = $0 >= 0; d.coverChoice = max(0, $0) })) {
                     Text("Fit the player (\(d.player?.cover ?? 320) px)").tag(0)

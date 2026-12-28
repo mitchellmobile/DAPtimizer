@@ -1,6 +1,6 @@
 # DAPtimizer
 
-An app that gets a music library ready for a Shanling Q2, a Fosi Audio DAP Neo, a Snowsky Echo Mini, or an Android player or phone with Poweramp. The Mac version needs macOS 15 or later, on an Apple or Intel Mac, and nothing else has to be installed. There are also versions for Windows and Linux; see the end.
+An app that gets a music library ready for Shanling players that don't run Android, a Fosi Audio DAP Neo, a Snowsky Echo Mini, or an Android player or phone with Poweramp. The Mac version needs macOS 15 or later, on an Apple or Intel Mac, and nothing else has to be installed. There are also versions for Windows and Linux; see the end.
 
 **To use it:** open DAPtimizer, choose your music folder, set up your DAP (your portable player), then optimize one album, several (hold Command) or all of them. For one album, click **Apply to This Album**. For more, click **Review Changes**: it lists what will change in each album, and nothing happens until you click **Apply**. If you use Swinsian, quit it first.
 
@@ -14,7 +14,7 @@ The music folder can be on the Mac or an external drive. Optimizing only works o
 
 Each of these can be changed or turned off on the **Optimization settings** page, described below.
 
-- **Covers:** sizes them for the player, 320 px for the Q2, 240 px for the DAP Neo, 170 px for the Echo Mini and 720 px for Android with Poweramp. If an album has no cover, it looks on Apple Music, then Deezer, and only uses the same album. If one of them can't be searched, for example because it's had too many searches, the album says so; check again a few minutes later. If nothing matches, you can choose a cover yourself. Back covers and other pictures are kept, at the smaller size. Originals go in the album's `Artwork` folder, and smaller covers are always made from them.
+- **Covers:** sizes them for the player, 320 px for the Q2 (other Shanling players are listed below), 240 px for the DAP Neo, 170 px for the Echo Mini and 720 px for Android with Poweramp. If an album has no cover, it looks on Apple Music, then Deezer, and only uses the same album. If one of them can't be searched, for example because it's had too many searches, the album says so; check again a few minutes later. If nothing matches, you can choose a cover yourself. Back covers and other pictures are kept, at the smaller size. Originals go in the album's `Artwork` folder, and smaller covers are always made from them.
 - **Artist names:** shows just the main artist, so "Daft Punk feat. Pharrell Williams" becomes "Daft Punk". You can bring the full names back at any time. Song titles are not touched.
 - **Tags for the Echo Mini:** songs for that player also get fixes for MP3, WAV and DSD tags stored as UTF-8 text, which the player can't read. In FLAC and OGG files it moves the title, artist and album ahead of very long tags such as lyrics, which can restart the player. No tag text is lost.
 - **Volume leveling:** adds ReplayGain tags for each song and album. Existing song volumes are kept. All songs of an album share one album volume, so when you add a song or a disc, or the songs in an album's folder disagree, the album volume is measured again and updated in all of them. The music itself is never changed, and that is checked for every song.
@@ -44,6 +44,20 @@ Each player you own can be saved with its own name, such as "Gym Q2". The menu a
 - Volume leveling is the same for every DAP.
 
 Removing a DAP removes its name and settings from the app, and nothing from the player or your library.
+
+## Shanling players
+
+When you add a DAP, the **Model** list is grouped by manufacturer. These Shanling players are in it, besides the Q2:
+
+| Covers | Players |
+|---|---|
+| 240 px | M0 Pura, M0 Pro, M0s, M0 |
+| 320 px | M1 Plus, M2X, M5s |
+| 360 px | M1, Q1 |
+| 480 px | M1s, M2s, M3s, M5 |
+| 720 px | M5 Ultra |
+
+Sizes come from each player's screen, because Shanling doesn't publish a cover limit. These settings come from specifications, manuals and reviews, and haven't been tried on the players yet. Playlist import isn't confirmed for the M0 Pura, M0s, M1s and M5 Ultra, and opening playlists from folders isn't confirmed for the M1, M2s and M5. The app says so next to the playlist. For a Shanling that runs Android, choose **Android with Poweramp**.
 
 ## Optimization settings
 
@@ -150,6 +164,8 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 |---|---|---|
 | Shanling Q2 | Q2 Pod | `_explaylist_data`, relative paths |
 | Shanling Q2 | Shanling's own | `_explaylist_data`, `A:\` paths |
+| Shanling M0 Pura, M0 Pro, M0s, M0, M1 Plus, M1s, M2X, M5 Ultra, M5s, Q1 | Shanling's own | `_explaylist_data`, `A:\` paths. Import them on the player afterwards |
+| Shanling M1, M2s, M3s, M5 | Shanling's own | `Playlists`, relative paths. Open them from the folder browser |
 | DAP Neo | Community Edition | `Playlists`, up to 150 songs from 32 folders |
 | DAP Neo | kanofw | `Playlists`, up to 512 songs |
 | Echo Mini | Snowsky's own, 4.0.0 or later | `Playlists`, full paths from the top of the card (folder not confirmed by FiiO) |

@@ -76,7 +76,7 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 - Bringing music in only reads the player. Gather only reads the originals.
 - Tracking, auto sync and bringing music in are switches per player, and people must be able to turn them off.
 - Never try things out on the user's real library or card. For tests set `DAPTIMIZER_TEST_STATE` to a temporary folder and `DAPTIMIZER_TEST_CARD` to a test card or `/nowhere`.
-- Players are the four in `players.json`. Add others only when asked. AI playlists are left for later.
+- Players are the ones in `players.json`, grouped by `maker`. Add others only when asked. Every firmware needs its own ID, because cards are matched to a DAP by it. AI playlists are left for later.
 - Each saved DAP has its own settings and cards. The library suits all of them (largest covers, fullest names), and Sync fits the copy. Loading a DAP must never change the library. A new setting that differs per DAP goes in `Dap` and in its `fit`.
 - New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`.
 - Visual changes go on all three systems. Keep text large, sidebar text most of all. Light is iTunes-inspired with real contrast; Retro is Winamp on Windows XP, and should look strongly vintage.

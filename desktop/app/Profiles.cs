@@ -263,7 +263,7 @@ public static class Profiles
                 Pick[] names = [new("main", "Main artist only"), new("guests", "Show featured artists"), new("leave", "Leave as they are")];
                 Pick[] covers = [new("0", $"Fit the player ({d.Player.Cover} px)"), .. CoverSizes.Select(n => new Pick($"{n}", $"{n} px")), new("-1", "Same as in my library")];
                 rest.Children.Clear();
-                rest.Children.Add(Line("Model", Choose("Model", Player.All, p => p.Id == d.Player.Id, Model).Wide_()));
+                rest.Children.Add(Line("Model", ChooseGrouped("Model", Player.All, p => p.Maker, p => p.Id == d.Player.Id, Model).Wide_()));
                 rest.Children.Add(Line("Firmware", Choose("Firmware", d.Player.Playlists, f => f.Id == d.Format?.Id, f => Set(d with { Firmware = f.Id })).Wide_()));
                 rest.Children.Add(Line("Covers", Choose("Covers", covers, p => p.Id == (d.Covers ? $"{d.CoverChoice}" : "-1"), p => Set(d with { Covers = p.Id != "-1", CoverChoice = Math.Max(0, int.Parse(p.Id)) })).Wide_()));
                 rest.Children.Add(Line("Artist names", Choose("Artist names", names, p => p.Id == d.Names, p => Set(d with { Names = p.Id })).Wide_()));

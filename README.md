@@ -17,9 +17,25 @@ The current version is **1.0 RC 1** (release candidate 1). Get it from [Releases
 | Player | Covers |
 |---|---|
 | Shanling Q2 | 320 px |
+| Shanling M0 Pura | 240 px |
+| Shanling M0 Pro | 240 px |
+| Shanling M0s | 240 px |
+| Shanling M0 | 240 px |
+| Shanling M1 Plus | 320 px |
+| Shanling M1s | 480 px |
+| Shanling M1 | 360 px |
+| Shanling M2X | 320 px |
+| Shanling M2s | 480 px |
+| Shanling M3s | 480 px |
+| Shanling M5 Ultra | 720 px |
+| Shanling M5s | 320 px |
+| Shanling M5 | 480 px |
+| Shanling Q1 | 360 px |
 | Fosi Audio DAP Neo | 240 px |
 | Snowsky Echo Mini | 170 px |
 | Android with Poweramp | 720 px |
+
+The Shanling settings other than the Q2's come from specifications, manuals and reviews, and haven't been tried on the players yet.
 
 ## What it does
 
