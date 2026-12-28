@@ -233,10 +233,9 @@ public static class Daps
 
 public static class Profiles
 {
-    public static readonly int[] CoverSizes = [170, 240, 320, 500, 720, 1000];
-
     record Pick(string Id, string Name) { public override string ToString() => Name; }
     static Control Line(string name, Control c) => new Grid { ColumnDefinitions = new("120,*") }.With(Text(name).Middle(), c.In(1));
+    static T Loose_<T>(this T c) where T : Control { (c.Parent as Panel)?.Children.Remove(c); return c; }
     static T Middle<T>(this T c) where T : Layoutable { c.VerticalAlignment = VerticalAlignment.Center; return c; }
 
     /// Adds a DAP or changes one. `card` is the connected card it's added for.
@@ -249,9 +248,10 @@ public static class Profiles
             var rest = new StackPanel { Spacing = 12 }; var taken = Text("You already have a DAP with this name.", 12, Coral, wrap: true);
             var go = Button("Save", () => { d = d with { Name = Clean() }; save = true; close(); }, "warm"); go.IsDefault = true;
             var cancel = Button("Cancel", close); cancel.IsCancel = true;
+            var custom = d.Covers && CoverSize.IsCustom(d.CoverChoice); string? size = null; var wrong = Text(CoverSize.Wrong, 12, Coral, wrap: true);
             var given = d.Name;  // the name the app filled in
             string Clean() => string.Join(' ', (name.Text ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
-            void Check() { taken.IsVisible = Daps.Taken(Clean(), d.Id); go.IsEnabled = Clean() != "" && !taken.IsVisible && !App.Cards.Copying && App.Store.Phase != Phase.Working; }
+            void Check() { taken.IsVisible = Daps.Taken(Clean(), d.Id); go.IsEnabled = Clean() != "" && !(custom && CoverSize.Read(size ?? $"{d.CoverSize}") == null) && !taken.IsVisible && !App.Cards.Copying && App.Store.Phase != Phase.Working; }
             void Set(Dap now) { d = now; Dispatcher.UIThread.Post(Fresh); }  // the box that was clicked is still busy
             void Model(Player p)
             {
@@ -261,11 +261,23 @@ public static class Profiles
             void Fresh()
             {
                 Pick[] names = [new("main", "Main artist only"), new("guests", "Show featured artists"), new("leave", "Leave as they are")];
-                Pick[] covers = [new("0", $"Fit the player ({d.Player.Cover} px)"), .. CoverSizes.Select(n => new Pick($"{n}", $"{n} px")), new("-1", "Same as in my library")];
+                Pick[] covers = [new("0", $"Fit the player ({d.Player.Cover} px)"), .. CoverSize.Common.Select(n => new Pick($"{n}", $"{n} px")), new("-2", "Custom size"), new("-1", "Same as in my library")];
                 rest.Children.Clear();
-                rest.Children.Add(Line("Model", ChooseGrouped("Model", Player.All, p => p.Maker, p => p.Id == d.Player.Id, Model).Wide_()));
+                rest.Children.Add(Line("Company", Choose("Company", Player.All.Select(p => p.Maker).Distinct(), m => m == d.Player.Maker, m => Model(Player.All.First(p => p.Maker == m))).Wide_()));
+                rest.Children.Add(Line("Model", Choose("Model", Player.All.Where(p => p.Maker == d.Player.Maker).Select(p => new Pick(p.Id, p.Short)), p => p.Id == d.Player.Id, p => Model(Player.All.First(x => x.Id == p.Id))).Wide_()));
                 rest.Children.Add(Line("Firmware", Choose("Firmware", d.Player.Playlists, f => f.Id == d.Format?.Id, f => Set(d with { Firmware = f.Id })).Wide_()));
-                rest.Children.Add(Line("Covers", Choose("Covers", covers, p => p.Id == (d.Covers ? $"{d.CoverChoice}" : "-1"), p => Set(d with { Covers = p.Id != "-1", CoverChoice = Math.Max(0, int.Parse(p.Id)) })).Wide_()));
+                rest.Children.Add(Line("Covers", Choose("Covers", covers, p => p.Id == (!d.Covers ? "-1" : custom ? "-2" : $"{d.CoverChoice}"), p =>
+                {
+                    custom = p.Id == "-2"; size = null;
+                    Set(d with { Covers = p.Id != "-1", CoverChoice = custom ? d.CoverSize : Math.Max(0, int.Parse(p.Id)) });
+                }).Wide_()));
+                if (custom)
+                {
+                    var box = new TextBox { Text = size ?? $"{d.CoverSize}", Width = 90, MaxLength = 5 }.Named("Cover size in pixels");
+                    wrong.IsVisible = CoverSize.Read(box.Text) == null;
+                    box.TextChanged += (_, _) => { size = box.Text; if (CoverSize.Read(size) is { } n) d = d with { CoverChoice = n }; wrong.IsVisible = CoverSize.Read(size) == null; Check(); };
+                    rest.Children.Add(Line("", Col(4, Row(8, box, Text($"px, from {CoverSize.Least} to {CoverSize.Most}", 12, Soft)), wrong.Loose_())));
+                }
                 rest.Children.Add(Line("Artist names", Choose("Artist names", names, p => p.Id == d.Names, p => Set(d with { Names = p.Id })).Wide_()));
                 foreach (var id in d.Cards)
                     rest.Children.Add(Line("Card", Wide(Text(App.Cards.Cards.FirstOrDefault(c => c.Id == id)?.Name ?? "A card that isn't connected"), Button("Unlink", () => Set(d with { Cards = [.. d.Cards.Where(c => c != id)] }), "small"))));
@@ -278,7 +290,7 @@ public static class Profiles
             }
             name.TextChanged += (_, _) => Check();
             Fresh();
-            return Col(16, Col(3, Text(fresh ? "Add a DAP" : "Edit your DAP", 17, bold: true), Note("Songs are fitted to each DAP as they're copied to it. Your library stays the same when you load another one.")),
+            return Col(16, Col(3, Text(fresh ? "Add a DAP" : "Edit your DAP", 17), Note("Songs are fitted to each DAP as they're copied to it. Your library stays the same when you load another one.")),
                 Line("Name", name), new ScrollViewer { Content = rest, MaxHeight = 400 }, taken,
                 Wide(fresh || Daps.List.Length < 2 ? new Panel() : Button("Remove\u2026", () => { remove = true; close(); }).LeftSide(), cancel, go));
         }, 520);
@@ -299,9 +311,9 @@ public static class Profiles
         await show(close =>
         {
             var later = Button("Not Now", close); later.IsCancel = true;
-            var list = Col(8, [.. Daps.List.OrderBy(d => d.Id != likely?.Id).Select(d => Button(new Grid { ColumnDefinitions = new("32,*,Auto") }.With(Icon("headphones", 18, Amber).LeftSide(), Col(1, Text(d.Name, 14, medium: true), Text(d.Player.Name, 12, Soft)).In(1), d.Id == likely?.Id ? Text("Most likely", 12, Amber, medium: true).Middle().At(new(16, 0, 0, 0)).In(2) : new Panel().In(2)),
+            var list = Col(8, [.. Daps.List.OrderBy(d => d.Id != likely?.Id).Select(d => Button(new Grid { ColumnDefinitions = new("32,*,Auto") }.With(Icon("headphones", 18, Amber).LeftSide(), Col(1, Text(d.Name, 14), Text(d.Player.Name, 12, Soft)).In(1), d.Id == likely?.Id ? Text("Most likely", 12, Amber).Middle().At(new(16, 0, 0, 0)).In(2) : new Panel().In(2)),
                 () => { App.Cards.Claim(card, d.Id); close(); }).Named(d.Name).Stretch_())]);
-            return Col(16, Col(3, Text($"Which DAP is {card.Name} for?", 17, bold: true, wrap: true), Note("The app remembers it, and loads that DAP whenever you connect this card. It also puts a small file on the card, DAPtimizer.txt, that says whose it is. No music is copied yet.")),
+            return Col(16, Col(3, Text($"Which DAP is {card.Name} for?", 17, wrap: true), Note("The app remembers it, and loads that DAP whenever you connect this card. It also puts a small file on the card, DAPtimizer.txt, that says whose it is. No music is copied yet.")),
                 why == null ? null : new Border { Background = Tint, CornerRadius = R(10), Padding = new(12), Child = Text(why, 12.5, wrap: true) },
                 new ScrollViewer { Content = list, MaxHeight = 320 },
                 Wide(Button("It's Not a DAP", () => { Daps.Ignore(card); App.Cards.Follow(); _ = App.Cards.Note(); close(); }).Tip("Don't ask about this card or drive again").LeftSide(), later, Button(why != null && likely == null ? $"Add {Daps.Fresh(card).Name}\u2026" : "Add a New DAP\u2026", () => { add = true; close(); })));

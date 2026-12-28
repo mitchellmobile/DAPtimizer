@@ -18,7 +18,7 @@ import AppKit
         n.contentViewController = NSHostingController(rootView: v); n.setContentSize(NSSize(width: w, height: h)); n.orderBack(nil); return n
     }
     @MainActor static func shot(_ n: NSWindow, _ name: String) async {
-        n.appearance = NSAppearance(named: Look.light ? .aqua : .darkAqua)
+        n.appearance = NSAppearance(named: Look.bright ? .aqua : .darkAqua)
         try? await Task.sleep(for: .milliseconds(900))
         guard let v = n.contentView?.superview, let layer = v.layer else { return }
         let url = URL(fileURLWithPath: CommandLine.arguments[2] + "/" + name + ".png")
@@ -28,33 +28,74 @@ import AppKit
         layer.render(in: g.cgContext)
         try? r.representation(using: .png, properties: [:])?.write(to: url)
     }
-    /// The sidebar's own look. The Mac's list view can't be drawn without a screen, so this stacks its rows by hand.
-    @MainActor static func side(_ store: Store, _ cards: SyncStore, _ name: String) {
-        let row = { (text: String, icon: String, on: Bool) in
-            Label(text, systemImage: icon).font(.ui(size: 16, weight: .medium)).labelStyle(SideLabel()).foregroundStyle(on ? Color.white : Look.light ? .rgb(0x16181C) : .primary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(6).background { if on { Box(7).fill(chosenRow) } }
+    /// Clicks a place in the window, counted from its top left.
+    @MainActor static func click(_ w: NSWindow, _ x: CGFloat, _ y: CGFloat) async {
+        let at = NSPoint(x: x, y: (w.contentView?.bounds.height ?? 800) - y)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
         }
-        let v = VStack(alignment: .leading, spacing: 4) {
-            PlayerCard(store: store, cards: cards).padding(.bottom, 8)
-            SideTitle("Library"); row("Needs work", "wand.and.stars", false); row("All albums", "square.grid.2x2", true); row("Gather music", "tray.and.arrow.down", false)
-            Button("Change") {}.buttonStyle(PlainPlate()); Button("Apply to This Album") {}.buttonStyle(WarmButton())
-        }.padding(10).frame(width: 260).background { if Look.retro { slate } else { Color.rgb(Look.light ? 0xD5DCE5 : 0x26242B) } }.environment(\.colorScheme, Look.light ? .light : .dark)
-        let r = ImageRenderer(content: v); r.scale = 2
+        try? await Task.sleep(for: .milliseconds(500))
+    }
+    /// The sidebar, with its menu of DAPs open. What scrolls can't be drawn without a screen, so this draws the rows by themselves.
+    @MainActor static func side(_ store: Store, _ lists: PlaylistStore, _ cards: SyncStore, _ name: String) {
+        let v = VStack(alignment: .leading, spacing: 8) {
+            PlayerCard(store: store, cards: cards)
+            DapMenu(store: store, open: true).padding(14).modifier(Panel()).padding(.horizontal, 10)
+            Sidebar(store: store, lists: lists, cards: cards).rows.padding(.horizontal, 10)
+        }.padding(.vertical, 10).frame(width: 280).background { if Look.retro { slate } else { sideColor } }
+        picture(v, name)
+    }
+    @MainActor static func picture(_ v: some View, _ name: String) {
+        let r = ImageRenderer(content: v.buttonStyle(PlainPlate()).font(.ui(size: 15)).environment(\.colorScheme, Look.bright ? .light : .dark)); r.scale = 2
         if let i = r.nsImage, let t = i.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[2] + "/" + name + ".png")) }
+    }
+    /// Every palette, and colors nobody should choose, must leave words that can be read.
+    @MainActor static func colors() {
+        var bad: [String] = []
+        for t in Theme.allCases {
+            for c in t.style.palettes + [0xFFFF00, 0x000000, 0xFFFFFF, 0x0000FF, 0x7F7F7F, 0xFF0000].map({ ColorSet(String($0, radix: 16), $0) }) {
+                let x = Tones(t, c)
+                for (what, a, b) in [("text", x.text, x.page), ("text on the sidebar", x.text, x.side), ("quiet", x.quiet, x.side), ("faint", x.faint, x.page), ("accent", x.accent, x.page), ("accent on the sidebar", x.accent, x.side), ("the open row", x.onChosen, x.chosen), ("trouble", x.coral, x.page), ("done", x.mint, x.page), ("the title bar", t == .retro ? 0xFFFFFF : x.text, x.title)] + (t == .retro ? [] : [("the main button", x.onWarm, x.accent), ("buttons", x.text, x.plate)])
+                where Tones.contrast(a, b) < 4.5 { bad.append("\(t) \(c.name): \(what) \(Tones.contrast(a, b))") }
+            }
+        }
+        check("words can be read in every palette", bad.isEmpty, bad)
     }
     @MainActor static func run() async {
         let home = CommandLine.arguments[1], lib = home + "/Library music", dest = home + "/All my music"
-        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps")
+        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideArtists")
         let store = Store(), lists = PlaylistStore(), cards = SyncStore(), g = GatherStore()
         store.library = lib
-        let w = window(Main(store: store, lists: lists, cards: cards, gather: g), 1240, 800), s = window(SettingsPage(), 594, 270)
+        let w = window(Main(store: store, lists: lists, cards: cards, gather: g), 1240, 800), s = window(SettingsPage(), 680, 470)
         for _ in 0..<200 where !(store.hasLoaded && store.phase == .idle && lists.loaded) { try? await Task.sleep(for: .milliseconds(100)) }
         check("the library loads", !store.albums.isEmpty)
         store.filter = .all; if let a = store.albums.first { store.selection = [a.id] }
         try? await Task.sleep(for: .seconds(1))
+        colors()
+        // The details on the right follow the page on the left
+        if let a = store.albums.first, let b = store.albums.first(where: { $0.artist != a.artist }) {
+            store.filter = .artist(b.artist)
+            check("opening an artist lets go of another artist's album", store.selection.isEmpty, store.selection)
+            let shelves = ArtistPage(store: store, lists: lists, name: b.artist).shelves
+            check("an artist's page has all of their songs, with names", shelves.flatMap(\.songs).count == store.albums.filter { $0.artist == b.artist }.flatMap(\.songs).count && shelves.flatMap(\.songs).allSatisfy { $0.secs > 0 }, shelves.flatMap(\.songs).map(\.title))
+            store.selection = [b.id]; store.filter = .all
+            check("an album that's still on the page stays open", store.selection == [b.id])
+            store.search = a.title + " zzz"; check("a search lets go of what it hides", store.selection.isEmpty); store.search = ""; store.selection = [a.id]
+        }
+        // clicks in the sidebar: a row, then the menu of DAPs
+        if let list = Tour.shared.spots["sidebar"] { await click(w, list.midX, list.minY + 46); check("a row of the sidebar opens its page", store.filter == .needs, store.filter) }
+        if let menu = Tour.shared.spots["player"] {
+            await click(w, menu.midX, menu.minY + 16)
+            let open = Tour.shared.spots["player"] ?? .zero
+            check("the DAP menu opens", open.height > menu.height + 80, open)
+            await click(w, open.midX, open.maxY - 46); check("and can add a DAP", store.editing != nil && !Daps.shared.list.contains { $0.id == store.editing?.id })
+            store.editing = nil; try? await Task.sleep(for: .seconds(1))
+            check("then it closes", Tour.shared.spots["player"]?.height == menu.height, Tour.shared.spots["player"] ?? .zero)
+        }
+        store.filter = .all
         let sheet = ReviewSheet(store: store, review: Review(store.needs))
         check("the review lists every album that needs work", !sheet.albums.isEmpty && sheet.albums == store.needs)
-        for t in [Theme.dark, .light, .retro] { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t) review") }
+        for t in Theme.allCases { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t.rawValue) review") }
         Look.shared.theme = .dark
         g.target = dest
         store.filter = .gather; try? await Task.sleep(for: .seconds(1))
@@ -79,6 +120,15 @@ import AppKit
             }
             await shot(w, "tile \(name)")
         }
+        for style in Style.allCases {  // the other palettes, and a color of one's own
+            for i in 1...style.palettes.count {
+                for bright in style == .original ? [false] : [true, false] {
+                    Look.shared.theme = Theme(style, bright: bright); Look.shared.choose(palette: i, for: style)
+                    side(store, lists, cards, "\(Look.now.rawValue) palette \(i)"); await shot(s, "\(Look.now.rawValue) settings \(i)")
+                }
+            }
+            Look.shared.choose(palette: 0, for: style)
+        }
         for t in Theme.allCases {
             Look.shared.theme = t
             store.filter = .all; await shot(w, "\(t.rawValue) albums")
@@ -95,7 +145,9 @@ import AppKit
                 let n = window(CombineSheet(store: store, lists: lists, cards: cards, c: c).background(Backdrop()), 500, 560); await shot(n, "\(t.rawValue) combine"); n.close()
                 let m = window(CoverSheet(store: store, cards: cards, album: a).background(Backdrop()), 780, 570); try? await Task.sleep(for: .seconds(5)); await shot(m, "\(t.rawValue) cover"); m.close()
             }
-            side(store, cards, "\(t.rawValue) sidebar")
+            if let a = store.albums.first { let n = window(EditSheet(store: store, lists: lists, cards: cards, e: Editing(songs: a.songs)).background(Backdrop()), 560, 480); try? await Task.sleep(for: .seconds(1)); await shot(n, "\(t.rawValue) edit"); n.close() }
+            side(store, lists, cards, "\(t.rawValue) sidebar")
+            if let a = store.albums.max(by: { x, y in store.albums.filter { $0.artist == x.artist }.count < store.albums.filter { $0.artist == y.artist }.count }) { store.filter = .artist(a.artist); await shot(w, "\(t.rawValue) artist"); let p = ArtistPage(store: store, lists: lists, name: a.artist); picture(p.page(p.shelves).frame(width: 700).background(Backdrop()), "\(t.rawValue) artist page"); store.filter = .all }
             var gym = store.newDap(); gym.name = "Living room"; gym.model = "android-poweramp"
             let e = window(DapSheet(store: store, cards: cards, d: gym).background(Backdrop()), 500, 520); await shot(e, "\(t.rawValue) add dap"); e.close()
             let was = Daps.shared.current; Daps.shared.keep(neo); Daps.shared.load(was)

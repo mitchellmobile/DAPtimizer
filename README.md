@@ -2,11 +2,11 @@
 
 DAPtimizer gets a music library ready for portable music players. It resizes album covers for the player's screen, tidies artist tags, levels the volume, makes playlists, and syncs it all to the player's card.
 
-![DAPtimizer in its Dark, Light and Retro themes](Themes.png)
+![DAPtimizer in its Modern, Material You and Original styles](Themes.png)
 
 ## Download
 
-The current version is **1.0 RC 1.1** (release candidate 1.1). Get it from [Releases](https://github.com/mitchellmobile/DAPtimizer/releases).
+The current version is **1.0 RC 1.2** (release candidate 1.2). Get it from [Releases](https://github.com/mitchellmobile/DAPtimizer/releases).
 
 - **Mac:** unzip it and open DAPtimizer. macOS blocks it the first time because it isn't signed with an Apple developer account. Go to System Settings, Privacy & Security, and click **Open Anyway**.
 - **Windows:** unzip it and open `DAPtimizer.exe`. Windows may warn that it doesn't know the app.

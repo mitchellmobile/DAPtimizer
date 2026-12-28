@@ -59,8 +59,8 @@ struct NoticeView: View {
     var body: some View {
         if let n = p.notice {
             HStack(spacing: 14) {
-                Text(n.text).font(.ui(size: 15, weight: .medium)).fixedSize(horizontal: false, vertical: true)
-                if let undo = n.undo { Button("Undo") { undo(); withAnimation { p.notice = nil } }.buttonStyle(.plain).font(.ui(size: 15, weight: .semibold)).foregroundStyle(Color.amber) }
+                Text(n.text).font(.ui(size: 15)).fixedSize(horizontal: false, vertical: true)
+                if let undo = n.undo { Button("Undo") { undo(); withAnimation { p.notice = nil } }.buttonStyle(.plain).font(.ui(size: 15)).foregroundStyle(Color.amber) }
             }
             .padding(.horizontal, 18).padding(.vertical, 12).frame(maxWidth: 520)
             .background(Color.raised, in: Pill()).overlay { Pill().stroke(Color.veil(0.12)) }

@@ -153,13 +153,13 @@ public class GatherPage : UserControl
         {
             if (i > 0) list.Children.Add(Divider());
             var path = Text(Short(p.Path), 11.5, Soft); path.MaxWidth = 330;
-            list.Children.Add(Check(Wide(Text(p.Name, medium: true), path), p.On, on => G.Tick(p.Path, on)).Named(p.Name).Tip(p.Path).At(new(14, 5)));
+            list.Children.Add(Check(Wide(Text(p.Name), path), p.On, on => G.Tick(p.Path, on)).Named(p.Name).Tip(p.Path).At(new(14, 5)));
         }
         Border Box(Control c, double pad) => new() { Background = Fill, CornerRadius = R(10), Padding = new(pad), Child = c };
         var col = Col(26,
-            Col(6, Text("Bring your music together", 22, bold: true), Text("If your music is spread over several folders and drives, DAPtimizer can find it and copy it into one, sorted by artist and album. It skips songs you already have. The originals stay where they are.", color: Soft, wrap: true)),
-            Col(10, Text("Look in", medium: true), G.Places.Length == 0 ? Note("Looking for the usual places") : Box(list, 0), Button("Add a Folder", AddFolder).LeftSide()),
-            Col(10, Text("Copy it to", medium: true), Box(Wide(Row(12, Icon("folder", 18, Amber), Col(1, Text(GatherStore.NameOf(G.Target), medium: true), Text(Short(G.Target) + (G.IsLibrary ? ", your library now" : ""), 11.5, Soft))), Button("Change", ChooseTarget, "small").Named("Change where music is copied to")), 14),
+            Col(6, Text("Bring your music together", 22), Text("If your music is spread over several folders and drives, DAPtimizer can find it and copy it into one, sorted by artist and album. It skips songs you already have. The originals stay where they are.", color: Soft, wrap: true)),
+            Col(10, Text("Look in"), G.Places.Length == 0 ? Note("Looking for the usual places") : Box(list, 0), Button("Add a Folder", AddFolder).LeftSide()),
+            Col(10, Text("Copy it to"), Box(Wide(Row(12, Icon("folder", 18, Amber), Col(1, Text(GatherStore.NameOf(G.Target)), Text(Short(G.Target) + (G.IsLibrary ? ", your library now" : ""), 11.5, Soft))), Button("Change", ChooseTarget, "small").Named("Change where music is copied to")), 14),
                 Note("New albums go in Artist, Album, 01 Title.")));
         col.MaxWidth = 620; col.Margin = new(30);
         return new ScrollViewer { Content = col.If(G.Busy == null) };
@@ -183,7 +183,7 @@ public class GatherPage : UserControl
     {
         var q = App.Store.Search.Trim();
         Piece[] shown = [.. f.Albums.Where(a => q == "" || Say.Has(a.Album, q) || Say.Has(a.By, q))]; var tagged = f.Albums.Count(a => a.Tagged);
-        var top = new Border { Padding = new(20, 11), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Wide(Col(2, Text(f.Albums.Length == 0 ? "Nothing new found" : Say.Plural(tagged, "album") + " found", 14, medium: true), Text(Left(f), 11.5, Soft)),
+        var top = new Border { Padding = new(20, 11), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Wide(Col(2, Text(f.Albums.Length == 0 ? "Nothing new found" : Say.Plural(tagged, "album") + " found", 14), Text(Left(f), 11.5, Soft)),
             Button("Check All", () => G.Want(shown.Select(a => a.Id), true), "small").If(shown.Any(a => !G.Wanted.Contains(a.Id))), Button("Uncheck All", () => G.Want(shown.Select(a => a.Id), false), "small").If(shown.Any(a => G.Wanted.Contains(a.Id)))).If(G.Busy == null) };
         DockPanel.SetDock(top, Dock.Top);
         if (f.Albums.Length == 0) return new DockPanel().With(top, Message("checked", "Nothing new found", f.Have > 0 ? $"Everything in those places is already in {GatherStore.NameOf(G.Target)}." : "There's no music in those places that this app can read. Go back and add other folders."));
@@ -192,7 +192,7 @@ public class GatherPage : UserControl
         foreach (var (title, part) in new[] { ("Albums", shown.Where(a => a.Tagged)), ("Songs without tags, sorted by folder", shown.Where(a => !a.Tagged)) })
         {
             if (!part.Any()) continue;
-            l.Add(() => Text(title, 11.5, Soft, medium: true).At(new(28, 10, 0, 4)));
+            l.Add(() => Text(title, 11.5, Soft).At(new(28, 10, 0, 4)));
             foreach (var a in part) l.AddRange(Rows(a));
         }
         rows.Show(l);
@@ -204,7 +204,7 @@ public class GatherPage : UserControl
     {
         var name = a.Album == "" ? "Unknown Album" : a.Album; var on = open.Contains(a.Id);
         yield return () => new Grid { ColumnDefinitions = new("28,*") }.With(Button(Icon(on ? "down" : "right", 12, Soft, 2.4), () => { if (!open.Remove(a.Id)) open.Add(a.Id); opened++; App.Changed(); }, "plain").Named((on ? "Hide " : "Show ") + name),
-            Check(Wide(Col(1, Text(name, 12.5, medium: true), Text((a.By == "" ? "" : a.By + ", ") + "from " + string.Join(" and ", a.From.Take(2).Select(Short)) + (a.From.Length > 2 ? $" and {a.From.Length - 2} more" : ""), 11.5, Soft)), Text($"{Say.Plural(a.Songs.Length, "song")}, {Say.Size(a.Bytes)}", 12, Soft)), G.Wanted.Contains(a.Id), x => G.Want([a.Id], x)).Named(name).In(1));
+            Check(Wide(Col(1, Text(name, 12.5), Text((a.By == "" ? "" : a.By + ", ") + "from " + string.Join(" and ", a.From.Take(2).Select(Short)) + (a.From.Length > 2 ? $" and {a.From.Length - 2} more" : ""), 11.5, Soft)), Text($"{Say.Plural(a.Songs.Length, "song")}, {Say.Size(a.Bytes)}", 12, Soft)), G.Wanted.Contains(a.Id), x => G.Want([a.Id], x)).Named(name).In(1));
         if (on) foreach (var s in a.Songs) yield return () => new Border { Background = Clear, Padding = new(60, 2, 4, 2), Child = Text(s.Title == "" ? System.IO.Path.GetFileName(s.File) : s.Title, 12, Soft) }.Tip(s.File).Menu(() => [Ui.Show(s.File)]);
     }
 

@@ -211,21 +211,20 @@ final class Daps {
     }
 }
 
-let coverSizes = [170, 240, 320, 500, 720, 1000]
+/// How large covers are: the sizes most players need, or any other.
+enum CoverSize {
+    static let least = 100, most = 3000  // what the engine takes
+    static let common = [170, 240, 320, 500, 720, 1000]
+    static let wrong = "Type a size from \(least) to \(most.formatted()) pixels."
+    static func read(_ t: String) -> Int? { Int(t.trimmingCharacters(in: .whitespaces)).flatMap { (least...most).contains($0) ? $0 : nil } }
+    static func isCustom(_ n: Int) -> Bool { n > 0 && !common.contains(n) }
+}
 
-// MARK: - The menu at the top left
-
-struct DapMenu: View {
-    let store: Store
+struct CoverSizeBox: View {
+    @Binding var text: String
     var body: some View {
-        let all = Daps.shared
-        Menu {
-            Picker("Your DAPs", selection: Binding(get: { all.current }, set: { all.load($0) })) { ForEach(all.list) { Text($0.name).tag($0.id) } }.pickerStyle(.inline)
-            Divider()
-            Button("Add a DAP…") { store.editing = store.newDap() }
-            Button("Edit \(all.dap.name)…") { store.editing = all.dap }
-        } label: { Text(all.dap.name).frame(maxWidth: .infinity, alignment: .leading) }
-            .controlSize(.large).accessibilityLabel("Your DAP, \(all.dap.name)")
+        TextField("Cover size in pixels", text: $text).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 80)
+        Text("px, from \(String(CoverSize.least)) to \(String(CoverSize.most))").font(.ui(size: 14)).foregroundStyle(.quiet)
     }
 }
 
@@ -236,31 +235,48 @@ struct DapSheet: View {
     @State var d: Dap
     @State private var ask = false
     @State private var typed = false
+    @State private var size: String?   // what is typed as a custom cover size
     @FocusState private var naming: Bool
     @Environment(\.dismiss) private var dismiss
     private var all: Daps { Daps.shared }
     private var new: Bool { !all.list.contains { $0.id == d.id } }
     private var name: String { d.name.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
     private var taken: Bool { all.list.contains { $0.id != d.id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } }
+    private var company: String { d.player?.maker ?? "" }
+    private var custom: Bool { d.covers && (size != nil || CoverSize.isCustom(d.coverChoice)) }
+    private var badSize: Bool { custom && size.map { CoverSize.read($0) == nil } == true }
     private var after: [Dap] { new ? all.list + [d] : all.list.map { $0.id == d.id ? d : $0 } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(new ? "Add a DAP" : "Edit your DAP").font(.ui(size: 19, weight: .bold))
+                Text(new ? "Add a DAP" : "Edit your DAP").font(.ui(size: 19))
                 Text("Songs are fitted to each DAP as they're copied to it. Your library stays the same when you load another one.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             SwiftUI.Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow { Text("Name"); TextField("Such as Gym Q2", text: Binding(get: { d.name }, set: { if $0 != d.name { typed = true }; d.name = $0 })).textFieldStyle(.roundedBorder).focused($naming) }
-                GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.model }, set: { model($0) })) {
-                    ForEach(Player.makers, id: \.self) { m in Section(m) { ForEach(Player.all.filter { $0.maker == m }) { Text($0.name).tag($0.id) } } }
+                GridRow { Text("Company"); Picker("Company", selection: Binding(get: { company }, set: { if $0 != company, let p = Player.by($0).first { model(p.id) } })) {
+                    ForEach(Player.makers, id: \.self) { Text($0).tag($0) }
+                }.labelsHidden() }
+                GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.player?.id ?? "" }, set: { if $0 != d.model { model($0) } })) {
+                    ForEach(Player.by(company)) { Text($0.short).tag($0.id) }
                 }.labelsHidden() }
                 GridRow { Text("Firmware"); Picker("Firmware", selection: Binding(get: { d.format?.id ?? "" }, set: { d.firmware = $0 })) { ForEach(d.player?.playlists ?? []) { Text($0.name).tag($0.id) } }.labelsHidden() }
-                GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { d.covers ? d.coverChoice : -1 }, set: { d.covers = $0 >= 0; d.coverChoice = max(0, $0) })) {
+                GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { !d.covers ? -1 : custom ? -2 : d.coverChoice }, set: { covers($0) })) {
                     Text("Fit the player (\(d.player?.cover ?? 320) px)").tag(0)
-                    ForEach(coverSizes, id: \.self) { Text("\(String($0)) px").tag($0) }
+                    ForEach(CoverSize.common, id: \.self) { Text("\(String($0)) px").tag($0) }
+                    Text("Custom size").tag(-2)
                     Text("Same as in my library").tag(-1)
                 }.labelsHidden() }
+                if custom {
+                    GridRow(alignment: .top) {
+                        Text("")
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) { CoverSizeBox(text: Binding(get: { size ?? String(d.coverSize) }, set: { size = $0; if let n = CoverSize.read($0) { d.coverChoice = n } })) }
+                            if badSize { Text(CoverSize.wrong).font(.ui(size: 14)).foregroundStyle(Color.coral) }
+                        }
+                    }
+                }
                 GridRow { Text("Artist names"); Picker("Artist names", selection: $d.names) { Text("Main artist only").tag("main"); Text("Show featured artists").tag("guests"); Text("Leave as they are").tag("leave") }.labelsHidden() }
                 if !d.cards.isEmpty {
                     GridRow(alignment: .top) {
@@ -285,7 +301,7 @@ struct DapSheet: View {
                 if !new && all.list.count > 1 { Button("Remove…") { ask = true } }
                 Spacer()
                 Button("Cancel", role: .cancel) { cards.pending = nil; dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save() }.buttonStyle(WarmButton()).keyboardShortcut(.defaultAction).disabled(name.isEmpty || taken || cards.copying || store.phase == .working)
+                Button("Save") { save() }.buttonStyle(WarmButton()).keyboardShortcut(.defaultAction).disabled(name.isEmpty || taken || badSize || cards.copying || store.phase == .working)
             }
         }
         .font(.ui(size: 15)).buttonStyle(PlainPlate()).padding(24).frame(width: 500)
@@ -294,6 +310,11 @@ struct DapSheet: View {
             Button("Remove", role: .destructive) { let id = d.id; dismiss(); all.remove(id); cards.follow() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This removes its name and settings from the app. The music on it and in your library stays.") }
+    }
+
+    /// Takes a choice from the Covers menu: 0 fits the player, -1 leaves covers alone, -2 is a size to type.
+    func covers(_ n: Int) {
+        if n == -2 { d.covers = true; d.coverChoice = d.coverSize; size = String(d.coverSize) } else { size = nil; d.covers = n >= 0; d.coverChoice = max(0, n) }
     }
 
     /// Picking a model also names a new DAP after it, until the person types a name.
@@ -319,7 +340,7 @@ struct WhoseCard: View {
         let all = Daps.shared, (likely, why) = all.guess(card)
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Which DAP is \(card.name) for?").font(.ui(size: 19, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                Text("Which DAP is \(card.name) for?").font(.ui(size: 19)).fixedSize(horizontal: false, vertical: true)
                 Text("The app remembers it, and loads that DAP whenever you connect this card. It also puts a small file on the card, DAPtimizer.txt, that says whose it is. No music is copied yet.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             if let why {
@@ -330,9 +351,9 @@ struct WhoseCard: View {
                     Button { cards.claim(card, for: d.id); dismiss() } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "headphones").foregroundStyle(Color.amber)
-                            VStack(alignment: .leading, spacing: 1) { Text(d.name).font(.ui(size: 15, weight: .medium)); Text(d.player?.name ?? "").font(.ui(size: 14)).foregroundStyle(.quiet) }
+                            VStack(alignment: .leading, spacing: 1) { Text(d.name).font(.ui(size: 15)); Text(d.player?.name ?? "").font(.ui(size: 14)).foregroundStyle(.quiet) }
                             Spacer()
-                            if d.id == likely?.id { Text("Most likely").font(.ui(size: 13.5, weight: .medium)).foregroundStyle(Color.amber) }
+                            if d.id == likely?.id { Text("Most likely").font(.ui(size: 13.5)).foregroundStyle(Color.amber) }
                             Image(systemName: "chevron.right").foregroundStyle(.quiet)
                         }.padding(12).background(Color.veil(0.06), in: Box(10)).contentShape(Rectangle())
                     }.buttonStyle(.plain)

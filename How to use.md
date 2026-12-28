@@ -27,7 +27,7 @@ If you have several DAPs, your library stays the same for all of them. Sync fits
 
 ## Your DAPs
 
-Each player you own can be saved with its own name, such as "Gym Q2". The menu at the top left shows the one that's loaded. Pick another there to load it, or choose **Add a DAP** or **Edit**. If you used the app before it had this, your player and settings became your first DAP.
+Each player you own can be saved with its own name, such as "Gym Q2". The menu at the top left shows the one that's loaded. Click it to see all your DAPs, then pick another to load it, or choose **Add a DAP** or **Edit**. If you used the app before it had this, your player and settings became your first DAP.
 
 **What each DAP keeps:** its name, model and firmware, its cover size, artist names and tag settings, its cards, and the music you chose for it.
 
@@ -47,7 +47,7 @@ Removing a DAP removes its name and settings from the app, and nothing from the 
 
 ## Shanling players
 
-When you add a DAP, the **Model** list is grouped by manufacturer. These Shanling players are in it, besides the Q2:
+When you add a DAP, choose its **Company** first. The **Model** list then shows only that company's players. These are the Shanling players, besides the Q2:
 
 | Covers | Players |
 |---|---|
@@ -65,7 +65,7 @@ Open **Optimization settings** in the sidebar. The top part is for the DAP that'
 
 For each DAP:
 
-- **Covers:** turn fitting on or off, and pick a size. **Fit my DAP** is the usual choice. Larger covers make files bigger, and very large ones can restart some players.
+- **Covers:** turn fitting on or off, and pick a size. **Fit my DAP** is the usual choice. For a size that isn't listed, pick **Custom size**, type a number from 100 to 3000 and click **Use This Size**. Larger covers make files bigger, and very large ones can restart some players.
 - **Artist names:** **Main artist only**, **Show featured artists**, or **Leave names as they are**.
 - **Tags:** **Make tags simple to read** makes the Echo Mini's tag fixes for other players too. It's always on for the Echo Mini.
 
@@ -83,6 +83,28 @@ Click an album, then **Choose Cover**. You can also right-click the album.
 
 Click **Use This Cover** to put it in every song of the album. Each DAP gets it in its own size. The full-size picture is kept in the album's `Artwork` folder. Undo puts the old cover back.
 
+## Looking at one artist
+
+Click an artist in the sidebar to see their name, their covers and all of their songs, sorted by album. Click a cover or a song to open the album's details on the right, and click it again to close them. The details close when you go to a page that doesn't have that album.
+
+To hide the artists, click **Artists** in the sidebar. Click it again to bring them back. **Playlists** works the same way, and the app remembers what you hid.
+
+## Editing song details
+
+You can change the title, artist, album, album artist, track, disc, year and genre of one song or many.
+
+1. Open the details:
+   - **One song:** click its album, open the song in the panel on the right and click **Edit**.
+   - **An album:** click **Edit Details** in the panel, or right-click the album.
+   - **Several albums:** pick them, then click **Edit Details**.
+2. Type what you want to change. With several songs, a field that says **Different in these songs** keeps each song's own text unless you type in it. The title can only be changed for one song at a time.
+3. Click **Preview Changes**. You see the old and new text for each song, and nothing has changed yet.
+4. Click **Save to Songs**, which also shows how many songs change.
+
+To take a tag out, empty its field. A song always keeps a title, artist and album. Type a year as four digits, such as 1999, or as a full date, such as 1999-05-31.
+
+Only the tags change. The files keep their names and folders. **Undo Last Run** puts the old text back. If the songs join an album that was leveled at a different volume, the app suggests measuring that album again. Songs already on a player are updated at the next sync.
+
 ## Combining discs into one album
 
 Some albums come as separate discs, such as "Skull & Bones (1)" and "Skull & Bones (2)", and players show those as two albums. When the app thinks an album is one of several discs, it says so in the panel on the right. Click **Combine Discs** there, or pick several albums yourself and click **Combine into One Album**.
@@ -98,7 +120,16 @@ An album that already shows as one but has several discs can also be numbered st
 
 ## Choosing how the app looks
 
-Click the gear at the top right, or choose **Settings** in the DAPtimizer menu, and pick a theme: **Dark**, **Light** or **Retro**. Light has a white page, brushed silver bars and blue highlights, like the iTunes of old. Retro looks like Winamp on Windows XP: blue title bars, a green and black display, beveled grey buttons, LED meters and the Tahoma typeface. The change is immediate and the app remembers it.
+Click the gear at the top right, or choose **Settings** in the DAPtimizer menu.
+
+1. Pick a style:
+   - **Modern** is clean and quiet, on a dark page or a white one like the iTunes of old.
+   - **Material You** has soft colors and round shapes, like Android.
+   - **Original** looks like Winamp on Windows XP: title bars, a glowing display, beveled grey buttons, LED meters and the Tahoma typeface. It's always dark.
+2. For Modern and Material You, pick a **Light** or **Dark** page.
+3. Pick one of the style's three color palettes, or **Your color** to choose any color you like. If a color would be hard to read, the app makes it lighter or darker.
+
+The change is immediate. The app remembers the colors of each style.
 
 ## Bringing your music together
 
@@ -129,7 +160,7 @@ If you clicked Don't Allow, open System Settings, then Privacy & Security, then 
 
 ## Checking an album's tags
 
-Click an album to see its songs in the panel on the right, each with the tags that are in the file now: title, artist, album, album artist, track, disc, year, genre, volume and cover size. **Hide All** folds them away, and clicking a song opens just that one. A yellow triangle marks a missing title, artist, album or track number, a track number used twice, or an album name that differs from the other songs. The app shows tags but doesn't edit them here.
+Click an album to see its songs in the panel on the right, each with the tags that are in the file now: title, artist, album, album artist, track, disc, year, genre, volume and cover size. **Hide All** folds them away, and clicking a song opens just that one. A yellow triangle marks a missing title, artist, album or track number, a track number used twice, or an album name that differs from the other songs. To change them, see **Editing song details**.
 
 ## Moving music to another artist
 
@@ -157,7 +188,7 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 **New playlist** builds one from songs you own. Choose the number of songs or minutes, artists, genres, years and the most songs per artist, then slide between **Hits** and **Deep cuts**. Swap or remove songs, or search at the top to add your own, before you save.
 
 - **Popularity** comes from Deezer. Click **Look Up Popularity** once; it sends artist, album and song names, nothing else. A song is a hit or a deep cut compared with the same artist's other songs. Songs Deezer doesn't have get no label.
-- **Import a list** takes pasted lines like `Artist - Title`, a CSV, M3U or text file, or a link to a public Deezer playlist. It finds the songs you own and lists the ones you don't. Spotify links don't work, so export the Spotify playlist to a CSV file first.
+- **Import a list** takes pasted lines like `Artist - Title`, an M3U or text file, or a link to a public Deezer playlist. It finds the songs you own and lists the ones you don't. Spotify links and CSV files don't work, so paste the song list as text.
 - **Firmware**, next to Save, decides the format. Pick the one your player runs:
 
 | Player | Firmware | Saved in |
@@ -196,6 +227,7 @@ The playlist goes in the folder that the selected player and firmware read, list
 5. Click **Sync**, then **Eject**. The app tells you which update to run on the player.
 
 - **Songs already on the card** stay in the folders they're in, so nothing is copied twice. If your library's version is different, it replaces the card's, unless you turn off **Update songs already on the card**. The app asks first if it didn't copy those files itself. Replaced files can't be brought back.
+- **Songs your player can't play** are named before anything is copied. A kind of file the player doesn't support, such as Opus on an Echo Mini, is left out. A song past the quality its maker lists, such as 384 kHz on a player that goes up to 192, is still copied, because some play anyway. The quality check covers the Echo Mini, Q2, M0, M0 Pro and M0 Pura with the maker's own firmware. The app doesn't know the limits of other players, so it doesn't warn about them.
 - **Folders:** new songs go in `Music`, either in the same folders as your library or as Artist, Album, `01 Title` (`2-01 Title` on a second disc).
 - **Playlists** are rewritten to match where the songs are on the card. A working playlist you put on the card yourself is kept. One that finds none of its songs is replaced.
 - **Nothing is removed** unless you turn on **Remove what I no longer sync**, and then only files the app copied and that haven't changed since.
@@ -217,7 +249,7 @@ If the player or the drive your library is on is disconnected during a sync, con
 
 ## Windows and Linux
 
-These versions have the same pages, players and themes. Neither has been tried on a real Windows or Linux computer yet, so test them with a copy of some music first.
+These versions have the same pages, players and styles. Neither has been tried on a real Windows or Linux computer yet, so test them with a copy of some music first.
 
 - **Windows** (64-bit): unzip `DAPtimizer for Windows.zip` and open `DAPtimizer.exe`. Windows may warn that it doesn't know the app. `Check this PC.bat` tests the engine with made-up songs.
 - **Linux** (64-bit Intel or AMD): unpack `DAPtimizer for Linux.tar.gz` and start with `Read me first.txt`. You need to install ffmpeg yourself.

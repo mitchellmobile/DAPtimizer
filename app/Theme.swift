@@ -1,98 +1,212 @@
 import SwiftUI
 
-/// How the app looks: its colours and the shapes of its panels, buttons and meters. Everything on screen asks here.
-enum Theme: String, CaseIterable, Identifiable {
-    case dark, light, retro
+/// The three styles the app comes in. Each has its own shapes and color palettes.
+enum Style: String, CaseIterable, Identifiable {
+    case modern, material, original
     var id: String { rawValue }
-    var name: String { switch self { case .dark: "Dark"; case .light: "Light"; case .retro: "Retro" } }
+    var name: String { switch self { case .modern: "Modern"; case .material: "Material You"; case .original: "Original" } }
     var about: String {
         switch self {
-        case .dark: "Warm colors on near black"
-        case .light: "White, brushed silver and blue, like the iTunes of old"
-        case .retro: "Winamp on Windows XP: blue title bars, a green and black display, and square buttons"
+        case .modern: "Clean and quiet, on a dark page or a white one like the iTunes of old"
+        case .material: "Soft colors and round shapes, like Android"
+        case .original: "Winamp on Windows XP: title bars, a glowing display and square buttons. Always dark."
         }
+    }
+    var palettes: [ColorSet] {
+        switch self {
+        case .modern: [ColorSet("Classic", 0xFFB045, 0x1B62C8), ColorSet("Rose", 0xFF8FA3, 0xB3264E), ColorSet("Teal", 0x4FD1C5, 0x0B6E69)]
+        case .material: [ColorSet("Violet", 0x6750A4), ColorSet("Sage", 0x386A20), ColorSet("Ocean", 0x00639B)]
+        case .original: [ColorSet("Blue", 0x19E84F, 0x1F5AD6), ColorSet("Olive", 0xFFC23A, 0x66763C), ColorSet("Silver", 0x6CC8FF, 0x6A708C)]
+        }
+    }
+}
+
+/// Two colors that the rest are mixed from: one for a dark page and one for a bright page. In the original style they're the display and the title bar.
+struct ColorSet: Hashable {
+    let name: String, dark: Int, light: Int
+    init(_ name: String, _ dark: Int, _ light: Int? = nil) { self.name = name; self.dark = dark; self.light = light ?? dark }
+}
+
+/// How the app looks: a style on a dark or bright page. Everything on screen asks here.
+enum Theme: String, CaseIterable, Identifiable {
+    case dark, light, material, materialDark = "material-dark", retro
+    init(_ style: Style, bright: Bool) { self = switch style { case .modern: bright ? .light : .dark; case .material: bright ? .material : .materialDark; case .original: .retro } }
+    var id: String { rawValue }
+    var style: Style { switch self { case .dark, .light: .modern; case .material, .materialDark: .material; case .retro: .original } }
+    /// Whether the page is bright, with dark words on it.
+    var bright: Bool { self == .light || self == .material }
+}
+
+/// Every color of a theme, mixed from the two of its palette. Look.cs mixes them the same way for Windows and Linux.
+struct Tones: Equatable {
+    var accent, coral, mint, page, raised, onWarm, side, bar, text, quiet, faint, chosen, onChosen, plate, title: Int
+
+    init(_ theme: Theme, _ colors: ColorSet) {
+        let seed = theme.bright ? colors.light : colors.dark
+        switch theme {
+        case .dark:
+            page = 0x131217; side = Tones.mix(0x1B1A20, seed, 0.03); bar = side; raised = 0x29272E
+            text = 0xF4F3F6; quiet = 0xB4B2BD; faint = 0x918F9B; plate = 0x3A3841
+            accent = Tones.readable(seed, on: raised, 5); chosen = Tones.mix(side, accent, 0.26); onChosen = 0xFFFFFF
+            coral = 0xFF6B61; mint = 0x6BD9A6
+        case .light:
+            page = 0xFFFFFF; side = Tones.mix(0xDCDFE4, seed, 0.05); bar = Tones.mix(0xE6E8EB, seed, 0.03); raised = 0xFFFFFF
+            text = 0x16181C; quiet = 0x474D57; faint = 0x5F6671; plate = 0xFFFFFF
+            accent = Tones.readable(seed, on: side, 4.5); chosen = accent; onChosen = 0xFFFFFF
+            coral = 0xC0301C; mint = 0x1A7F45
+        case .material:
+            page = Tones.mix(0xFFFFFF, seed, 0.03); side = Tones.mix(0xFFFFFF, seed, 0.1); bar = side; raised = Tones.mix(0xFFFFFF, seed, 0.06)
+            text = 0x1D1B20; quiet = 0x49454F; faint = 0x625D69; plate = Tones.mix(0xFFFFFF, seed, 0.17)
+            accent = Tones.readable(seed, on: side, 4.5); chosen = Tones.mix(0xFFFFFF, seed, 0.27); onChosen = text
+            coral = 0xB3261E; mint = 0x146C43
+        case .materialDark:
+            page = Tones.mix(0x121114, seed, 0.05); side = Tones.mix(0x121114, seed, 0.13); bar = side; raised = Tones.mix(0x18171B, seed, 0.16)
+            text = 0xE8E2EB; quiet = 0xCAC4D0; faint = 0xA39DAA; plate = Tones.mix(0x18171B, seed, 0.34)
+            accent = Tones.readable(Tones.mix(seed, 0xFFFFFF, 0.5), on: raised, 6); chosen = Tones.mix(0x18171B, seed, 0.55); onChosen = 0xFFFFFF
+            while Tones.contrast(chosen, onChosen) < 5 { chosen = Tones.mix(chosen, 0, 0.08) }
+            while Tones.contrast(plate, text) < 5 { plate = Tones.mix(plate, 0, 0.08) }
+            coral = 0xFFB4AB; mint = 0x8AD8B0
+        case .retro:
+            let blue = Tones.readable(colors.light, on: 0xFFFFFF, 4.5)
+            page = 0x06070B; side = Tones.mix(0x31323F, blue, 0.12); bar = blue; raised = side
+            text = 0xF2F5F3; quiet = 0xC9D3CC; faint = 0x9AA59E; plate = 0xC6CAD6
+            accent = Tones.readable(colors.dark, on: side, 5); chosen = Tones.mix(blue, 0, 0.1); onChosen = 0xFFFFFF
+            coral = 0xFFA07A; mint = 0x19E84F
+        }
+        title = bar
+        onWarm = theme == .retro ? 0xFFFFFF : Tones.contrast(accent, 0xFFFFFF) >= 4.5 ? 0xFFFFFF : 0x131217
+    }
+
+    static func mix(_ a: Int, _ b: Int, _ t: Double) -> Int {
+        [16, 8, 0].reduce(0) { n, s in n | Int((Double(a >> s & 255) * (1 - t) + Double(b >> s & 255) * t).rounded()) << s }
+    }
+    /// How bright a color looks, and how well two of them can be told apart, the way web accessibility measures it. Words need 4.5.
+    static func light(_ c: Int) -> Double {
+        let p = [16, 8, 0].map { s in let v = Double(c >> s & 255) / 255; return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4) }
+        return 0.2126 * p[0] + 0.7152 * p[1] + 0.0722 * p[2]
+    }
+    static func contrast(_ a: Int, _ b: Int) -> Double { let x = light(a), y = light(b); return (max(x, y) + 0.05) / (min(x, y) + 0.05) }
+    /// The color, darker on a bright page or lighter on a dark one until it can be read there. That's what lets people choose any color.
+    static func readable(_ c: Int, on back: Int, _ least: Double) -> Int {
+        let to = light(back) > 0.18 ? 0 : 0xFFFFFF
+        return (0...25).lazy.map { mix(c, to, Double($0) / 25) }.first { contrast($0, back) >= least } ?? to
     }
 }
 
 @Observable final class Look: @unchecked Sendable {
     static let shared = Look()
-    var theme = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme") } }
+    var theme: Theme { didSet { UserDefaults.standard.set(theme.rawValue, forKey: "theme"); if theme.style != .original { wantsBright = theme.bright }; mixAgain() } }
+    /// The palette of each style, by its place in the list. One past the end is the person's own color.
+    private(set) var picks: [String: Int]
+    private(set) var own: [String: Int]
+    private(set) var tones: Tones
+    /// The page to go back to after the original style, which is always dark.
+    @ObservationIgnored private(set) var wantsBright: Bool
+
+    private init() {
+        let t = Theme(rawValue: UserDefaults.standard.string(forKey: "theme") ?? "") ?? .dark
+        let p = UserDefaults.standard.dictionary(forKey: "palettes") as? [String: Int] ?? [:], o = UserDefaults.standard.dictionary(forKey: "ownColors") as? [String: Int] ?? [:]
+        theme = t; picks = p; own = o; wantsBright = t.bright
+        tones = Tones(t, Look.colors(t.style, p, o))
+    }
+    static let firstOwn = 0xC2562D
+    private static func colors(_ s: Style, _ picks: [String: Int], _ own: [String: Int]) -> ColorSet {
+        let i = picks[s.id] ?? 0
+        return s.palettes.indices.contains(i) ? s.palettes[i] : ColorSet("Your color", own[s.id] ?? firstOwn)
+    }
+    func palette(_ s: Style) -> Int { min(max(picks[s.id] ?? 0, 0), s.palettes.count) }
+    func ownColor(_ s: Style) -> Int { own[s.id] ?? Look.firstOwn }
+    func choose(_ s: Style) { theme = Theme(s, bright: wantsBright) }
+    func choose(palette i: Int, for s: Style) { picks[s.id] = i; UserDefaults.standard.set(picks, forKey: "palettes"); mixAgain() }
+    func choose(color: Int, for s: Style) { own[s.id] = color; UserDefaults.standard.set(own, forKey: "ownColors"); choose(palette: s.palettes.count, for: s) }
+    private func mixAgain() { tones = tones(theme) }
+    /// The colors a theme would have, for the drawings in Settings.
+    func tones(_ t: Theme) -> Tones { Tones(t, Look.colors(t.style, picks, own)) }
+
     static var now: Theme { shared.theme }
-    static var retro: Bool { shared.theme == .retro }
-    static var light: Bool { shared.theme == .light }
+    static var retro: Bool { now == .retro }
+    static var light: Bool { now == .light }
+    static var material: Bool { now.style == .material }
+    static var bright: Bool { now.bright }
 }
 
 extension Color {
     static func rgb(_ hex: Int) -> Color { Color(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255) }
-    private static func pick(_ dark: Int, _ light: Int, _ retro: Int) -> Color { rgb(Look.retro ? retro : Look.light ? light : dark) }
+    private static var tones: Tones { Look.shared.tones }
 
-    static var amber: Color { pick(0xFFB045, 0x1B62C8, 0x19E84F) }   // what the eye should go to
-    static var coral: Color { pick(0xFF6B61, 0xC0301C, 0xFFA07A) }   // trouble
-    static var mint2: Color { pick(0x6BD9A6, 0x1A7F45, 0x19E84F) }   // done
-    static var ink: Color { pick(0x131217, 0xFFFFFF, 0x06070B) }     // the page
-    static var raised: Color { pick(0x29272E, 0xFFFFFF, 0x33344A) }  // what floats above it
-    static var onWarm: Color { pick(0x131217, 0xFFFFFF, 0xFFFFFF) }  // words on the main button
-    /// A faint layer over the page: white on dark themes, black on the light one.
-    static func veil(_ x: Double) -> Color { Look.light ? .black.opacity(x) : .white.opacity(x) }
+    static var amber: Color { rgb(tones.accent) }     // what the eye should go to
+    static var coral: Color { rgb(tones.coral) }      // trouble
+    static var mint2: Color { rgb(tones.mint) }       // done
+    static var ink: Color { rgb(tones.page) }         // the page
+    static var raised: Color { rgb(tones.raised) }    // what floats above it
+    static var onWarm: Color { rgb(tones.onWarm) }    // words on the main button
+    /// Words on the open row of the sidebar, and on the rows that aren't.
+    static var onChosen: Color { rgb(tones.onChosen) }
+    static var plain: Color { rgb(tones.text) }
+    /// A faint layer over the page: white on dark themes, black on bright ones.
+    static func veil(_ x: Double) -> Color { Look.bright ? .black.opacity(x) : .white.opacity(x) }
     /// The shadow under covers and cards, softer where the page is bright.
-    static func shade(_ x: Double) -> Color { .black.opacity(Look.light ? x * 0.4 : x) }
+    static func shade(_ x: Double) -> Color { .black.opacity(Look.bright ? x * 0.4 : x) }
 }
 
+/// One flat color, where another theme has a gradient.
+private func flat(_ hex: Int) -> LinearGradient { LinearGradient(colors: [.rgb(hex), .rgb(hex)], startPoint: .top, endPoint: .bottom) }
+
+/// The main button, the meters and what's picked. In the original style it's the green of the Start button.
 var warm: LinearGradient {
-    switch Look.now {
-    case .dark: LinearGradient(colors: [.rgb(0xFFB045), .rgb(0xFF6B61)], startPoint: .topLeading, endPoint: .bottomTrailing)
-    case .light: LinearGradient(stops: [.init(color: .rgb(0x4C8DE8), location: 0), .init(color: .rgb(0x2F74DB), location: 0.49), .init(color: .rgb(0x2467D0), location: 0.5), .init(color: .rgb(0x2A6CD4), location: 1)], startPoint: .top, endPoint: .bottom)
-    case .retro: LinearGradient(stops: [.init(color: .rgb(0x6DBB62), location: 0), .init(color: .rgb(0x35883A), location: 0.3), .init(color: .rgb(0x277A2C), location: 0.75), .init(color: .rgb(0x1D6324), location: 1)], startPoint: .top, endPoint: .bottom)
-    }
+    Look.retro ? LinearGradient(stops: [.init(color: .rgb(0x6DBB62), location: 0), .init(color: .rgb(0x35883A), location: 0.3), .init(color: .rgb(0x277A2C), location: 0.75), .init(color: .rgb(0x1D6324), location: 1)], startPoint: .top, endPoint: .bottom) : flat(Look.shared.tones.accent)
 }
 
-/// The retro theme: the blue of the title and task bars, the slate of its panels, the grey of its buttons, and the light and dark edges that make them stand out.
-let luna = LinearGradient(stops: [.init(color: .rgb(0x4C8DF5), location: 0), .init(color: .rgb(0x1F5AD6), location: 0.12), .init(color: .rgb(0x1A4FC8), location: 0.55), .init(color: .rgb(0x1C55D0), location: 0.88), .init(color: .rgb(0x103A96), location: 1)], startPoint: .top, endPoint: .bottom)
-let slate = LinearGradient(colors: [.rgb(0x41425C), .rgb(0x29293D)], startPoint: .top, endPoint: .bottom)
+/// The original style: its title and task bars, its panels, the grey of its buttons, and the light and dark edges that make them stand out.
+func titleBar(_ c: Int) -> LinearGradient {
+    LinearGradient(stops: [.init(color: .rgb(Tones.mix(c, 0xFFFFFF, 0.25)), location: 0), .init(color: .rgb(c), location: 0.12), .init(color: .rgb(Tones.mix(c, 0, 0.09)), location: 0.55), .init(color: .rgb(Tones.mix(c, 0, 0.03)), location: 0.88), .init(color: .rgb(Tones.mix(c, 0, 0.36)), location: 1)], startPoint: .top, endPoint: .bottom)
+}
+var luna: LinearGradient { titleBar(Look.shared.tones.title) }
+var slate: LinearGradient { let c = Look.shared.tones.side; return LinearGradient(colors: [.rgb(Tones.mix(c, 0xFFFFFF, 0.1)), .rgb(Tones.mix(c, 0, 0.18))], startPoint: .top, endPoint: .bottom) }
 private let chrome = LinearGradient(colors: [.rgb(0xE4E7EE), .rgb(0xA9AFBF)], startPoint: .top, endPoint: .bottom)
 let bevel = LinearGradient(stops: [.init(color: .white.opacity(0.85), location: 0), .init(color: .white.opacity(0.35), location: 0.45), .init(color: .black.opacity(0.55), location: 0.55), .init(color: .black, location: 1)], startPoint: .top, endPoint: .bottom)
 private let sunk = LinearGradient(colors: [.black, .rgb(0x15151F), .rgb(0x77799A)], startPoint: .top, endPoint: .bottom)
 /// The open row of the sidebar.
-var chosenRow: LinearGradient { Look.retro ? LinearGradient(colors: [.rgb(0x2F5FD8), .rgb(0x1B3FB4)], startPoint: .top, endPoint: .bottom) : warm }
+var chosenRow: LinearGradient { let c = Look.shared.tones.chosen; return Look.retro ? LinearGradient(colors: [.rgb(Tones.mix(c, 0xFFFFFF, 0.12)), .rgb(Tones.mix(c, 0, 0.14))], startPoint: .top, endPoint: .bottom) : flat(c) }
 
 extension Font {
-    /// Every size in the app comes through here. The retro theme writes in Tahoma, the typeface of Windows XP.
+    /// Every size in the app comes through here. Words are regular, and bold ones point something out: the open page, an artist's name, or trouble. The original style writes in Tahoma, the typeface of Windows XP.
     static func ui(size: CGFloat, weight: Font.Weight = .regular, design: Font.Design = .default) -> Font {
         guard Look.retro, design == .default else { return .system(size: size, weight: weight, design: design) }
-        return .custom(weight == .regular || weight == .light ? "Tahoma" : "Tahoma-Bold", fixedSize: size * 0.96)
+        return .custom(weight == .bold || weight == .semibold ? "Tahoma-Bold" : "Tahoma", fixedSize: size * 0.96)
     }
 }
 
 extension ShapeStyle where Self == Color {
-    /// Quieter words. The Mac's own greys are half see-through, too faint on the light theme's grey.
-    static var quiet: Color { Look.light ? .rgb(0x474D57) : Look.retro ? .rgb(0xC9D3CC) : Color.secondary }
-    static var faint: Color { Look.light ? .rgb(0x646B77) : Look.retro ? .rgb(0x9AA59E) : Color(nsColor: .tertiaryLabelColor) }
+    /// Quieter words. The Mac's own greys are half see-through, too faint on a colored bar.
+    static var quiet: Color { .rgb(Look.shared.tones.quiet) }
+    static var faint: Color { .rgb(Look.shared.tones.faint) }
 }
 
-/// The bar along the top: silver in the light theme, a blue title bar in the retro one.
+/// The bar along the top: silver, tinted with the palette, or a title bar in the original style.
 struct TopBar: ViewModifier {
     func body(content: Content) -> some View {
-        if Look.light { content.toolbarBackground(silver, for: .windowToolbar).toolbarBackground(.visible, for: .windowToolbar) } else if Look.retro { content.toolbarBackground(luna, for: .windowToolbar).toolbarBackground(.visible, for: .windowToolbar) } else { content }
+        if Look.retro { content.toolbarBackground(luna, for: .windowToolbar).toolbarBackground(.visible, for: .windowToolbar) } else { content.toolbarBackground(barColor, for: .windowToolbar).toolbarBackground(.visible, for: .windowToolbar) }
     }
 }
 
-/// The light theme's brushed silver, for the bars along the top and bottom, and its paler version for buttons.
-let silver = LinearGradient(colors: [.rgb(0xF3F4F6), .rgb(0xCFD3D9)], startPoint: .top, endPoint: .bottom)
-private let pearl = LinearGradient(colors: [.rgb(0xFFFFFF), .rgb(0xE1E5EA)], startPoint: .top, endPoint: .bottom)
+/// The bars along the top and bottom, and the sidebar.
+var barColor: Color { .rgb(Look.shared.tones.bar) }
+var sideColor: Color { .rgb(Look.shared.tones.side) }
 
 // MARK: Shapes
 
-/// A panel: round corners, or square ones in the retro theme.
+/// A panel: round corners, rounder in Material You, or square ones in the original style.
 struct Box: InsettableShape {
     var radius: CGFloat, inset: CGFloat = 0
     init(_ radius: CGFloat) { self.radius = radius }
     func inset(by n: CGFloat) -> Box { var b = self; b.inset += n; return b }
     func path(in rect: CGRect) -> Path {
-        RoundedRectangle(cornerRadius: max(0, (Look.retro ? min(radius, 2) : radius) - inset), style: .continuous).path(in: rect.insetBy(dx: inset, dy: inset))
+        RoundedRectangle(cornerRadius: max(0, (Look.retro ? min(radius, 2) : Look.material && radius < 20 ? radius * 1.6 : radius) - inset), style: .continuous).path(in: rect.insetBy(dx: inset, dy: inset))
     }
 }
 
-/// A button or a badge: a capsule, or a square plate in the retro theme.
+/// A button or a badge: a capsule, or a square plate in the original style.
 struct Pill: InsettableShape {
     var inset: CGFloat = 0
     func inset(by n: CGFloat) -> Pill { Pill(inset: inset + n) }
@@ -111,16 +225,16 @@ struct Backdrop: View {
 
 /// The bar along the bottom.
 struct BarBack: View {
-    var body: some View { if Look.retro { luna } else if Look.light { silver } else { Rectangle().fill(.bar) } }
+    var body: some View { if Look.retro { luna } else { barColor } }
 }
 
 /// The panel that holds the player's settings.
 struct Panel: ViewModifier {
     func body(content: Content) -> some View {
-        content.foregroundStyle(Look.retro ? Color.amber : .primary).background {
+        content.foregroundStyle(Look.retro ? Color.amber : .plain).background {
             if Look.retro { Box(2).fill(Color.black).overlay { Box(2).strokeBorder(sunk, lineWidth: 2) } }
-            else if Look.light { Box(12).fill(LinearGradient(colors: [.white, .rgb(0xF3F5F8)], startPoint: .top, endPoint: .bottom)).overlay { Box(12).strokeBorder(Color.veil(0.2)) } }
-            else { Box(14).fill(Color.veil(0.06)) }
+            else if Look.now == .dark { Box(14).fill(Color.veil(0.06)) }
+            else { Box(12).fill(Color.raised).overlay { Box(12).strokeBorder(Color.veil(Look.light ? 0.2 : 0.12)) } }
         }
     }
 }
@@ -154,7 +268,7 @@ struct WarmButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.ui(size: 15, weight: .semibold)).foregroundStyle(Color.onWarm)
+            .font(.ui(size: 15, weight: .medium)).foregroundStyle(Color.onWarm)
             .padding(.horizontal, 18).padding(.vertical, 9)
             .background(warm, in: Pill())
             .overlay { if Look.retro { Pill().strokeBorder(bevel, lineWidth: 1.5) } }
@@ -164,7 +278,7 @@ struct WarmButton: ButtonStyle {
     }
 }
 
-/// Ordinary buttons: the Mac's own, or glossy plates in the retro theme.
+/// Ordinary buttons: the Mac's own, flat plates on a bright page, or beveled ones in the original style.
 struct PlainPlate: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         if Look.now != .dark { Button(configuration).buttonStyle(Plate()) } else { Button(configuration).buttonStyle(.automatic) }
@@ -177,9 +291,9 @@ private struct Plate: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let big = control == .large || control == .extraLarge, small = control == .small || control == .mini
         configuration.label
-            .font(.ui(size: small ? 13.5 : 15, weight: .medium)).foregroundStyle(Color.rgb(0x16181C)).lineLimit(1)
+            .font(.ui(size: small ? 13.5 : 15)).foregroundStyle(Look.retro ? Color.rgb(0x16181C) : .plain).lineLimit(1)
             .padding(.horizontal, big ? 15 : small ? 9 : 12).padding(.vertical, big ? 7 : small ? 3 : 5)
-            .background(Look.light ? pearl : chrome, in: Box(6)).overlay { Box(6).strokeBorder(Look.light ? LinearGradient(colors: [.black.opacity(0.2), .black.opacity(0.35)], startPoint: .top, endPoint: .bottom) : bevel, lineWidth: Look.light ? 1 : 1.5) }
+            .background { if Look.material { Pill().fill(Color.rgb(Look.shared.tones.plate)) } else if Look.light { Box(6).fill(Color.white).overlay { Box(6).strokeBorder(Color.black.opacity(0.28)) } } else { Box(6).fill(chrome).overlay { Box(6).strokeBorder(bevel, lineWidth: 1.5) } } }
             .brightness(configuration.isPressed ? -0.12 : 0).opacity(enabled ? 1 : 0.45).contentShape(Box(6))
     }
 }
@@ -224,24 +338,70 @@ struct Tick: ToggleStyle {
 
 struct SettingsPage: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Appearance").font(.ui(size: 16, weight: .semibold))
-            HStack(alignment: .top, spacing: 14) {
-                ForEach(Theme.allCases) { t in
-                    let on = Look.now == t
-                    Button { Look.shared.theme = t } label: {
+        let look = Look.shared, style = Look.now.style
+        VStack(alignment: .leading, spacing: 18) {
+            Text("Appearance").font(.ui(size: 18))
+            HStack(alignment: .top, spacing: 16) {
+                ForEach(Style.allCases) { s in
+                    let on = style == s
+                    Button { look.choose(s) } label: {
                         VStack(alignment: .leading, spacing: 8) {
-                            Sample(theme: t).frame(height: 104).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Color.amber : Color.veil(0.15), lineWidth: on ? 3 : 1) }
-                            HStack(spacing: 6) { Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Color.amber : .quiet); Text(t.name).font(.ui(size: 15, weight: .medium)) }
-                            Text(t.about).font(.ui(size: 13.5)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                        }.frame(width: 166, alignment: .leading).contentShape(Rectangle())
+                            Sample(theme: Theme(s, bright: look.wantsBright)).frame(height: 116).overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(on ? Color.amber : Color.veil(0.15), lineWidth: on ? 3 : 1) }
+                            HStack(spacing: 6) { Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Color.amber : .quiet); Text(s.name).font(.ui(size: 16, weight: on ? .bold : .regular)) }
+                            Text(s.about).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                        }.frame(width: 200, alignment: .leading).contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain).accessibilityLabel("\(t.name) theme").accessibilityAddTraits(on ? .isSelected : [])
+                    .buttonStyle(.plain).accessibilityLabel("\(s.name) style").accessibilityAddTraits(on ? .isSelected : [])
+                }
+            }
+            Divider()
+            if style != .original {
+                HStack(spacing: 10) {
+                    Text("Page").frame(width: 70, alignment: .leading)
+                    Pick(name: "Light", icon: "sun.max", on: Look.bright) { look.theme = Theme(style, bright: true) }
+                    Pick(name: "Dark", icon: "moon", on: !Look.bright) { look.theme = Theme(style, bright: false) }
+                }
+            }
+            HStack(spacing: 10) {
+                Text("Colors").frame(width: 70, alignment: .leading)
+                ForEach(Array(style.palettes.enumerated()), id: \.element) { i, p in
+                    Pick(name: p.name, dot: style == .original || Look.bright ? p.light : p.dark, on: look.palette(style) == i) { look.choose(palette: i, for: style) }
+                }
+                Pick(name: "Your color", dot: look.ownColor(style), on: look.palette(style) == style.palettes.count) { look.choose(palette: style.palettes.count, for: style) }
+                if look.palette(style) == style.palettes.count {
+                    ColorPicker("Choose your color", selection: Binding(get: { Color.rgb(look.ownColor(style)) }, set: { if let c = $0.hex { look.choose(color: c, for: style) } }), supportsOpacity: false).labelsHidden()
                 }
             }
         }
-        .padding(24).background(Backdrop()).tint(.amber)
-        .preferredColorScheme(Look.light ? .light : .dark)
+        .font(.ui(size: 15)).foregroundStyle(Color.plain)
+        .padding(24).frame(width: 680, alignment: .leading).background(Backdrop()).tint(.amber)
+        .preferredColorScheme(Look.bright ? .light : .dark)
+    }
+}
+
+private extension Color {
+    /// The color as red, green and blue in one number.
+    var hex: Int? {
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return nil }
+        return [c.redComponent, c.greenComponent, c.blueComponent].reduce(0) { $0 << 8 | Int((min(max($1, 0), 1) * 255).rounded()) }
+    }
+}
+
+/// One of a few to pick from, with a drawing or a dot of its color.
+private struct Pick: View {
+    let name: String
+    var icon: String?, dot: Int?
+    let on: Bool, pick: () -> Void
+    var body: some View {
+        Button(action: pick) {
+            HStack(spacing: 7) {
+                if let icon { Image(systemName: icon) }
+                if let dot { Circle().fill(Color.rgb(dot)).overlay { Circle().strokeBorder(on ? Color.onChosen : .veil(0.25), lineWidth: on ? 2 : 1) }.frame(width: 16, height: 16) }
+                Text(name).fontWeight(on ? .bold : .regular).lineLimit(1).fixedSize()
+            }
+            .foregroundStyle(on ? Color.onChosen : .plain).padding(.horizontal, 12).padding(.vertical, 7)
+            .background { Pill().fill(on ? AnyShapeStyle(chosenRow) : AnyShapeStyle(Color.veil(0.07))) }.contentShape(Pill())
+        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
@@ -249,25 +409,24 @@ struct SettingsPage: View {
 private struct Sample: View {
     let theme: Theme
     var body: some View {
-        let light = theme == .light, retro = theme == .retro
-        let page = Color.rgb(light ? 0xFFFFFF : retro ? 0x06070B : 0x131217), side = Color.rgb(light ? 0xD5DCE5 : retro ? 0x33344A : 0x26242B)
-        let accent = Color.rgb(light ? 0x2F74DB : retro ? 0x19E84F : 0xFFB045), line = light ? Color.black.opacity(0.25) : .white.opacity(0.3)
+        let t = Look.shared.tones(theme), material = theme.style == .material, retro = theme == .retro
+        let accent = Color.rgb(t.accent), line = theme.bright ? Color.black.opacity(0.25) : .white.opacity(0.3)
         let covers = [0x5B7FA6, 0xA65B6E, 0x5E9C78, 0x8F79B5, 0xB58A4F, 0x4F9AA0].map { Color.rgb($0) }
-        VStack(spacing: 0) { if retro { luna.frame(height: 12) }; HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) { ForEach(0..<5, id: \.self) { i in Rectangle().fill(i == 1 ? accent : line).frame(width: i == 1 ? 30 : 24, height: 4) } }
-                .padding(8).frame(width: 46, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top).background(side)
-            VStack(spacing: 8) {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 7), count: 3), spacing: 7) {
+        VStack(spacing: 0) { if retro { titleBar(t.title).frame(height: 12) }; HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) { ForEach(0..<5, id: \.self) { i in Rectangle().fill(i == 1 ? accent : line).frame(width: i == 1 ? 34 : 27, height: 4) } }
+                .padding(9).frame(width: 54, alignment: .topLeading).frame(maxHeight: .infinity, alignment: .top).background(Color.rgb(t.side))
+            VStack(spacing: 9) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 3), spacing: 8) {
                     ForEach(0..<6, id: \.self) { i in
-                        Group { if retro { Rectangle().fill(covers[i]) } else { RoundedRectangle(cornerRadius: 5).fill(covers[i]) } }.frame(height: retro ? 24 : 28)
+                        Group { if retro { Rectangle().fill(covers[i]) } else { RoundedRectangle(cornerRadius: material ? 9 : 5).fill(covers[i]) } }.frame(height: retro ? 27 : 31)
                     }
                 }
                 HStack(spacing: 2) {
-                    if retro { ForEach(0..<9, id: \.self) { Rectangle().fill(Color.rgb($0 < 6 ? 0x7BE04A : 0xFFD23F).opacity($0 < 7 ? 1 : 0.2)).frame(height: 6) } }
+                    if retro { ForEach(0..<9, id: \.self) { Rectangle().fill(accent.opacity($0 < 7 ? 1 : 0.2)).frame(height: 6) } }
                     else { Capsule().fill(line).frame(height: 4) }
-                    Group { if retro { Rectangle().fill(Color.rgb(0x35883A)) } else { Capsule().fill(accent) } }.frame(width: 30, height: 11).padding(.leading, 5)
+                    Group { if retro { Rectangle().fill(Color.rgb(0x35883A)) } else { Capsule().fill(accent) } }.frame(width: 34, height: 12).padding(.leading, 5)
                 }
-            }.padding(retro ? 7 : 10).frame(maxHeight: .infinity, alignment: .top).background(page)
+            }.padding(retro ? 8 : 11).frame(maxHeight: .infinity, alignment: .top).background(Color.rgb(t.page))
         } }.clipShape(RoundedRectangle(cornerRadius: 8))
     }
 }

@@ -3,7 +3,7 @@
 The app runs it as: playlists.py LIBRARY songs | popularity | import | save   (one JSON object per line on stdout)
 It only ever writes playlist files, inside the music library. Songs are not changed.
 """
-import argparse, collections, concurrent.futures as cf, csv, io, json, os, re, sys, threading, time, urllib.parse
+import argparse, collections, concurrent.futures as cf, json, os, re, sys, threading, time, urllib.parse
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -61,7 +61,8 @@ def read_song(p, library):
     genres = [g.strip() for v in tag(t, "genre") for g in re.split(r"[,;/]", v) if g.strip()]
     return {"path": p.relative_to(library).as_posix(), "title": (tag(t, "title") or [p.stem])[0], "artist": main or "Unknown Artist", "full": full,
             "by": by, "album": first("album"), "genres": list(dict.fromkeys(genres)), "year": int(year[0]) if year else 0,
-            "secs": round(t.length), "disc": number(tag(t, "disc")), "track": number(tag(t, "track")), **fit.facts(t)}
+            "secs": round(t.length), "disc": number(tag(t, "disc")), "track": number(tag(t, "track")),
+            "rate": getattr(t.f.info, "sample_rate", 0) or 0, "bits": getattr(t.f.info, "bits_per_sample", 0) or 0, **fit.facts(t)}
 
 
 def index(library):
@@ -69,7 +70,7 @@ def index(library):
     store = q.CACHE / f"songs-{q.sha(str(library).encode())[:10]}.json"
     try:
         old = json.loads(store.read_text(encoding="utf-8"))
-        old = old["songs"] if old["v"] == 2 else {}
+        old = old["songs"] if old["v"] == 3 else {}
     except Exception:
         old = {}
     files = [d / f for d, _, fs in q.walk(library) if not any(f.lower().endswith(q.UNFINISHED) for f in fs) for f in fs if Path(f).suffix.lower() in q.KINDS]
@@ -88,7 +89,7 @@ def index(library):
         except Exception:
             continue
     if new != old and not q.STOP.is_set():
-        q.write_file(store, json.dumps({"v": 2, "songs": new}, ensure_ascii=False).encode())
+        q.write_file(store, json.dumps({"v": 3, "songs": new}, ensure_ascii=False).encode())
     return [{**s, "bytes": stamp[1]} for stamp, s in new.values()]
 
 
@@ -274,26 +275,8 @@ def split_line(line):
 
 
 def parse(text):
-    """[(what it says, [(artist, title), ...], album)] from a CSV, an M3U or plain lines."""
+    """[(what it says, [(artist, title), ...], album)] from an M3U or plain lines."""
     text = text.lstrip("\ufeff").strip()
-    head = text.split("\n", 1)[0]
-    if ("," in head or ";" in head) and re.search(r"track|title|song|name", head, re.I) and re.search(r"artist", head, re.I):
-        rows = csv.DictReader(io.StringIO(text), delimiter=";" if head.count(";") > head.count(",") else ",")
-        names = [n for n in rows.fieldnames or [] if n]
-        def column(*wanted):
-            for w in wanted:
-                for n in names:
-                    if re.fullmatch(w, n.strip(), re.I):
-                        return n
-        title, artist = column("track name", "track title", "title", "song", "song name", "track", "name"), column(r"artist name\(s\)", "artist names?", "artists?", "track artists?", "artist.*")
-        album = column("album name", "album title", "album")
-        if title and artist:
-            out = []
-            for r in rows:
-                t, a = (r.get(title) or "").strip(), (r.get(artist) or "").strip()
-                if t:
-                    out.append((f"{a} - {t}", [(a, t), *[(x.strip(), t) for x in re.split(r"[,;]", a) if x.strip() and x.strip() != a]], (r.get(album) or "") if album else ""))
-            return out
     out, ext = [], None
     m3u = text.startswith("#EXTM3U")
     for line in text.splitlines():
@@ -554,11 +537,13 @@ def main():
                 text = data.decode("cp1252", "replace")
             name, link = "", text.strip()
             if re.fullmatch(r"\S+", link) and "spotify" in link:
-                raise q.Halt("Spotify links can't be read here. Copy the song list as text, or export the playlist to a CSV file and open that.")
+                raise q.Halt("Spotify links can't be read here. Paste the song list as text, one song per line.")
             if m := re.fullmatch(r"\S*deezer\.com/\S*playlist/(\d+)\S*", link):
                 name, entries = deezer_playlist(m[1])
             elif re.fullmatch(r"https?://\S+", link):
                 raise q.Halt("Only links to public Deezer playlists work. For others, paste the song list as text.")
+            elif re.search(r"[,;]", head := link.split("\n", 1)[0]) and re.search(r"\b(track|title|song|name)\b", head, re.I) and re.search(r"\bartist", head, re.I) and " - " not in head:
+                raise q.Halt("CSV files can't be imported. Paste the songs as text, one per line, like Artist - Title.")
             else:
                 entries = parse(text)
             if not entries:

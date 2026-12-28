@@ -172,16 +172,16 @@ struct GatherPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("Bring your music together").font(.ui(size: 22, weight: .bold))
+                    Text("Bring your music together").font(.ui(size: 22))
                     Text("If your music is spread over several folders and drives, DAPtimizer can find it and copy it into one, sorted by artist and album. It skips songs you already have. The originals stay where they are.")
                         .foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Look in").font(.ui(size: 15, weight: .semibold))
+                    Text("Look in").font(.ui(size: 15))
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach($g.places) { $p in
                             Toggle(isOn: $p.on) {
-                                HStack { Text(p.name).font(.ui(size: 15, weight: .medium)); Spacer(); Text(short(p.path)).font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle) }.contentShape(Rectangle())
+                                HStack { Text(p.name).font(.ui(size: 15)); Spacer(); Text(short(p.path)).font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle) }.contentShape(Rectangle())
                             }.toggleStyle(Tick()).padding(.horizontal, 14).padding(.vertical, 9)
                             if p.id != g.places.last?.id { Divider().padding(.leading, 14) }
                         }
@@ -189,11 +189,11 @@ struct GatherPage: View {
                     Button("Add a Folder") { g.add() }
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Copy it to").font(.ui(size: 15, weight: .semibold))
+                    Text("Copy it to").font(.ui(size: 15))
                     HStack {
                         Image(systemName: "folder.fill").foregroundStyle(Color.amber)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(name(g.target)).font(.ui(size: 15, weight: .medium))
+                            Text(name(g.target)).font(.ui(size: 15))
                             Text(short(g.target) + (g.target == store.library ? ", your library now" : "")).font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle)
                         }
                         Spacer()
@@ -213,7 +213,7 @@ struct GatherPage: View {
         return VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(f.albums.isEmpty ? "Nothing new found" : "\(plural(tagged.count, "album")) found").font(.ui(size: 16, weight: .semibold))
+                    Text(f.albums.isEmpty ? "Nothing new found" : "\(plural(tagged.count, "album")) found").font(.ui(size: 16))
                     Text(left(f)).font(.ui(size: 13.5)).foregroundStyle(.quiet)
                 }
                 Spacer()
@@ -248,7 +248,7 @@ struct GatherPage: View {
             Toggle(isOn: Binding(get: { g.wanted.contains(a.id) }, set: { if $0 { g.wanted.insert(a.id) } else { g.wanted.remove(a.id) } })) {
                 HStack {
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(a.album.isEmpty ? "Unknown Album" : a.album).fontWeight(.medium)
+                        Text(a.album.isEmpty ? "Unknown Album" : a.album)
                         Text(a.by + (a.from.count > 1 ? ", from \(a.from.count) folders" : a.from.first.map { ", from \(short($0))" } ?? "")).font(.ui(size: 13.5)).foregroundStyle(.quiet).truncationMode(.middle)
                     }.lineLimit(1)
                     Spacer(); Text("\(plural(a.songs.count, "song")), \(size(a.bytes))").foregroundStyle(.quiet).monospacedDigit()
@@ -262,13 +262,13 @@ struct GatherPage: View {
         return HStack(spacing: 16) {
             if let b = g.busy {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(g.stopping ? "Stopping" : b).font(.ui(size: 15, weight: .medium)).lineLimit(1).monospacedDigit()
+                    Text(g.stopping ? "Stopping" : b).font(.ui(size: 15)).lineLimit(1).monospacedDigit()
                     Meter(value: g.progress ?? 0.02)
                 }
                 Button("Stop") { g.stop() }.disabled(g.stopping).controlSize(.large)
             } else if let f = g.found {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(n > 0 ? "\(plural(n, "song")) to copy, \(size(bytes))" : f.albums.isEmpty ? "Nothing to copy" : "Tick the albums you want").font(.ui(size: 16, weight: .semibold))
+                    Text(n > 0 ? "\(plural(n, "song")) to copy, \(size(bytes))" : f.albums.isEmpty ? "Nothing to copy" : "Tick the albums you want").font(.ui(size: 16))
                     Text("Into \(name(g.target)), with \(size(f.free)) free").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
@@ -277,7 +277,7 @@ struct GatherPage: View {
             } else {
                 let on = g.places.filter(\.on).count
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(on == 0 ? "Tick at least one place" : "\(plural(on, "place")) to look in").font(.ui(size: 16, weight: .semibold))
+                    Text(on == 0 ? "Tick at least one place" : "\(plural(on, "place")) to look in").font(.ui(size: 16))
                     Text("You'll see what it finds before anything is copied").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()

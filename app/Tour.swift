@@ -12,17 +12,17 @@ final class Tour {
 
     let steps: [Step] = [
         Step(spot: nil, title: "Welcome to DAPtimizer", text: "It gets your music ready for your player: covers that fit its screen, cleaner artist names and even volume. This guide takes about a minute, and nothing changes while you're in it.", icon: "hand.wave"),
-        Step(spot: "player", title: "Set up your DAP", text: "Give your player a name and pick its model from the list, grouped by manufacturer. If you have more than one, add each of them here. The app remembers their settings and music, and fits songs to each one as it copies them.", icon: "headphones", page: .all),
+        Step(spot: "player", title: "Set up your DAP", text: "Give your player a name and pick its company, then its model. If you have more than one, open this menu to add another or switch between them. The app remembers their settings and music, and fits songs to each one as it copies them.", icon: "headphones", page: .all),
         Step(spot: "folder", title: "Choose your music folder", text: "This is your library, on this Mac or another drive. Don't pick the player itself.", icon: "folder", page: .all),
         Step(spot: "page", title: "Music in several places?", text: "If your songs are spread over different folders and drives, this page finds them and copies them into one tidy folder. The originals stay where they are. Skip it if your music is already together.", icon: "tray.and.arrow.down", page: .gather),
         Step(spot: "page", title: "Choose what gets optimized", text: "Covers, artist names and tags are set for each DAP. Looking for missing covers and volume are for your whole library. The usual choices are already on, so you can leave it as it is and come back later.", icon: "slider.horizontal.3", page: .options),
-        Step(spot: "albums", title: "Check your albums", text: "Click an album to see what it needs, with every song and its current tags. Choose Cover lets you pick another cover or use your own picture, and Combine Discs joins the discs of one album.", icon: "square.grid.2x2", page: .all),
+        Step(spot: "albums", title: "Check your albums", text: "Click an album to see what it needs, with every song and its current tags. Choose Cover lets you pick another cover or use your own picture, Edit Details changes titles, artists and other tags, and Combine Discs joins the discs of one album.", icon: "square.grid.2x2", page: .all),
         Step(spot: "bar", title: "Optimize", text: "When albums need work, a Review Changes button appears here. It lists what will change in each album, and nothing happens until you click Apply. Optimizing resizes covers, finds missing ones and levels the volume. The sound itself isn't changed, and Undo Last Run puts everything back.", icon: "wand.and.stars", page: .all),
-        Step(spot: "sidebar", title: "Move music between artists", text: "Drag an artist or an album onto another artist here to change who it's listed under. You can also right-click and choose Change Artist.", icon: "hand.draw", page: .all),
+        Step(spot: "sidebar", title: "Your artists", text: "Click an artist to see their covers and every song. Click Artists or Playlists to fold that part away. Drag an artist or an album onto another artist here to change who it's listed under. You can also right-click and choose Change Artist.", icon: "hand.draw", page: .all),
         Step(spot: "page", title: "Make playlists", text: "Let the app pick songs, from hits to deep cuts, or build your own: drag songs, albums or artists onto New playlist in the sidebar. You can also right-click them, or import a list. Sync to Player puts one on your player.", icon: "music.note.list", page: .newPlaylist),
-        Step(spot: "options", title: "Sync to your player", text: "Connect the player or its card and say which DAP it's for. After that, the app loads that DAP by itself. Choose what to copy and click Check the Card. You see every change before anything is copied. If the card comes loose, Resume picks up where it stopped.", icon: "arrow.triangle.2.circlepath", page: .sync),
+        Step(spot: "options", title: "Sync to your player", text: "Connect the player or its card and say which DAP it's for. After that, the app loads that DAP by itself. Choose what to copy and click Check the Card. You see every change before anything is copied, and which songs your player can't play. If the card comes loose, Resume picks up where it stopped.", icon: "arrow.triangle.2.circlepath", page: .sync),
         Step(spot: "switches", title: "Three switches for each player", text: "Track what's synced shows what's on your DAP, what isn't, and what's waiting to sync. Sync automatically starts when you connect it. Bring music in copies songs from the player to your library. Set each one the way you like.", icon: "switch.2", page: .sync),
-        Step(spot: nil, title: "Make it yours", text: "Click the gear at the top right to choose how the app looks: Dark, Light or Retro.", icon: "gearshape"),
+        Step(spot: nil, title: "Make it yours", text: "Click the gear at the top right to choose how the app looks: Modern, Material You or Original, on a light or dark page, in colors you like.", icon: "gearshape"),
         Step(spot: nil, title: "You're ready", text: "Start by setting up your DAP and choosing your music folder. To see this again, open the Help menu and choose Show the Guide.", icon: "checkmark.circle"),
     ]
 
@@ -91,8 +91,8 @@ struct TourView: View {
         let last = n == tour.steps.count - 1
         return VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 10) {
-                Image(systemName: step.icon).font(.ui(size: 18, weight: .semibold)).foregroundStyle(warm).frame(width: 26)
-                Text(step.title).font(.ui(size: 16, weight: .bold))
+                Image(systemName: step.icon).font(.ui(size: 18)).foregroundStyle(warm).frame(width: 26)
+                Text(step.title).font(.ui(size: 16))
             }
             Text(step.text).font(.ui(size: 15)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 10) {

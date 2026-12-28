@@ -197,7 +197,7 @@ struct PickList: View {
     var label: String { chosen.isEmpty ? all : chosen.count == 1 ? chosen.first! : "\(chosen.count) chosen" }
     var body: some View {
         HStack {
-            Text(title).font(.ui(size: 14, weight: .medium))
+            Text(title).font(.ui(size: 14))
             Spacer()
             Button { open = true } label: { HStack(spacing: 5) { Text(label).lineLimit(1); Image(systemName: "chevron.down").font(.ui(size: 10, weight: .bold)) }.frame(maxWidth: 150) }
                 .controlSize(.small).fixedSize().accessibilityLabel("\(title): \(label)")
@@ -233,7 +233,7 @@ struct Choices: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Length").font(.ui(size: 14, weight: .medium))
+                        Text("Length").font(.ui(size: 14))
                         Picker("Length", selection: $p.recipe.byTime) { Text("Songs").tag(false); Text("Minutes").tag(true) }.pickerStyle(.segmented).labelsHidden()
                         HStack {
                             if p.recipe.byTime { NumberField(value: $p.recipe.minutes, range: 5...1440, step: 5, label: "Minutes") }
@@ -242,7 +242,7 @@ struct Choices: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Popularity").font(.ui(size: 14, weight: .medium))
+                        Text("Popularity").font(.ui(size: 14))
                         Slider(value: $p.recipe.depth, in: 0...1).accessibilityLabel("From hits to deep cuts")
                         HStack { Text("Hits"); Spacer(); Text("Any"); Spacer(); Text("Deep cuts") }.font(.ui(size: 13.5)).foregroundStyle(.quiet)
                         if p.lookingUp {
@@ -257,23 +257,23 @@ struct Choices: View {
                     PickList(title: "Artists", all: "All", items: p.artists, chosen: $p.recipe.artists)
                     PickList(title: "Genres", all: "All", items: p.genres, chosen: $p.recipe.genres)
                     HStack {
-                        Text("Years").font(.ui(size: 14, weight: .medium)); Spacer()
+                        Text("Years").font(.ui(size: 14)); Spacer()
                         TextField("From", text: $p.recipe.from).frame(width: 54); Text("to").foregroundStyle(.quiet); TextField("To", text: $p.recipe.to).frame(width: 54)
                     }.textFieldStyle(.roundedBorder).font(.ui(size: 14)).multilineTextAlignment(.center)
                     if p.recipe.artists.count != 1 {
                         HStack {
-                            Text("Most per artist").font(.ui(size: 14, weight: .medium)); Spacer()
+                            Text("Most per artist").font(.ui(size: 14)); Spacer()
                             Picker("Most per artist", selection: $p.recipe.perArtist) { ForEach([1, 2, 3, 5, 10], id: \.self) { Text("\($0)").tag($0) }; Text("No limit").tag(0) }.labelsHidden().controlSize(.small).fixedSize()
                         }
                     }
                     HStack {
-                        Text("Order").font(.ui(size: 14, weight: .medium)); Spacer()
+                        Text("Order").font(.ui(size: 14)); Spacer()
                         Picker("Order", selection: $p.recipe.inOrder) { Text("Mixed").tag(false); Text("Oldest first").tag(true) }.labelsHidden().controlSize(.small).fixedSize()
                     }
                     Divider()
-                    Toggle("Skip live versions and remixes", isOn: $p.recipe.skipVersions)
-                    Toggle("Skip intros, skits and full-album tracks", isOn: $p.recipe.skipShort)
-                }.toggleStyle(Tick()).font(.ui(size: 14)).padding(20)
+                    option("Skip live versions and remixes", $p.recipe.skipVersions)
+                    option("Skip intros, skits and full-album tracks", $p.recipe.skipShort)
+                }.font(.ui(size: 14)).padding(20)
             }
             VStack(spacing: 8) {
                 Text(fits == 0 ? "No songs fit these choices" : "\(plural(fits, "song")) to choose from").font(.ui(size: 14)).foregroundStyle(fits == 0 ? Color.coral : .quiet)
@@ -282,6 +282,9 @@ struct Choices: View {
             }.padding(16)
         }
         .onChange(of: format) { if let m = format?.max, m > 0 { p.recipe.count = min(p.recipe.count, m) } }
+    }
+    func option(_ title: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) { Text(title).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
     }
 }
 
@@ -301,8 +304,8 @@ struct ImportPane: View {
     @Bindable var p: PlaylistStore
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Paste a song list").font(.ui(size: 16, weight: .bold))
-            Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. For Spotify, export the playlist to a CSV file and open it here.")
+            Text("Paste a song list").font(.ui(size: 16))
+            Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. Only songs you already have can be added.")
                 .font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $p.pasted).font(.ui(size: 14)).scrollContentBackground(.hidden).padding(8)
                 .background(Color.veil(0.06), in: Box(10)).accessibilityLabel("Song list")
@@ -312,8 +315,8 @@ struct ImportPane: View {
         }.padding(20)
     }
     func openFile() {
-        let o = NSOpenPanel(); o.message = "Choose a CSV, M3U or text file."
-        o.allowedContentTypes = [.commaSeparatedText, .plainText, .text, .m3uPlaylist] + ["m3u", "m3u8"].compactMap { UTType(filenameExtension: $0) }
+        let o = NSOpenPanel(); o.message = "Choose an M3U or text file."
+        o.allowedContentTypes = [.plainText, .text, .m3uPlaylist] + ["m3u", "m3u8"].compactMap { UTType(filenameExtension: $0) }
         guard o.runModal() == .OK, let u = o.url, let d = try? Data(contentsOf: u) else { return }
         p.pasted = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .windowsCP1252) ?? ""
         Task { await p.match(); if p.drafts[.importList]?.name == "" { p.drafts[.importList]?.name = u.deletingPathExtension().lastPathComponent } }
@@ -331,12 +334,12 @@ struct SongRow: View {
                 .overlay { if let i = Covers.image(thumb) { Image(nsImage: i).resizable().scaledToFill() } }
                 .clipShape(Box(6))
             VStack(alignment: .leading, spacing: 2) {
-                Text(song.title).font(.ui(size: 15, weight: .medium)).foregroundStyle(Look.retro ? Color.amber : .primary).lineLimit(1)
+                Text(song.title).font(.ui(size: 15)).foregroundStyle(Look.retro ? Color.amber : .primary).lineLimit(1)
                 Text("\(song.artist), \(song.album)").font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(1)
             }
             Spacer(minLength: 8)
             if let d = song.depth, d <= 0.15 || d >= 0.6 {
-                Text(d <= 0.15 ? "Hit" : "Deep cut").font(.ui(size: 11, weight: .semibold)).foregroundStyle(d <= 0.15 ? Color.amber : Color.mint2)
+                Text(d <= 0.15 ? "Hit" : "Deep cut").font(.ui(size: 11)).foregroundStyle(d <= 0.15 ? Color.amber : Color.mint2)
                     .padding(.horizontal, 7).padding(.vertical, 3).background((d <= 0.15 ? Color.amber : Color.mint2).opacity(0.14), in: Pill())
             }
             Text(String(format: "%d:%02d", song.secs / 60, song.secs % 60)).font(.ui(size: 13.5)).monospacedDigit().foregroundStyle(.quiet).frame(width: 42, alignment: .trailing)
@@ -419,7 +422,7 @@ struct PlaylistPage: View {
                     DisclosureGroup("\(plural(d.missing.count, "song")) not in your library") {
                         ForEach(Array(d.missing.enumerated()), id: \.offset) { Text($0.element).font(.ui(size: 14)).foregroundStyle(.quiet).textSelection(.enabled) }
                         Button("Copy List") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(d.missing.joined(separator: "\n"), forType: .string) }.controlSize(.small)
-                    }.foregroundStyle(Color.amber).font(.ui(size: 14, weight: .medium))
+                    }.foregroundStyle(Color.amber).font(.ui(size: 14))
                 }
                 ForEach(d.entries) { e in
                     HStack {
@@ -456,7 +459,7 @@ struct PlaylistPage: View {
         let d = draft.wrappedValue, folders = Set(d.entries.map(\.song.folder)).count
         return HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(d.entries.isEmpty ? "Empty playlist" : "\(plural(d.entries.count, "song")), \(duration(d.entries.reduce(0) { $0 + $1.song.secs }))").font(.ui(size: 16, weight: .semibold))
+                Text(d.entries.isEmpty ? "Empty playlist" : "\(plural(d.entries.count, "song")), \(duration(d.entries.reduce(0) { $0 + $1.song.secs }))").font(.ui(size: 16))
                 if let f = format, !f.works { Text("This firmware can't read playlists").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.max > 0 && d.entries.count > f.max { Text("\(f.name) reads up to \(f.max) songs").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.folders > 0 && folders > f.folders { Text("\(f.name) reads songs from up to \(f.folders) folders").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }

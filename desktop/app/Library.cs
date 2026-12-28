@@ -32,6 +32,7 @@ public static class App
 
     public static Action<Album> ShowCovers = _ => { };
     public static Action<Combine> ShowCombine = _ => { };
+    public static Action<string[]> ShowDetails = _ => { };
     public static Action<Album[]> ShowReview = _ => { };
     public static async Task Tell(string text) => await Ask("Something went wrong", text, ["OK"]);
 }
@@ -42,7 +43,8 @@ public class Library
     public Skipped[] Skipped = [];
     public string? Folder = Settings.Now.Library;
     public string? Unavailable;  // why the chosen folder can't be used
-    public string Search = "";
+    string search = "";
+    public string Search { get => search; set { if (search == value) return; search = value; KeepVisible(); } }
     public HashSet<string> Selection = [];
     public Phase Phase = Phase.Scanning;
     public string ProgressText = "Opening your library";
@@ -85,6 +87,7 @@ public class Library
             if (filter == value) return;
             if (filter.IsPlaylist != value.IsPlaylist) Search = "";
             filter = value;
+            KeepVisible();
             if (value.IsPlaylist) App.Lists.Open(value);
             if (value.Page == Page.Sync) App.Cards.Shown();
             App.Changed();
@@ -101,10 +104,22 @@ public class Library
         }
     }
 
-    public void Select(string id, bool also)
+    /// Lets go of albums that aren't on the page anymore, so the details on the right are never about another artist's album.
+    void KeepVisible()
+    {
+        if (Selection.Count == 0) return;
+        var shown = Visible.Select(a => a.Id).ToHashSet();
+        if (Selection.IsSubsetOf(shown)) return;
+        Selection = [.. Selection.Where(shown.Contains)];
+        SelectionChanged?.Invoke();
+    }
+
+    /// A second click on an artist's page closes the details.
+    public void Select(string id, bool also, bool closes = false)
     {
         var s = also ? new HashSet<string>(Selection) : [];
-        if (!also || !s.Remove(id)) s.Add(id);
+        if (closes && !also && Selection.SetEquals([id])) { }
+        else if (!also || !s.Remove(id)) s.Add(id);
         Selection = s;
         SelectionChanged?.Invoke();
         App.Changed();
@@ -158,6 +173,7 @@ public class Library
                 if (e.TryGetProperty("undo", out var u) && u.ValueKind == JsonValueKind.Object) { UndoDate = u.Str("date"); UndoFiles = u.Int("files"); UndoOlder = u.Yes("older"); }
                 else { UndoDate = null; UndoFiles = 0; }
                 Selection = [.. Selection.Where(id => found.Any(a => a.Id == id))];
+                if (Filter.Page == Page.Artist) KeepVisible();  // an album may have moved to another artist
                 if (!HasLoaded && Needs.Length == 0 && Filter.Page == Page.Needs) Filter = Filter.All;
                 HasLoaded = ok = true;
             }
