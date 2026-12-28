@@ -290,7 +290,7 @@ public static class Profiles
             }
             name.TextChanged += (_, _) => Check();
             Fresh();
-            return Col(16, Col(3, Text(fresh ? "Add a DAP" : "Edit your DAP", 17, bold: true), Note("Songs are fitted to each DAP as they're copied to it. Your library stays the same when you load another one.")),
+            return Col(16, Col(3, Text(fresh ? "Add a DAP" : "Edit your DAP", 17), Note("Songs are fitted to each DAP as they're copied to it. Your library stays the same when you load another one.")),
                 Line("Name", name), new ScrollViewer { Content = rest, MaxHeight = 400 }, taken,
                 Wide(fresh || Daps.List.Length < 2 ? new Panel() : Button("Remove\u2026", () => { remove = true; close(); }).LeftSide(), cancel, go));
         }, 520);
@@ -311,9 +311,9 @@ public static class Profiles
         await show(close =>
         {
             var later = Button("Not Now", close); later.IsCancel = true;
-            var list = Col(8, [.. Daps.List.OrderBy(d => d.Id != likely?.Id).Select(d => Button(new Grid { ColumnDefinitions = new("32,*,Auto") }.With(Icon("headphones", 18, Amber).LeftSide(), Col(1, Text(d.Name, 14, medium: true), Text(d.Player.Name, 12, Soft)).In(1), d.Id == likely?.Id ? Text("Most likely", 12, Amber, medium: true).Middle().At(new(16, 0, 0, 0)).In(2) : new Panel().In(2)),
+            var list = Col(8, [.. Daps.List.OrderBy(d => d.Id != likely?.Id).Select(d => Button(new Grid { ColumnDefinitions = new("32,*,Auto") }.With(Icon("headphones", 18, Amber).LeftSide(), Col(1, Text(d.Name, 14), Text(d.Player.Name, 12, Soft)).In(1), d.Id == likely?.Id ? Text("Most likely", 12, Amber).Middle().At(new(16, 0, 0, 0)).In(2) : new Panel().In(2)),
                 () => { App.Cards.Claim(card, d.Id); close(); }).Named(d.Name).Stretch_())]);
-            return Col(16, Col(3, Text($"Which DAP is {card.Name} for?", 17, bold: true, wrap: true), Note("The app remembers it, and loads that DAP whenever you connect this card. It also puts a small file on the card, DAPtimizer.txt, that says whose it is. No music is copied yet.")),
+            return Col(16, Col(3, Text($"Which DAP is {card.Name} for?", 17, wrap: true), Note("The app remembers it, and loads that DAP whenever you connect this card. It also puts a small file on the card, DAPtimizer.txt, that says whose it is. No music is copied yet.")),
                 why == null ? null : new Border { Background = Tint, CornerRadius = R(10), Padding = new(12), Child = Text(why, 12.5, wrap: true) },
                 new ScrollViewer { Content = list, MaxHeight = 320 },
                 Wide(Button("It's Not a DAP", () => { Daps.Ignore(card); App.Cards.Follow(); _ = App.Cards.Note(); close(); }).Tip("Don't ask about this card or drive again").LeftSide(), later, Button(why != null && likely == null ? $"Add {Daps.Fresh(card).Name}\u2026" : "Add a New DAP\u2026", () => { add = true; close(); })));

@@ -2,7 +2,7 @@
 
 DAPtimizer gets a music library ready for portable music players. It resizes album covers for the player's screen, tidies artist tags, levels the volume, makes playlists, and syncs it all to the player's card.
 
-![DAPtimizer in its Dark, Light and Retro themes](Themes.png)
+![DAPtimizer in its Modern, Material You and Original styles](Themes.png)
 
 ## Download
 

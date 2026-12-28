@@ -28,6 +28,14 @@ import AppKit
         layer.render(in: g.cgContext)
         try? r.representation(using: .png, properties: [:])?.write(to: url)
     }
+    /// Clicks a place in the window, counted from its top left.
+    @MainActor static func click(_ w: NSWindow, _ x: CGFloat, _ y: CGFloat) async {
+        let at = NSPoint(x: x, y: (w.contentView?.bounds.height ?? 800) - y)
+        for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            if let e = NSEvent.mouseEvent(with: kind, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
+        }
+        try? await Task.sleep(for: .milliseconds(500))
+    }
     /// The sidebar, with its menu of DAPs open. What scrolls can't be drawn without a screen, so this draws the rows by themselves.
     @MainActor static func side(_ store: Store, _ lists: PlaylistStore, _ cards: SyncStore, _ name: String) {
         let v = VStack(alignment: .leading, spacing: 8) {
@@ -74,6 +82,17 @@ import AppKit
             check("an album that's still on the page stays open", store.selection == [b.id])
             store.search = a.title + " zzz"; check("a search lets go of what it hides", store.selection.isEmpty); store.search = ""; store.selection = [a.id]
         }
+        // clicks in the sidebar: a row, then the menu of DAPs
+        if let list = Tour.shared.spots["sidebar"] { await click(w, list.midX, list.minY + 46); check("a row of the sidebar opens its page", store.filter == .needs, store.filter) }
+        if let menu = Tour.shared.spots["player"] {
+            await click(w, menu.midX, menu.minY + 16)
+            let open = Tour.shared.spots["player"] ?? .zero
+            check("the DAP menu opens", open.height > menu.height + 80, open)
+            await click(w, open.midX, open.maxY - 46); check("and can add a DAP", store.editing != nil && !Daps.shared.list.contains { $0.id == store.editing?.id })
+            store.editing = nil; try? await Task.sleep(for: .seconds(1))
+            check("then it closes", Tour.shared.spots["player"]?.height == menu.height, Tour.shared.spots["player"] ?? .zero)
+        }
+        store.filter = .all
         let sheet = ReviewSheet(store: store, review: Review(store.needs))
         check("the review lists every album that needs work", !sheet.albums.isEmpty && sheet.albums == store.needs)
         for t in Theme.allCases { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t.rawValue) review") }
@@ -128,7 +147,7 @@ import AppKit
             }
             if let a = store.albums.first { let n = window(EditSheet(store: store, lists: lists, cards: cards, e: Editing(songs: a.songs)).background(Backdrop()), 560, 480); try? await Task.sleep(for: .seconds(1)); await shot(n, "\(t.rawValue) edit"); n.close() }
             side(store, lists, cards, "\(t.rawValue) sidebar")
-            if let a = store.albums.first { store.filter = .artist(a.artist); await shot(w, "\(t.rawValue) artist"); let p = ArtistPage(store: store, lists: lists, name: a.artist); picture(p.page(p.shelves).frame(width: 700).background(Backdrop()), "\(t.rawValue) artist page"); store.filter = .all }
+            if let a = store.albums.max(by: { x, y in store.albums.filter { $0.artist == x.artist }.count < store.albums.filter { $0.artist == y.artist }.count }) { store.filter = .artist(a.artist); await shot(w, "\(t.rawValue) artist"); let p = ArtistPage(store: store, lists: lists, name: a.artist); picture(p.page(p.shelves).frame(width: 700).background(Backdrop()), "\(t.rawValue) artist page"); store.filter = .all }
             var gym = store.newDap(); gym.name = "Living room"; gym.model = "android-poweramp"
             let e = window(DapSheet(store: store, cards: cards, d: gym).background(Backdrop()), 500, 520); await shot(e, "\(t.rawValue) add dap"); e.close()
             let was = Daps.shared.current; Daps.shared.keep(neo); Daps.shared.load(was)

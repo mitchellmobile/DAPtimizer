@@ -100,6 +100,11 @@ struct SideRow: View {
     }
 }
 
+/// An icon and its words, with the icons lined up.
+struct SideLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 8) { configuration.icon.frame(width: 24); configuration.title } }
+}
+
 struct SideTitle: View {
     let text: String
     init(_ text: String) { self.text = text }

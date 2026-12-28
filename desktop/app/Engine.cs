@@ -89,6 +89,10 @@ public class Settings
     public string[] Firmware { get; set; } = [];
     public bool GuideSeen { get; set; }
     public string Theme { get; set; } = "dark";
+    public Dictionary<string, int> Palettes { get; set; } = [];  // the palette of each style, by its place in the list
+    public Dictionary<string, int> OwnColors { get; set; } = [];
+    public bool HidePlaylists { get; set; }
+    public bool HideArtists { get; set; }
     public string? Gather { get; set; }  // the folder music from different places goes into
     public bool ShowTags { get; set; } = true;
     public double Width { get; set; } = 1240;

@@ -64,6 +64,7 @@ struct Tones: Equatable {
             text = 0xE8E2EB; quiet = 0xCAC4D0; faint = 0xA39DAA; plate = Tones.mix(0x18171B, seed, 0.34)
             accent = Tones.readable(Tones.mix(seed, 0xFFFFFF, 0.5), on: raised, 6); chosen = Tones.mix(0x18171B, seed, 0.55); onChosen = 0xFFFFFF
             while Tones.contrast(chosen, onChosen) < 5 { chosen = Tones.mix(chosen, 0, 0.08) }
+            while Tones.contrast(plate, text) < 5 { plate = Tones.mix(plate, 0, 0.08) }
             coral = 0xFFB4AB; mint = 0x8AD8B0
         case .retro:
             let blue = Tones.readable(colors.light, on: 0xFFFFFF, 4.5)
@@ -357,16 +358,16 @@ struct SettingsPage: View {
             if style != .original {
                 HStack(spacing: 10) {
                     Text("Page").frame(width: 70, alignment: .leading)
-                    Choice(name: "Light", icon: "sun.max", on: Look.bright) { look.theme = Theme(style, bright: true) }
-                    Choice(name: "Dark", icon: "moon", on: !Look.bright) { look.theme = Theme(style, bright: false) }
+                    Pick(name: "Light", icon: "sun.max", on: Look.bright) { look.theme = Theme(style, bright: true) }
+                    Pick(name: "Dark", icon: "moon", on: !Look.bright) { look.theme = Theme(style, bright: false) }
                 }
             }
             HStack(spacing: 10) {
                 Text("Colors").frame(width: 70, alignment: .leading)
                 ForEach(Array(style.palettes.enumerated()), id: \.element) { i, p in
-                    Choice(name: p.name, dot: style == .original || Look.bright ? p.light : p.dark, on: look.palette(style) == i) { look.choose(palette: i, for: style) }
+                    Pick(name: p.name, dot: style == .original || Look.bright ? p.light : p.dark, on: look.palette(style) == i) { look.choose(palette: i, for: style) }
                 }
-                Choice(name: "Your color", dot: look.ownColor(style), on: look.palette(style) == style.palettes.count) { look.choose(palette: style.palettes.count, for: style) }
+                Pick(name: "Your color", dot: look.ownColor(style), on: look.palette(style) == style.palettes.count) { look.choose(palette: style.palettes.count, for: style) }
                 if look.palette(style) == style.palettes.count {
                     ColorPicker("Choose your color", selection: Binding(get: { Color.rgb(look.ownColor(style)) }, set: { if let c = $0.hex { look.choose(color: c, for: style) } }), supportsOpacity: false).labelsHidden()
                 }
@@ -387,7 +388,7 @@ private extension Color {
 }
 
 /// One of a few to pick from, with a drawing or a dot of its color.
-private struct Choice: View {
+private struct Pick: View {
     let name: String
     var icon: String?, dot: Int?
     let on: Bool, pick: () -> Void
@@ -395,7 +396,7 @@ private struct Choice: View {
         Button(action: pick) {
             HStack(spacing: 7) {
                 if let icon { Image(systemName: icon) }
-                if let dot { Circle().fill(Color.rgb(dot)).overlay { Circle().strokeBorder(Color.veil(0.25)) }.frame(width: 16, height: 16) }
+                if let dot { Circle().fill(Color.rgb(dot)).overlay { Circle().strokeBorder(on ? Color.onChosen : .veil(0.25), lineWidth: on ? 2 : 1) }.frame(width: 16, height: 16) }
                 Text(name).fontWeight(on ? .bold : .regular).lineLimit(1).fixedSize()
             }
             .foregroundStyle(on ? Color.onChosen : .plain).padding(.horizontal, 12).padding(.vertical, 7)

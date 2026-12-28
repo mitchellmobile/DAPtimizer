@@ -38,7 +38,8 @@ public class TheApp : Application
     }
 }
 
-record SideRow(string Label, string Icon, int Count, Filter? Filter, SavedList? List = null);
+/// A row of the sidebar. One without a page is a title, and one that folds hides the rows under it.
+record SideRow(string Label, string Icon, int Count, Filter? Filter, SavedList? List = null, bool Folds = false, bool Hidden = false);
 
 public class MainWindow : Window
 {
@@ -48,7 +49,7 @@ public class MainWindow : Window
     readonly ListBox side = new() { Background = Clear, BorderThickness = new(0), Padding = new(0, 0, 0, 10) };
     readonly Guide guide;
     bool queued;
-    object? sideKey;
+    object? sideKey; bool filling, dapsOpen;
     DispatcherTimer? timer;
 
     public MainWindow()
@@ -80,8 +81,16 @@ public class MainWindow : Window
         Closing += OnClosing;
         side.Classes.Add("side");
         side.ItemTemplate = new FuncDataTemplate<SideRow>((r, _) => r == null ? null : SideView(r), false);
-        side.ContainerPrepared += (_, e) => { if (e.Container is ListBoxItem i && side.Items[e.Index] is SideRow r) { i.IsEnabled = r.Filter != null; i.Opacity = 1; } };
-        side.SelectionChanged += (_, _) => { if (side.SelectedItem is SideRow { Filter: { } f }) App.Store.Filter = f; };
+        side.ContainerPrepared += (_, e) => { if (e.Container is ListBoxItem i && side.Items[e.Index] is SideRow r) { i.IsEnabled = r.Filter != null || r.Folds; i.Opacity = 1; } };
+        side.SelectionChanged += (_, _) =>
+        {
+            if (side.SelectedItem is SideRow { Filter: { } f }) { App.Store.Filter = f; return; }
+            if (side.SelectedItem is not SideRow || filling) return;
+            // the arrow keys skip titles
+            var rows = side.Items.OfType<SideRow>().ToList(); int was = rows.FindIndex(r => r.Filter == App.Store.Filter), at = side.SelectedIndex, step = at > was ? 1 : -1;
+            while (at >= 0 && at < rows.Count && rows[at].Filter == null) at += step;
+            Dispatcher.UIThread.Post(() => side.SelectedIndex = at >= 0 && at < side.ItemCount ? at : was);
+        };
     }
     readonly Part notice, slow;
 
@@ -89,7 +98,7 @@ public class MainWindow : Window
     {
         Width = 420, Padding = new(14), Margin = new(0, 12, 0, 0), CornerRadius = R(12), Background = Raised, BorderBrush = Line, BorderThickness = new(1),
         HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Top,
-        Child = new Grid { ColumnDefinitions = new("30,*") }.With(Icon("warning", 17, Amber).At(new(0, 1, 0, 0)), Col(3, Text("Waiting for a drive", 13, medium: true),
+        Child = new Grid { ColumnDefinitions = new("30,*") }.With(Icon("warning", 17, Amber).At(new(0, 1, 0, 0)), Col(3, Text("Waiting for a drive", 13),
             Text("Your music folder or card is slow to answer. It may be waking up, or files kept in the cloud may still be downloading.", 12, Soft, wrap: true)).In(1)),
     };
 
@@ -165,9 +174,9 @@ public class MainWindow : Window
     {
         var title = new Part(() => (App.Store.Filter, App.Lists.Saved), () => Text(App.Store.Filter.Page switch
         {
-            Page.All => "All albums", Page.Needs => "Needs work", Page.Ready => "Ready", Page.Attention => "Needs attention", Page.Skipped => "Not included", Page.Artist => App.Store.Filter.Name,
+            Page.All => "All albums", Page.Needs => "Needs work", Page.Ready => "Ready", Page.Attention => "Needs attention", Page.Skipped => "Not included", Page.Artist => "Artist",
             Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
-        }, 17, bold: true));
+        }, 17));
         var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options ? null : Row(4,
             Ui.Button(Icon("undo"), ConfirmUndo, "plain").Named("Undo last run", "Undo the last run").If(App.Store.UndoDate != null && App.Store.Phase == Phase.Idle),
             Ui.Button(Icon("refresh"), App.Store.Scan, "plain").Named("Check again", "Check the library again (F5)").If(App.Store.Phase == Phase.Idle && App.Store.Folder != null)));
@@ -187,25 +196,41 @@ public class MainWindow : Window
     {
         var info = Ui.Button(Icon("info", 15, Soft), () => { }, "plain").Named("About this DAP's settings");
         info.Flyout = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop };
-        ((Flyout)info.Flyout).Opening += (_, _) => ((Flyout)info.Flyout).Content = Col(8, Text(App.Store.Player.Name, 14, bold: true), Text(App.Store.Player.Note, 13, wrap: true)).At(new(6)).Wid(290);
+        ((Flyout)info.Flyout).Opening += (_, _) => ((Flyout)info.Flyout).Content = Col(8, Text(App.Store.Player.Name, 14), Text(App.Store.Player.Note, 13, wrap: true)).At(new(6)).Wid(290);
         return new Border
         {
             Background = Look.Retro ? Avalonia.Media.Brushes.Black : Look.Now.Bright ? Raised : Fill, BorderBrush = Line, BorderThickness = new(Look.Now.Bright || Look.Retro ? 1 : 0), [Avalonia.Controls.Documents.TextElement.ForegroundProperty] = Look.Retro ? Amber : Bright, CornerRadius = R(12), Padding = new(14), Margin = new(10, 12, 10, 8),
-            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder), () => Col(12,
-                Wide(Text("Your DAP", 12.6, Soft, medium: true), info.Loose()),
-                guide.Spot("player", Col(8, Choose("Your DAP", Daps.List, d => d.Id == Daps.Now.Id, d => Daps.Load(d.Id)).Wide_().If(!App.Cards.Copying),
-                    Row(8, Ui.Button("Edit\u2026", () => App.EditDap(Daps.Now, null), "small").Named("Edit this DAP"), Ui.Button("Add a DAP\u2026", () => App.EditDap(Daps.Another(), null), "small").Named("Add a DAP")))),
-                Col(3, Text(Daps.Now.Covers ? $"Covers up to {Daps.Now.CoverSize} px" : "Covers as in your library", 13.6, medium: true), Text(Daps.Now.Name.Contains(Daps.Now.Player.Name) ? Daps.Now.Player.Screen + " screen" : Daps.Now.Player.Name, 12.6, Soft)),
+            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder, dapsOpen), () => Col(11,
+                Wide(Text("Your DAP", 12.6, Soft), info.Loose()),
+                guide.Spot("player", DapMenu().If(!App.Cards.Copying)),
                 Divider(),
-                guide.Spot("folder", Wide(Col(2, Text("Music folder", 13.6, medium: true), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 12.6, Soft)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music"))).If(App.Store.Phase != Phase.Working)),
+                guide.Spot("folder", Wide(Col(2, Text("Music folder", 12.6, Soft), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 13.6)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music"))).If(App.Store.Phase != Phase.Working)),
         };
+    }
+
+    /// The DAPs that are set up, to switch between them, change the one in use or add another. It opens in place.
+    Control DapMenu()
+    {
+        Control Line_(string name, string text, string? icon, Action act, bool on = false)
+        {
+            var b = Ui.Button(new Grid { ColumnDefinitions = new("26,*") }.With(icon == null ? null : Icon(icon, 15, Amber).LeftSide(), Text(text, 13.2, bold: on).In(1)), () => { dapsOpen = false; act(); App.Changed(); }, "plain").Named(name).Stretch();
+            b.HorizontalContentAlignment = HorizontalAlignment.Stretch; return b;
+        }
+        var head = Ui.Button(Wide(Text(Daps.Now.Name, 14.2), Icon(dapsOpen ? "up" : "down", 13)), () => { dapsOpen = !dapsOpen; App.Changed(); }, "plain").Stretch().Named("Your DAP", "Switch to another DAP, or add one");
+        head.HorizontalContentAlignment = HorizontalAlignment.Stretch;
+        var box = new Border { Child = head, Background = Fill, BorderBrush = Line, BorderThickness = new(1), CornerRadius = R(8), Padding = new(4, 1) };
+        if (!dapsOpen) return box;
+        var list = Col(1); foreach (var d in Daps.List) list.Children.Add(Line_(d.Name + (d.Id == Daps.Now.Id ? ", chosen" : ""), d.Name, d.Id == Daps.Now.Id ? "check" : null, () => Daps.Load(d.Id), d.Id == Daps.Now.Id));
+        return Col(5, box, new ScrollViewer { Content = list, MaxHeight = 250 }, Divider(), Col(1, Line_("Add a DAP", "Add a DAP\u2026", "plus", () => App.EditDap(Daps.Another(), null)), Line_("Edit this DAP", $"Edit {Daps.Now.Name}\u2026", "sliders", () => App.EditDap(Daps.Now, null))));
     }
 
     // ---------- the sidebar ----------
     void ShowSide()
     {
         var s = App.Store; var draft = App.Lists.Draft(Filter.New).Entries.Count;
-        var key = (s.Albums, s.Skipped, s.Folder, App.Lists.Saved, draft);
+        bool noLists = Settings.Now.HidePlaylists, noArtists = Settings.Now.HideArtists;
+        // a folded part shows in bold that the open page is inside
+        var key = (s.Albums, s.Skipped, s.Folder, App.Lists.Saved, draft, noLists, noArtists, (noLists && s.Filter.IsPlaylist, noArtists && s.Filter.Page == Page.Artist));
         if (!Equals(key, sideKey))
         {
             sideKey = key;
@@ -217,13 +242,14 @@ public class MainWindow : Window
             l.Add(new("Optimization settings", "sliders", 0, Filter.Options));
             if (s.Folder != null)
             {
-                l.AddRange([new("Player", "", 0, null), new("Sync", "sync", 0, Filter.Sync), new("Playlists", "", 0, null), new("New playlist", "plus", draft, Filter.New), new("Import a list", "import", 0, Filter.Import)]);
-                l.AddRange(App.Lists.Saved.Select(x => new SideRow(x.Name, "list", x.Paths.Length, new(Page.Playlist, x.File), x)));
+                l.AddRange([new("Player", "", 0, null), new("Sync", "sync", 0, Filter.Sync), new("Playlists", "", App.Lists.Saved.Length, null, Folds: true, Hidden: noLists)]);
+                if (!noLists) l.AddRange([new("New playlist", "plus", draft, Filter.New), new("Import a list", "import", 0, Filter.Import)]);
+                if (!noLists) l.AddRange(App.Lists.Saved.Select(x => new SideRow(x.Name, "list", x.Paths.Length, new(Page.Playlist, x.File), x)));
             }
-            if (s.Albums.Length > 0) l.Add(new("Artists", "", 0, null));
-            l.AddRange(s.Artists.Select(a => new SideRow(a, "", 0, new(Page.Artist, a))));
+            if (s.Albums.Length > 0) l.Add(new("Artists", "", s.Artists.Length, null, Folds: true, Hidden: noArtists));
+            if (!noArtists) l.AddRange(s.Artists.Select(a => new SideRow(a, "", 0, new(Page.Artist, a))));
             var at = side.Scroll?.Offset ?? default;
-            side.ItemsSource = l;
+            filling = true; side.ItemsSource = l; filling = false;
             if (at.Y > 0) Dispatcher.UIThread.Post(() => { if (side.Scroll is ScrollViewer v) v.Offset = at; }, DispatcherPriority.Loaded);
         }
         var row = side.Items.OfType<SideRow>().FirstOrDefault(r => r.Filter == s.Filter);
@@ -232,9 +258,22 @@ public class MainWindow : Window
 
     Control SideView(SideRow r)
     {
-        if (r.Filter == null) return Text(r.Label, 12.6, Soft, bold: true).At(new(8, 14, 8, 4));
-        var name = Text(r.Label, 14.2, medium: true);
-        var row = Wide(r.Icon == "" ? name : new Grid { ColumnDefinitions = new("30,*") }.With(Icon(r.Icon, 18, Amber).LeftSide(), name.In(1)), r.Count > 0 ? Text(r.Count.ToString("N0"), 12.6, Soft, medium: true) : null);
+        if (r.Folds)
+        {
+            var holds = r.Hidden && (r.Label == "Artists" ? App.Store.Filter.Page == Page.Artist : App.Store.Filter.IsPlaylist);
+            var f = Ui.Button(Wide(Text(r.Label, 12.6, holds ? null : Soft, bold: holds), r.Hidden && r.Count > 0 ? Text(r.Count.ToString("N0"), 12.6, Soft) : null, Icon(r.Hidden ? "right" : "down", 13, Soft)), () =>
+            {
+                if (r.Label == "Artists") Settings.Now.HideArtists = !r.Hidden; else Settings.Now.HidePlaylists = !r.Hidden;
+                Settings.Now.Save(); App.Changed();
+            }, "plain").Stretch().Named((r.Hidden ? "Show " : "Hide ") + r.Label.ToLowerInvariant());
+            f.HorizontalContentAlignment = HorizontalAlignment.Stretch; f.Padding = new(8, 5); f.Margin = new(0, 8, 0, 0);
+            return f;
+        }
+        if (r.Filter == null) return Text(r.Label, 12.6, Soft).At(new(8, 14, 8, 4));
+        // the style of the open row sets the color and weight, see Ui.Styles
+        TextBlock Word(string text, double size, string part) { var t = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; t.Classes.Add(part); return t; }
+        var name = Word(r.Label, 16, "name"); var picture = r.Icon == "" ? null : new Border { Child = Icon(r.Icon, 18), HorizontalAlignment = HorizontalAlignment.Left }; picture?.Classes.Add("icon");
+        var row = Wide(r.Icon == "" ? name : new Grid { ColumnDefinitions = new("30,*") }.With(picture, name.In(1)), r.Count > 0 ? Word(r.Count.ToString("N0"), 14.4, "count") : null);
         var b = new Border { Child = row, Padding = new(8, 6), CornerRadius = R(7), Background = Clear };
         if (r.Filter.Page == Page.Artist)
         {
@@ -296,7 +335,7 @@ public class MainWindow : Window
                 x.IsDefault = b == buttons[0]; x.IsCancel = buttons.Length == 1 || b is "Cancel" or "Later" || b == "OK";
                 row.Children.Add(x);
             }
-            return Col(14, Text(title, 17, bold: true, wrap: true), new ScrollViewer { MaxHeight = 300, Content = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Foreground = Soft } }, row);
+            return Col(14, Text(title, 17, wrap: true), new ScrollViewer { MaxHeight = 300, Content = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Foreground = Soft } }, row);
         });
         return picked;
     }
@@ -335,7 +374,7 @@ public class MainWindow : Window
             Fresh();
             var tick = new DispatcherTimer(TimeSpan.FromMilliseconds(300), DispatcherPriority.Background, (_, _) => { if (wait.IsVisible != (App.Cards.Working) || !go.IsEnabled) Fresh(); });
             what.AttachedToVisualTree += (_, _) => tick.Start(); what.DetachedFromVisualTree += (_, _) => tick.Stop();
-            return Col(14, Text(m.To == null ? $"Change the artist of {m.Name}" : $"Move {m.Name} to {m.To}?", 17, bold: true, wrap: true), m.To == null ? name : null, m.To == null ? known : null, what, wait,
+            return Col(14, Text(m.To == null ? $"Change the artist of {m.Name}" : $"Move {m.Name} to {m.To}?", 17, wrap: true), m.To == null ? name : null, m.To == null ? known : null, what, wait,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right }.With(cancel, go));
         });
         if (to == null || App.Store.Folder is not { } folder) return;

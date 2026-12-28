@@ -70,7 +70,7 @@ public static class Ui
 {
     // The colors come from the theme, see Look.cs
     static SolidColorBrush B() => new();
-    public static readonly IBrush Amber = B(), Coral = B(), Mint = B(), Bright = B(), Soft = B(), Faint = B(), Line = B(), Fill = B(), OnWarm = B(), Chosen = B(), Badge = B(), Picked = B(), PlateText = B(), Tint = B(), Drop = B(), Clear = Brushes.Transparent;
+    public static readonly IBrush Amber = B(), Coral = B(), Mint = B(), Bright = B(), Soft = B(), Faint = B(), Line = B(), Fill = B(), OnWarm = B(), Chosen = B(), Badge = B(), Picked = B(), OnPicked = B(), PlateText = B(), Tint = B(), Drop = B(), Clear = Brushes.Transparent;
     public static readonly IBrush Back = Look.Gradient(), Side = Look.Gradient(), BarBack = Look.Gradient(), Raised = Look.Gradient(), Plate = Look.Gradient(), Warm = Look.Gradient();
     public static CornerRadius R(double r) => Look.R(r);
 
@@ -109,9 +109,10 @@ public static class Ui
     // ---------- building blocks ----------
     /// Text sizes as the pages ask for them, a little larger on screen so they read well on a 14 inch laptop. Headings are large enough.
     public static double Read(double size) => size < 12 ? size + 2 : size < 16 ? size + 1.8 : size;
-    public static TextBlock Text(string t, double size = 13, IBrush? color = null, bool bold = false, bool medium = false, bool wrap = false)
+    /// Words are regular. Bold points something out: the open page, an artist's name, or trouble.
+    public static TextBlock Text(string t, double size = 13, IBrush? color = null, bool bold = false, bool wrap = false)
     {
-        var b = new TextBlock { Text = t, FontSize = Read(size), FontWeight = bold || (medium && Look.Material) ? FontWeight.Bold : medium ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+        var b = new TextBlock { Text = t, FontSize = Read(size), FontWeight = bold ? FontWeight.Bold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
         if (color != null) b.Foreground = color;
         if (wrap) { b.TextWrapping = TextWrapping.Wrap; b.LineHeight = Math.Round(size * 1.38); } else { b.TextTrimming = TextTrimming.CharacterEllipsis; b.TextWrapping = TextWrapping.NoWrap; }  // a check box would wrap it
         return b;
@@ -138,8 +139,9 @@ public static class Ui
 
     public static Button Button(object content, Action click, string look = "")
     {
-        var b = new Button { Content = content is string s ? Text(s, look == "small" ? 12 : 13, medium: look == "warm" || Look.Material) : content, VerticalAlignment = VerticalAlignment.Center };
+        var b = new Button { Content = content is string s ? Text(s, look == "small" ? 12 : 13) : content, VerticalAlignment = VerticalAlignment.Center };
         if (look != "") b.Classes.Add(look);
+        if (look == "warm" && b.Content is TextBlock main) main.FontWeight = FontWeight.Medium;
         if (content is string n) AutomationProperties.SetName(b, n);
         b.Click += (_, _) => click();
         return b;
@@ -156,17 +158,17 @@ public static class Ui
     }
     public static Control Switch(string label, string note, bool on, Action<bool> set)
     {
-        if (Look.Retro) return Col(2, Wide(Text(label, 12.5, medium: true, wrap: true), Rocker(label, on, set)), note == "" ? null : Note(note));
+        if (Look.Retro) return Col(2, Wide(Text(label, 12.5, wrap: true), Rocker(label, on, set)), note == "" ? null : Note(note));
         var t = new ToggleSwitch { IsChecked = on, OnContent = null, OffContent = null, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }.Named(label);
         t.Click += (_, _) => set(t.IsChecked == true);
-        return Col(2, Wide(Text(label, 12.5, medium: true, wrap: true), t), note == "" ? null : Note(note));
+        return Col(2, Wide(Text(label, 12.5, wrap: true), t), note == "" ? null : Note(note));
     }
-    /// The retro theme's switch: a key with a lamp that says ON or OFF.
+    /// The original style's switch: a key with a lamp that says ON or OFF.
     static Control Rocker(string label, bool on, Action<bool> set)
     {
         var t = new ToggleButton { IsChecked = on, Padding = new(9, 5), VerticalAlignment = VerticalAlignment.Center }.Named(label);
         t.Classes.Add("rocker");
-        void Face() => t.Content = Row(7, new Border { Width = 7, Height = 7, Background = t.IsChecked == true ? Mint : Line, VerticalAlignment = VerticalAlignment.Center }, Text(t.IsChecked == true ? "ON" : "OFF", 11, t.IsChecked == true ? Bright : Soft, bold: true).Wid(34));
+        void Face() => t.Content = Row(7, new Border { Width = 7, Height = 7, Background = t.IsChecked == true ? Mint : Line, VerticalAlignment = VerticalAlignment.Center }, Text(t.IsChecked == true ? "ON" : "OFF", 11, t.IsChecked == true ? Bright : Soft, bold: t.IsChecked == true).Wid(34));
         Face();
         t.Click += (_, _) => { Face(); set(t.IsChecked == true); };
         return t;
@@ -198,7 +200,7 @@ public static class Ui
         g.SizeChanged += (_, e) => g.Columns = e.NewSize.Width < 560 ? 2 : 4;  // two rows in a small window
         foreach (var p in parts)
         {
-            var b = new Button { Content = Col(5, Row(8, Icon(p.Icon, 24, p.Color, 1.7), Text(p.Count.ToString("N0"), 18, medium: true)), Text(p.Label, 12.5, medium: true, wrap: true)), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
+            var b = new Button { Content = Col(5, Row(8, Icon(p.Icon, 24, p.Color, 1.7), Text(p.Count.ToString("N0"), 18)), Text(p.Label, 12.5, wrap: true)), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,
                 HorizontalContentAlignment = HorizontalAlignment.Left, VerticalContentAlignment = VerticalAlignment.Top, Padding = new(11, 9) }.Named($"{p.Label}, {p.Count:N0}" + (p.On ? ", chosen" : ""), p.Tip);
             b.Classes.Add("segment"); if (p.On) b.Classes.Add("on");
             b.Click += (_, _) => p.Click();
@@ -215,16 +217,16 @@ public static class Ui
     }
     public static Control Message(string icon, string title, string text, Control? more = null) =>
         new StackPanel { Spacing = 12, MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new(30) }
-            .With(Icon(icon, 44, Faint, 1.2), new TextBlock { Text = title, FontSize = 18, FontWeight = FontWeight.Bold, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap },
+            .With(Icon(icon, 44, Faint, 1.2), new TextBlock { Text = title, FontSize = 20, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap },
                 text == "" ? null : new TextBlock { Text = text, Foreground = Soft, LineHeight = 21, TextAlignment = TextAlignment.Center, TextWrapping = TextWrapping.Wrap }, more);
     public static T With<T>(this T p, params Control?[] c) where T : Panel => Fill_(p, c);
 
     /// The bar at the bottom of each page.
     public static Border Bar(Control c) => new() { Child = c, Height = 68, Padding = new(24, 0), Background = BarBack, BorderBrush = Line, BorderThickness = new(0, 1, 0, 0) };
-    public static Control BarText(string big, string small, IBrush? color = null) => new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center }.With(Text(big, 14, medium: true), Text(small, 12, color ?? Soft));
+    public static Control BarText(string big, string small, IBrush? color = null) => new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center }.With(Text(big, 14), Text(small, 12, color ?? Soft));
     /// The progress is drawn apart from the Stop button, so that a click on the button is never lost to an update.
     public static Border Busy(Func<string> text, Func<double?> n, Control? stop) => Bar(Wide(new Part(() => (text(), n()), () => Working(text(), n())), stop));
-    static Control Working(string text, double? n) => new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center }.With(Text(text, 13, medium: true), Look.Retro ? new Lamps { Value = n ?? 0.02 }.Named("Progress") : new ProgressBar { Minimum = 0, Maximum = 1, Value = n ?? 0.02, Height = 6, MinHeight = 6, CornerRadius = new(3), Foreground = Warm, Background = Line }.Named("Progress"));
+    static Control Working(string text, double? n) => new StackPanel { Spacing = 8, VerticalAlignment = VerticalAlignment.Center }.With(Text(text, 13), Look.Retro ? new Lamps { Value = n ?? 0.02 }.Named("Progress") : new ProgressBar { Minimum = 0, Maximum = 1, Value = n ?? 0.02, Height = 6, MinHeight = 6, CornerRadius = new(3), Foreground = Warm, Background = Line }.Named("Progress"));
 
     // ---------- menus ----------
     public static MenuItem Item(string label, Action click, bool on = true) { var m = new MenuItem { Header = label.Replace("_", "__"), IsEnabled = on }; m.Click += (_, _) => click(); return m; }
@@ -321,9 +323,9 @@ public static class Ui
         yield return S(x => x.OfType<Button>().Class("small"), (TemplatedControl.PaddingProperty, new Thickness(10, 4)));
         yield return S(x => x.OfType<Button>().Class("warm"), (TemplatedControl.CornerRadiusProperty, R(20)), (TemplatedControl.PaddingProperty, new Thickness(20, 9)));
         yield return S(x => x.OfType<ToggleButton>(), (TemplatedControl.CornerRadiusProperty, R(7)));
-        if (Look.Retro || Look.Now.Bright)
+        if (Look.Plates)
             yield return S(x => x.OfType<Button>(), (TemplatedControl.BackgroundProperty, Plate), (TemplatedControl.ForegroundProperty, PlateText), (TemplatedControl.BorderBrushProperty, Look.Edge), (TemplatedControl.BorderThicknessProperty, new Thickness(1)));
-        if (Look.Retro || Look.Now.Bright)
+        if (Look.Plates)
             foreach (var state in (string[])["", ":pointerover", ":pressed", ":disabled", ":checked"])
             {
                 Selector Of(Selector s) => Inner(state == "" ? s : s.Class(state));
@@ -354,6 +356,13 @@ public static class Ui
             yield return S(x => Inner(x.OfType<ListBox>().Class("rows").Descendant().OfType<ListBoxItem>().Class(state)), (bg, Clear));
         yield return S(x => x.OfType<ListBox>().Class("side").Descendant().OfType<ListBoxItem>(), (TemplatedControl.PaddingProperty, new Thickness(0)), (Layoutable.MarginProperty, new Thickness(8, 0)), (TemplatedControl.CornerRadiusProperty, Look.Material ? R(20) : R(7)), (Layoutable.MinHeightProperty, 0.0));
         yield return S(x => Inner(x.OfType<ListBox>().Class("side").Descendant().OfType<ListBoxItem>().Class(":selected")), (bg, Picked));
+        // the open row is filled in and bold
+        Selector Row_(Selector? x, bool on, string part) { var s = x.OfType<ListBox>().Class("side").Descendant().OfType<ListBoxItem>(); return (on ? s.Class(":selected") : s).Descendant().OfType(part == "icon" ? typeof(Border) : typeof(TextBlock)).Class(part); }
+        yield return S(x => Row_(x, false, "icon"), (TextElement.ForegroundProperty, Amber));
+        yield return S(x => Row_(x, true, "icon"), (TextElement.ForegroundProperty, OnPicked));
+        yield return S(x => Row_(x, false, "count"), (TextBlock.ForegroundProperty, Soft));
+        yield return S(x => Row_(x, true, "count"), (TextBlock.ForegroundProperty, OnPicked));
+        yield return S(x => Row_(x, true, "name"), (TextBlock.ForegroundProperty, OnPicked), (TextBlock.FontWeightProperty, FontWeight.Bold));
         yield return S(x => x.OfType<TextBox>(), (TemplatedControl.CornerRadiusProperty, Look.Retro ? new CornerRadius(0) : R(7)), (TemplatedControl.FontSizeProperty, 14.5), (Layoutable.MinHeightProperty, 32.0), (TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center));
         yield return S(x => x.OfType<ComboBox>(), (TemplatedControl.CornerRadiusProperty, Look.Retro ? new CornerRadius(0) : R(7)));
     }

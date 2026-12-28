@@ -78,9 +78,9 @@ public static class Details
                 var list = new RowList { Height = Math.Min(360, 60 + rows.Length * 70) };
                 list.Show(rows.Select(r => (Func<Control>)(() =>
                 {
-                    var col = Col(3, Text(r.File, 13, medium: true, wrap: true));
+                    var col = Col(3, Text(r.File, 13, wrap: true));
                     foreach (var c in r.Changes) col.Children.Add(new Grid { ColumnDefinitions = new("110,*") }.With(Text(c[0], 12, Soft).Top(),
-                        Col(0, c[1] == "" ? null : new TextBlock { Text = c[1], FontSize = 13.5, Foreground = Soft, TextDecorations = TextDecorations.Strikethrough, TextWrapping = TextWrapping.Wrap }, Text(c[2] == "" ? "Empty" : c[2], 12.5, c[2] == "" ? Soft : null, medium: true, wrap: true)).In(1)));
+                        Col(0, c[1] == "" ? null : new TextBlock { Text = c[1], FontSize = 13.5, Foreground = Soft, TextDecorations = TextDecorations.Strikethrough, TextWrapping = TextWrapping.Wrap }, Text(c[2] == "" ? "Empty" : c[2], 12.5, c[2] == "" ? Soft : null, wrap: true)).In(1)));
                     return col.At(new(4, 6));
                 })));
                 body.Content = Col(10, new Border { Child = list, Background = Fill, CornerRadius = R(10) }, same > 0 ? Note($"{Say.Plural(same, "song")} already {(same == 1 ? "has" : "have")} these details.") : null,
@@ -90,7 +90,7 @@ public static class Details
                 Foot(Cancel(), Button("Back", Form), go);
             }
             _ = Load();
-            return Col(16, Text(paths.Length == 1 ? "Edit song details" : $"Edit details of {Say.Plural(paths.Length, "song")}", 17, bold: true), body, problem, foot);
+            return Col(16, Text(paths.Length == 1 ? "Edit song details" : $"Edit details of {Say.Plural(paths.Length, "song")}", 17), body, problem, foot);
         }, 560);
         open = false;
         if (!save) return;

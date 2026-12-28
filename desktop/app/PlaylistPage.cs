@@ -36,7 +36,7 @@ public class PlaylistPage : UserControl
     }
 
     static Control Beside(Control c) => new Border { Width = 291, Child = c, BorderBrush = Line, BorderThickness = new(0, 0, 1, 0) };
-    static Control Head(string t) => Text(t, 12.5, medium: true);
+    static Control Head(string t) => Text(t, 12.5);
     int picks;  // goes up when a choice changes that other choices depend on
     void Chose() { picks++; App.Changed(); }
 
@@ -80,7 +80,7 @@ public class PlaylistPage : UserControl
 
     Control PickList(string title, (string Name, int Count)[] items, HashSet<string> chosen)
     {
-        var b = Button(Row(6, Text(chosen.Count == 0 ? "All" : chosen.Count == 1 ? chosen.First() : $"{chosen.Count} chosen", 12).Most(130), Icon("down", 11, Look.Now.Id == "dark" ? Soft : PlateText, 2.4)), () => { }, "small").Named($"{title}: {(chosen.Count == 0 ? "all" : string.Join(", ", chosen.Take(3)))}");
+        var b = Button(Row(6, Text(chosen.Count == 0 ? "All" : chosen.Count == 1 ? chosen.First() : $"{chosen.Count} chosen", 12).Most(130), Icon("down", 11, Look.Plates ? PlateText : Soft, 2.4)), () => { }, "small").Named($"{title}: {(chosen.Count == 0 ? "all" : string.Join(", ", chosen.Take(3)))}");
         var rows = new RowList { Height = 290, Padding = new(0) }; var find = new TextBox { PlaceholderText = "Find" }.Named("Find in " + title.ToLowerInvariant());
         void Fill() => rows.Show(items.Where(x => string.IsNullOrWhiteSpace(find.Text) || Say.Has(x.Name, find.Text.Trim())).Select(x => (Func<Control>)(() => Check(Wide(Text(x.Name, 12.5), Text(x.Count.ToString(), 12, Soft)), chosen.Contains(x.Name), on => { if (on) chosen.Add(x.Name); else chosen.Remove(x.Name); }).Named(x.Name))));
         find.TextChanged += (_, _) => Fill();
@@ -105,7 +105,7 @@ public class PlaylistPage : UserControl
             box.Text = P.Pasted;
             await P.Match(System.IO.Path.GetFileNameWithoutExtension(path));
         }), new Part(() => (P.Busy, string.IsNullOrWhiteSpace(P.Pasted)), () => Button(P.Busy == "Finding the songs" ? "Finding the songs" : "Find in My Library", () => P.Match(), "warm").Stretch().If(P.Busy == null && !string.IsNullOrWhiteSpace(P.Pasted))));
-        var head = Col(10, Text("Paste a song list", 15, bold: true), Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. Only songs you already have can be added.", 12, Soft, wrap: true));
+        var head = Col(10, Text("Paste a song list", 15), Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. Only songs you already have can be added.", 12, Soft, wrap: true));
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
         return new DockPanel { Margin = new(20) }.With(head, foot, box.At(new(0, 12)));
     }
@@ -113,8 +113,8 @@ public class PlaylistPage : UserControl
     // ---------- the songs ----------
     static Control SongRow(Song s, string? thumb, params Control?[] right)
     {
-        Control? mark = s.Depth is { } d && d is <= .15 or >= .6 ? new Border { CornerRadius = R(9), Padding = new(7, 2), Background = Fill, Child = Text(s.Depth <= .15 ? "Hit" : "Deep cut", 11, s.Depth <= .15 ? Amber : Mint, medium: true), VerticalAlignment = VerticalAlignment.Center } : null;
-        return new Grid { ColumnDefinitions = new("50,*") }.With(Cover(thumb, 6, 38).LeftSide(), Wide(new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center }.With(Text(s.Title, 13, Look.Retro ? Amber : null, medium: true), Text($"{s.Artist}, {s.Album}", 11.5, Soft)), [mark, Text(Say.Clock(s.Secs), 11.5, Soft), .. right]).In(1));
+        Control? mark = s.Depth is { } d && d is <= .15 or >= .6 ? new Border { CornerRadius = R(9), Padding = new(7, 2), Background = Fill, Child = Text(s.Depth <= .15 ? "Hit" : "Deep cut", 11, s.Depth <= .15 ? Amber : Mint), VerticalAlignment = VerticalAlignment.Center } : null;
+        return new Grid { ColumnDefinitions = new("50,*") }.With(Cover(thumb, 6, 38).LeftSide(), Wide(new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center }.With(Text(s.Title, 13, Look.Retro ? Amber : null), Text($"{s.Artist}, {s.Album}", 11.5, Soft)), [mark, Text(Say.Clock(s.Secs), 11.5, Soft), .. right]).In(1));
     }
 
     Control Songs()
@@ -146,7 +146,7 @@ public class PlaylistPage : UserControl
         var rows = new List<Func<Control>>();
         if (d.Missing.Length > 0)
         {
-            rows.Add(() => Wide(Button(Row(8, Icon(showMissing ? "down" : "right", 11, Amber, 2.4), Text($"{Say.Plural(d.Missing.Length, "song")} not in your library", 12.5, Amber, medium: true)), () => { showMissing = !showMissing; App.Changed(); }, "plain").Named("Songs not in your library"),
+            rows.Add(() => Wide(Button(Row(8, Icon(showMissing ? "down" : "right", 11, Amber, 2.4), Text($"{Say.Plural(d.Missing.Length, "song")} not in your library", 12.5, Amber)), () => { showMissing = !showMissing; App.Changed(); }, "plain").Named("Songs not in your library"),
                 Button("Copy List", async () => { if (TopLevel.GetTopLevel(this)?.Clipboard is { } c) await c.SetTextAsync(string.Join(Environment.NewLine, d.Missing)); }, "small")));
             if (showMissing) rows.AddRange(d.Missing.Select(m => (Func<Control>)(() => new SelectableTextBlock { Text = m, FontSize = 13, Foreground = Soft, Margin = new(26, 1) })));
         }

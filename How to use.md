@@ -27,7 +27,7 @@ If you have several DAPs, your library stays the same for all of them. Sync fits
 
 ## Your DAPs
 
-Each player you own can be saved with its own name, such as "Gym Q2". The menu at the top left shows the one that's loaded. Pick another there to load it, or choose **Add a DAP** or **Edit**. If you used the app before it had this, your player and settings became your first DAP.
+Each player you own can be saved with its own name, such as "Gym Q2". The menu at the top left shows the one that's loaded. Click it to see all your DAPs, then pick another to load it, or choose **Add a DAP** or **Edit**. If you used the app before it had this, your player and settings became your first DAP.
 
 **What each DAP keeps:** its name, model and firmware, its cover size, artist names and tag settings, its cards, and the music you chose for it.
 
@@ -83,6 +83,12 @@ Click an album, then **Choose Cover**. You can also right-click the album.
 
 Click **Use This Cover** to put it in every song of the album. Each DAP gets it in its own size. The full-size picture is kept in the album's `Artwork` folder. Undo puts the old cover back.
 
+## Looking at one artist
+
+Click an artist in the sidebar to see their name, their covers and all of their songs, sorted by album. Click a cover or a song to open the album's details on the right, and click it again to close them. The details close when you go to a page that doesn't have that album.
+
+To hide the artists, click **Artists** in the sidebar. Click it again to bring them back. **Playlists** works the same way, and the app remembers what you hid.
+
 ## Editing song details
 
 You can change the title, artist, album, album artist, track, disc, year and genre of one song or many.
@@ -114,7 +120,16 @@ An album that already shows as one but has several discs can also be numbered st
 
 ## Choosing how the app looks
 
-Click the gear at the top right, or choose **Settings** in the DAPtimizer menu, and pick a theme: **Dark**, **Light**, **Material You** or **Retro**. Light has a white page, silver bars and blue highlights, like the iTunes of old. Material You has soft violet colors, bold words and round shapes, like Android. Retro looks like Winamp on Windows XP: blue title bars, a green and black display, beveled grey buttons, LED meters and the Tahoma typeface. The change is immediate and the app remembers it.
+Click the gear at the top right, or choose **Settings** in the DAPtimizer menu.
+
+1. Pick a style:
+   - **Modern** is clean and quiet, on a dark page or a white one like the iTunes of old.
+   - **Material You** has soft colors and round shapes, like Android.
+   - **Original** looks like Winamp on Windows XP: title bars, a glowing display, beveled grey buttons, LED meters and the Tahoma typeface. It's always dark.
+2. For Modern and Material You, pick a **Light** or **Dark** page.
+3. Pick one of the style's three color palettes, or **Your color** to choose any color you like. If a color would be hard to read, the app makes it lighter or darker.
+
+The change is immediate. The app remembers the colors of each style.
 
 ## Bringing your music together
 
@@ -234,7 +249,7 @@ If the player or the drive your library is on is disconnected during a sync, con
 
 ## Windows and Linux
 
-These versions have the same pages, players and themes. Neither has been tried on a real Windows or Linux computer yet, so test them with a copy of some music first.
+These versions have the same pages, players and styles. Neither has been tried on a real Windows or Linux computer yet, so test them with a copy of some music first.
 
 - **Windows** (64-bit): unzip `DAPtimizer for Windows.zip` and open `DAPtimizer.exe`. Windows may warn that it doesn't know the app. `Check this PC.bat` tests the engine with made-up songs.
 - **Linux** (64-bit Intel or AMD): unpack `DAPtimizer for Linux.tar.gz` and start with `Read me first.txt`. You need to install ffmpeg yourself.

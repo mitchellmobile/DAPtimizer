@@ -38,7 +38,7 @@ public static class Fixes
     /// One of several answers, with a line about what it means.
     public static Control Choice(string group, string title, string note, bool on, Action pick)
     {
-        var r = new RadioButton { GroupName = group, IsChecked = on, Content = Col(2, Text(title, 13, medium: true, wrap: true), Note(note)), Padding = new(8, 2, 0, 2), VerticalContentAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch }.Named(title);
+        var r = new RadioButton { GroupName = group, IsChecked = on, Content = Col(2, Text(title, 13, wrap: true), Note(note)), Padding = new(8, 2, 0, 2), VerticalContentAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Stretch }.Named(title);
         r.Click += (_, _) => pick();
         return r;
     }
@@ -59,18 +59,18 @@ public static class Fixes
             {
                 go.IsEnabled = Free && (picked != null || file != null);
                 left.Content = Col(8, Cover(file ?? picked?.Thumb ?? a.Thumb, 12, 180),
-                    Text(file != null || picked != null ? "Your new cover" : a.Thumb == null || a.NoCover ? "No cover yet" : a.Changes.Any(c => c.Title == "Add this cover") ? "Found online" : "The cover now", 13, medium: true),
+                    Text(file != null || picked != null ? "Your new cover" : a.Thumb == null || a.NoCover ? "No cover yet" : a.Changes.Any(c => c.Title == "Add this cover") ? "Found online" : "The cover now", 13),
                     Note(file != null ? Path.GetFileName(file) : picked != null ? $"{picked.Album}, from {picked.Site}" : "Pick one on the right, or use a picture of your own."),
                     Button("Use My Own Picture\u2026", Own), Note("You can also drag a picture here.")).Wid(180);
             }
             void Results(string? message, string more = "")
             {
-                if (found.Count == 0) { results.Content = message == null ? null : new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center }.With(Text(message, 14, medium: true).Center(), more == "" ? null : Text(more, 12, Soft).Center()); return; }
+                if (found.Count == 0) { results.Content = message == null ? null : new StackPanel { Spacing = 6, VerticalAlignment = VerticalAlignment.Center }.With(Text(message, 14).Center(), more == "" ? null : Text(more, 12, Soft).Center()); return; }
                 var wrap = new WrapPanel { Margin = new(10, 10, 4, 4) };
                 foreach (var c in found)
                 {
                     var on = picked == c && file == null;
-                    var b = Button(Col(4, new Border { Child = Cover(c.Thumb, 8, 128), BorderThickness = new(3), BorderBrush = on ? Amber : Clear_, CornerRadius = R(10) }, Text(c.Album, 12, medium: true, wrap: true), Text(c.Artist, 11.5, Soft)).Wid(134),
+                    var b = Button(Col(4, new Border { Child = Cover(c.Thumb, 8, 128), BorderThickness = new(3), BorderBrush = on ? Amber : Clear_, CornerRadius = R(10) }, Text(c.Album, 12, wrap: true), Text(c.Artist, 11.5, Soft)).Wid(134),
                         () => { picked = c; file = null; Say_(null); Results(null); Fresh(); }, "plain").Named($"{c.Album} by {c.Artist}, from {c.Site}" + (on ? ", chosen" : ""), $"{c.Album} by {c.Artist}, from {c.Site}");
                     b.VerticalAlignment = VerticalAlignment.Top; b.Margin = new(0, 0, 4, 6);
                     wrap.Children.Add(b);
@@ -110,7 +110,7 @@ public static class Fixes
             Fresh();
             var middle = new Grid { ColumnDefinitions = new("200,*"), Height = 380 }.With(left.Top().LeftSide(),
                 new Grid { RowDefinitions = new("Auto,*,Auto"), RowSpacing = 10 }.With(Wide(search, Button("Search", Again)), Down(new Border { Child = results, Background = Fill, CornerRadius = R(10) }, 1), Down(note, 2)).In(1));
-            var page = new Border { Background = Clear_, Child = Col(16, Col(3, Text("Choose a cover", 17, bold: true), Text($"{a.Title} by {a.Artist}", 13, Soft)), middle, problem, wait,
+            var page = new Border { Background = Clear_, Child = Col(16, Col(3, Text("Choose a cover", 17), Text($"{a.Title} by {a.Artist}", 13, Soft)), middle, problem, wait,
                 Text($"It goes into {(a.Tracks == 1 ? "the song" : $"all {a.Tracks} songs")}, sized for each DAP. You can undo this.", 12, Soft, wrap: true), Buttons(cancel, go)) };
             DragDrop.SetAllowDrop(page, true);
             page.AddHandler(DragDrop.DropEvent, (_, e) => { if (e.DataTransfer.TryGetFiles()?.FirstOrDefault()?.TryGetLocalPath() is { } p) { e.Handled = true; Take(p); } });
@@ -141,11 +141,11 @@ public static class Fixes
             var rows = new RowList { Height = 340 };
             rows.Show(l.Select(a => (Func<Control>)(() =>
             {
-                var changes = Col(10, Col(1, Text(a.Title, 14, medium: true, wrap: true), Text(a.Artist, 12, Soft, wrap: true)));
+                var changes = Col(10, Col(1, Text(a.Title, 14, wrap: true), Text(a.Artist, 12, Soft, wrap: true)));
                 foreach (var c in a.Changes) changes.Children.Add(AlbumPage.ChangeRow(c));
                 return new Grid { ColumnDefinitions = new("70,*"), Margin = new(0, 10) }.With(Cover(a.Thumb, 6, 56).LeftSide().Top(), changes.In(1));
             })));
-            return Col(16, Text($"Changes for {Say.Plural(l.Length, "album")}", 17, bold: true), kinds, new Border { Child = rows, Background = Fill, CornerRadius = R(10) },
+            return Col(16, Text($"Changes for {Say.Plural(l.Length, "album")}", 17), kinds, new Border { Child = rows, Background = Fill, CornerRadius = R(10) },
                 Text($"Close other music programs first so they don't hold songs open. {(Daps.List.Length > 1 ? "Covers are sized for the DAP that needs the largest, and syncing fits them to the others." : $"Covers are sized for {Daps.Now.Name}.")} The music itself is not changed, and you can undo the run afterwards.", color: Soft, wrap: true),
                 Buttons(cancel, go));
         }, 600);
@@ -169,7 +169,7 @@ public static class Fixes
                 foreach (var (a, i) in l.Select((a, i) => (a, i)))
                 {
                     if (i > 0) order.Children.Add(Divider());
-                    order.Children.Add(Wide(new Grid { ColumnDefinitions = new("26,52,*") }.With(Text($"{i + 1}", 14, Amber, bold: true), Cover(a.Thumb, 5, 40).LeftSide().In(1), Col(1, Text(a.Title, 13, medium: true), Text(Say.Plural(a.Tracks, "song"), 12, Soft)).In(2)),
+                    order.Children.Add(Wide(new Grid { ColumnDefinitions = new("26,52,*") }.With(Text($"{i + 1}", 14, Amber), Cover(a.Thumb, 5, 40).LeftSide().In(1), Col(1, Text(a.Title, 13), Text(Say.Plural(a.Tracks, "song"), 12, Soft)).In(2)),
                         Button(Icon("up", 13), () => { (l[i], l[i - 1]) = (l[i - 1], l[i]); Order(); }, "small").Named($"Move {a.Title} up").If(i > 0),
                         Button(Icon("down", 13), () => { (l[i], l[i + 1]) = (l[i + 1], l[i]); Order(); }, "small").Named($"Move {a.Title} down").If(i < l.Count - 1)).At(new(10)));
                 }
@@ -177,7 +177,7 @@ public static class Fixes
             name.TextChanged += (_, _) => Fresh(); artist.TextChanged += (_, _) => Fresh();
             Order(); Fresh();
             var several = l.Count > 1;
-            return Col(16, Text(several ? $"Combine {l.Count} discs into one album" : $"Make {c.Title} one disc", 17, bold: true, wrap: true),
+            return Col(16, Text(several ? $"Combine {l.Count} discs into one album" : $"Make {c.Title} one disc", 17, wrap: true),
                 several ? new Border { Child = new ScrollViewer { Content = order, MaxHeight = 250 }, Background = Fill, CornerRadius = R(10) } : null,
                 several ? Col(8, new Grid { ColumnDefinitions = new("64,*") }.With(Text("Album"), name.In(1)), new Grid { ColumnDefinitions = new("64,*") }.With(Text("Artist"), artist.In(1))) : null,
                 several ? Col(8, Choice("discs", "One disc", $"Songs are numbered 1 to {c.Songs}, in the order above.", true, () => one = true), Choice("discs", $"One album, {c.Discs} discs", "Each disc keeps its own song numbers.", false, () => one = false)) : null,
@@ -219,10 +219,10 @@ public class OptimizePage : UserControl
     }
 
     static Control Card(string icon, string title, params Control?[] c) =>
-        Col(10, Row(9, Icon(icon, 18, Amber), Text(title, 15, bold: true)), new Border { Child = Col(12, c), Background = Fill, BorderBrush = Line, BorderThickness = new(1), CornerRadius = R(12), Padding = new(16) });
-    static Control Words(string title, string note) => Col(2, Text(title, 12.5, medium: true), Note(note));
+        Col(10, Row(9, Icon(icon, 18, Amber), Text(title, 15)), new Border { Child = Col(12, c), Background = Fill, BorderBrush = Line, BorderThickness = new(1), CornerRadius = R(12), Padding = new(16) });
+    static Control Words(string title, string note) => Col(2, Text(title, 12.5), Note(note));
 
-    static Control Part_(string title, string note, Control? more = null) => Wide(Col(2, Text(title, 18, bold: true), Note(note)), more);
+    static Control Part_(string title, string note, Control? more = null) => Wide(Col(2, Text(title, 18), Note(note)), more);
 
     static string? custom;  // the DAP whose cover size is being typed in
 

@@ -28,7 +28,7 @@ public class SyncPage : UserControl
     }
 
     static bool Ready => S.Card?.Connected == true && !S.Working && App.Store.Phase != Phase.Working && (S.Everything || S.Picks.Count > 0);
-    static Control Head(string t) => Text(t, 12.5, medium: true);
+    static Control Head(string t) => Text(t, 12.5);
 
     // ---------- the choices ----------
     Control Options(Guide guide)
@@ -79,7 +79,7 @@ public class SyncPage : UserControl
             var by = App.Lists.Songs.GroupBy(s => s.By).ToArray(); var on = by.Count(g => g.Any(s => l.Has(s.Path)));
             int all = App.Lists.Songs.Length, here = App.Lists.Songs.Count(s => l.Has(s.Path));
             (string, IBrush, string, int, string, bool, Action) View(string id, string icon, IBrush color, string name, int n, string tip) => (icon, color, name, n, tip, show == id, () => { show = id; App.Changed(); });
-            var head = new Border { Padding = new(20, 12), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Col(10, Col(2, Text($"{here:N0} of your {Say.Plural(all, "song")} {(here == 1 ? "is" : "are")} on {Daps.Now.Name}", 14, medium: true),
+            var head = new Border { Padding = new(20, 12), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Col(10, Col(2, Text($"{here:N0} of your {Say.Plural(all, "song")} {(here == 1 ? "is" : "are")} on {Daps.Now.Name}", 14),
                 Text((by.Length == 0 ? "" : $"{on} of your {Say.Plural(by.Length, "artist")}. ") + "As of " + Say.When(l.Seen), 11.5, Soft)),
                 Share(here, all),
                 Tiles([View("all", "grid", Bright, "All music", all, "Everything in your library"), View("on", "dap on", Mint, "On your DAP", here, "Songs already on your player"),
@@ -99,13 +99,13 @@ public class SyncPage : UserControl
         Song[] mine = [.. App.Lists.Songs.Where(s => S.Picks.Contains(s.AlbumKey))]; var copy = mine.Where(s => S.Log?.States.GetValueOrDefault(s.Path) is null or "new").Sum(s => s.Bytes);
         var tight = S.Card is { } k && copy > k.Free;
         return new Border { Padding = new(20, 9), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), IsEnabled = S.Busy is null or "Looking for players", Child = Wide(
-            Col(2, Row(10, Text(mine.Length == 0 ? "Nothing ticked" : $"{Say.Plural(mine.Length, "song")}, {Say.Size(mine.Sum(s => s.Bytes))}", 12, medium: true), Text($"{on} of {Say.Plural(keys.Length, "album")} ticked{(part ? " in this list" : "")}", 12, Soft)),
+            Col(2, Row(10, Text(mine.Length == 0 ? "Nothing ticked" : $"{Say.Plural(mine.Length, "song")}, {Say.Size(mine.Sum(s => s.Bytes))}", 12), Text($"{on} of {Say.Plural(keys.Length, "album")} ticked{(part ? " in this list" : "")}", 12, Soft)),
                 S.Card is not { } c ? null : Text((S.Log == null || mine.Length == 0 ? "" : copy == 0 ? "All of it is on your DAP. " : $"About {Say.Size(copy)} to copy. ") + $"{Say.Size(c.Free)} free" + (tight ? ", so it may not fit" : ""), 11, tight ? Coral : Soft)),
             Button("Check All", () => S.Set(() => S.Picks = [.. S.Picks, .. keys]), "small").If(on < keys.Length),
             Button("Uncheck All", () => S.Set(() => S.Picks = [.. S.Picks.Except(keys)]), "small").If(on > 0)) };
     }
 
-    static Control Line_(string icon, IBrush color, string title, string detail) => new Grid { ColumnDefinitions = new("32,*"), Margin = new(0, 4) }.With(Icon(icon, 17, color).LeftSide(), Col(1, Text(title, 13, medium: true, wrap: true), Text(detail, 11.5, Soft, wrap: true)).In(1));
+    static Control Line_(string icon, IBrush color, string title, string detail) => new Grid { ColumnDefinitions = new("32,*"), Margin = new(0, 4) }.With(Icon(icon, 17, color).LeftSide(), Col(1, Text(title, 13, wrap: true), Text(detail, 11.5, Soft, wrap: true)).In(1));
 
     /// A row that opens to show more. The arrow and the row can both be clicked.
     IEnumerable<Func<Control>> Opens(string id, Func<Control> head, IEnumerable<Func<Control>> inside)
@@ -138,7 +138,7 @@ public class SyncPage : UserControl
         Add(p.Same > 0, "checked", Soft, $"{Say.Plural(p.Same, "song")} already up to date", "Left as they are");
         Add(p.Other > 0, "lock", Soft, $"{Say.Plural(p.Other, "other song")} on the card", "Not part of this sync, so they're left alone");
         if (p.Skipped.Length > 0) l.AddRange(Opens("skipped", () => Line_("minus", Soft, $"{p.Skipped.Length} skipped", "Open to see why"), Why(p.Skipped)));
-        if (p.Albums.Length > 0) l.Add(() => Text("Albums", 11.5, Soft, medium: true).At(new(28, 14, 0, 4)));
+        if (p.Albums.Length > 0) l.Add(() => Text("Albums", 11.5, Soft).At(new(28, 14, 0, 4)));
         l.AddRange(p.Albums.Select(a => (Func<Control>)(() => Wide(Text(a.Name, 12.5), Text(string.Join(", ", ((string?[])[a.New > 0 ? $"{a.New} new" : null, a.Updated > 0 ? $"{a.Updated} updated" : null, Say.Size(a.Bytes)]).OfType<string>()), 12, Soft)).At(new(28, 2, 0, 2)))));
         return l;
     }
@@ -148,10 +148,10 @@ public class SyncPage : UserControl
         var l = new List<Func<Control>>();
         void Want(IEnumerable<string> ids, bool on) { if (on) S.Wanted.UnionWith(ids); else S.Wanted.ExceptWith(ids); wanted++; App.Changed(); }
         if (f.Albums.Length == 0) l.Add(() => Line_("checked", Mint, "Nothing new here", $"Every song this app can read on {S.Card?.Name ?? "the player"} is already in your library"));
-        else l.Add(() => Check(Text($"All {Say.Plural(f.Albums.Length, "album")}", 12.5, medium: true), S.Wanted.Count == f.Albums.Length ? true : S.Wanted.Count == 0 ? false : null, on => Want(f.Albums.Select(a => a.Id), on)).Named("All albums").At(new(28, 0, 0, 0)));
+        else l.Add(() => Check(Text($"All {Say.Plural(f.Albums.Length, "album")}", 12.5), S.Wanted.Count == f.Albums.Length ? true : S.Wanted.Count == 0 ? false : null, on => Want(f.Albums.Select(a => a.Id), on)).Named("All albums").At(new(28, 0, 0, 0)));
         if (f.Have > 0) l.Add(() => Line_("checked", Soft, $"{Say.Plural(f.Have, "song")} you already have", "Matched by title, artist and length").At(new(28, 4, 0, 4)));
         if (f.Unreadable > 0) l.Add(() => Line_("minus", Soft, $"{Say.Plural(f.Unreadable, "file")} couldn't be read", "Left out").At(new(28, 4, 0, 4)));
-        foreach (var a in f.Albums) l.AddRange(Opens("bring" + a.Id, () => Check(Wide(Col(1, Text(a.Name == "" ? "Unknown Album" : a.Name, 12.5, medium: true), Text(a.By, 11.5, Soft)), Text($"{Say.Plural(a.Paths.Length, "song")}, {Say.Size(a.Bytes)}", 12, Soft)), S.Wanted.Contains(a.Id), on => Want([a.Id], on)).Named(a.Name), a.Titles.Select(Small)));
+        foreach (var a in f.Albums) l.AddRange(Opens("bring" + a.Id, () => Check(Wide(Col(1, Text(a.Name == "" ? "Unknown Album" : a.Name, 12.5), Text(a.By, 11.5, Soft)), Text($"{Say.Plural(a.Paths.Length, "song")}, {Say.Size(a.Bytes)}", 12, Soft)), S.Wanted.Contains(a.Id), on => Want([a.Id], on)).Named(a.Name), a.Titles.Select(Small)));
         return l;
     }
 
@@ -199,7 +199,7 @@ public class SyncPage : UserControl
             l.AddRange(Opens("artist" + shelf.Key, () =>
             {
                 var on = keys.Count(S.Picks.Contains); var how = Standing(all) ?? (on > 0 && on < keys.Length ? $"{on} of {Say.Plural(keys.Length, "album")}" : Say.Plural(keys.Length, "album"), on > 0 && !S.Everything ? Amber : Soft);
-                return new Border { CornerRadius = R(6), Background = Clear, Child = Pick(keys, shelf.Key, Wide(Text(shelf.Key, 12.5, medium: true), Text(how.Item1, 12, how.Item2))) }
+                return new Border { CornerRadius = R(6), Background = Clear, Child = Pick(keys, shelf.Key, Wide(Text(shelf.Key, 12.5), Text(how.Item1, 12, how.Item2))) }
                     .TakesArtist(shelf.Key).Drags(() => MoveOf(all, shelf.Key, shelf.Key)).Menu(() => [ChangeArtist(() => MoveOf(all, shelf.Key, shelf.Key))]);
             }, albums.Select(a => (Func<Control>)(() =>
             {
@@ -212,7 +212,7 @@ public class SyncPage : UserControl
         var nothing = l.Count == 0;
         if (show is not ("off" or "waiting") && q == "" && App.Lists.Saved.Length > 0)
         {
-            l.Add(() => Text("Playlists", 11.5, Soft, medium: true).At(new(28, 14, 0, 4)));
+            l.Add(() => Text("Playlists", 11.5, Soft).At(new(28, 14, 0, 4)));
             foreach (var x in App.Lists.Saved)
                 l.Add(() =>
                 {
@@ -222,7 +222,7 @@ public class SyncPage : UserControl
         }
         if (show == "waiting" && S.Log != null) l.AddRange(S.Log.Lists.Select(n => (Func<Control>)(() => Row(10, Icon("list", 14, Soft), Text(n, 12.5)).At(new(28, 3)))));
         if (show is not ("off" or "waiting") && q == "" && S.Log?.Others is { Length: > 0 } others)
-            l.AddRange(Opens("others", () => Text($"{Say.Plural(others.Length, "song")} on your DAP, not in your library", 12.5, medium: true).At(new(0, 6)), others.Select(o => (Func<Control>)(() => Col(1, Text(o.FirstOrDefault() ?? "", 12.5), Text(string.Join(", ", o.Skip(1).Where(t => t != "")), 11.5, Soft)).At(new(4, 2))))));
+            l.AddRange(Opens("others", () => Text($"{Say.Plural(others.Length, "song")} on your DAP, not in your library", 12.5).At(new(0, 6)), others.Select(o => (Func<Control>)(() => Col(1, Text(o.FirstOrDefault() ?? "", 12.5), Text(string.Join(", ", o.Skip(1).Where(t => t != "")), 11.5, Soft)).At(new(4, 2))))));
         var gone = show == "waiting" && q == "" && S.Log is { } g ? g.Leaving - g.States.Values.Count(v => v == "leaving") : 0;
         if (gone > 0) l.Add(() => Text($"{Say.Plural(gone, "file")} to remove, no longer in your library", 12.5, Soft).At(new(28, 3)));
         if (l.Count == 0 && nothing) l.Add(() => Text(q != "" ? "Nothing here matches your search" : App.Lists.Songs.Length == 0 ? "Nothing to show" : show switch { "waiting" => "Nothing waiting to sync", "on" => "None of your library is on your DAP yet", "off" => "Your whole library is on your DAP", _ => "Nothing to show" }, 12.5, Soft).At(new(8)));

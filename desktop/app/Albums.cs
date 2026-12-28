@@ -23,9 +23,15 @@ public class AlbumPage : UserControl
         DockPanel.SetDock(bar, Dock.Bottom);
         page.Children.Add(bar);
         var g = new Grid { ColumnDefinitions = new("*,1,340") };
-        g.Children.Add(guide.Spot("albums", new Part(() => (App.Store.Filter, App.Store.Albums, App.Store.Skipped, App.Store.Search, App.Store.HasLoaded, App.Store.Unavailable, App.Store.Folder, columns), Albums)));
+        g.Children.Add(guide.Spot("albums", new Part(() => (App.Store.Filter, App.Store.Albums, App.Store.Skipped, App.Store.Search, App.Store.HasLoaded, (App.Store.Unavailable, App.Store.Folder), columns, App.Store.Filter.Page == Page.Artist ? App.Lists.Songs : null), Albums)));
         g.Children.Add(Upright().In(1));
-        g.Children.Add(new Part(() => (App.Store.Selection, App.Store.Albums, App.Store.Phase, songs, loaded, problem, open.Count, more.Count), Details).In(2));
+        g.Children.Add(new Part(() => (App.Store.Selection, App.Store.Albums, App.Store.Phase, songs, loaded, problem, (open.Count, more.Count), App.Store.Filter.Page == Page.Artist), () =>
+        {
+            // an artist's page has the whole width until an album is picked
+            var none = App.Store.Filter.Page == Page.Artist && App.Store.Selected.Length == 0;
+            g.ColumnDefinitions[1].Width = new(none ? 0 : 1); g.ColumnDefinitions[2].Width = new(none ? 0 : 340);
+            return none ? null : Details();
+        }).In(2));
         page.Children.Add(g);
         Content = page;
         grid.SizeChanged += (_, e) => { var n = Math.Max(2, (int)((e.NewSize.Width - 44) / 178)); if (n != columns) { columns = n; App.Changed(); } };
@@ -40,6 +46,7 @@ public class AlbumPage : UserControl
         if (s.Unavailable is { } why) return Problem("Can't open this library", "drive", why);
         if (s.Filter.Page == Page.Skipped && s.Search == "") return SkippedList();
         if (s.HasLoaded && s.Albums.Length == 0) return Problem("No music found", "list", $"There are no songs this app can update in {s.Name}.");
+        if (s.Filter.Page == Page.Artist && s.Albums.Any(a => a.Artist == s.Filter.Name)) return ArtistPage.Make(s.Filter.Name);
         var l = s.Visible;
         if (s.HasLoaded && l.Length == 0)
             return s.Search != "" ? Message("search", $"No results for \"{s.Search.Trim()}\"", "Check the spelling or try another search.")
@@ -62,7 +69,7 @@ public class AlbumPage : UserControl
         var l = new RowList();
         l.Show([() => Text("These were left as they are.", color: Soft).At(new(4, 6)), .. App.Store.Skipped.Select(s => (Func<Control>)(() => new Border
         {
-            Background = Fill, CornerRadius = R(10), Padding = new(12), Margin = new(0, 3), Child = Col(3, Text(s.Path, medium: true), Text(s.Reason, 12, Soft, wrap: true)),
+            Background = Fill, CornerRadius = R(10), Padding = new(12), Margin = new(0, 3), Child = Col(3, Text(s.Path), Text(s.Reason, 12, Soft, wrap: true)),
         }.Menu(() => [Show(Computer.Full(App.Store.Folder, s.Path))])))]);
         return l;
     }
@@ -87,14 +94,14 @@ public class AlbumPage : UserControl
             d.Children.Add(b);
         }
         var col = Col(16, Cover(a.Thumb, 14),
-            Col(4, new SelectableTextBlock { Text = a.Title, FontSize = 20, FontWeight = FontWeight.Bold, TextWrapping = TextWrapping.Wrap }, Text(a.Artist, 14, Soft, wrap: true), Text(Say.Plural(a.Tracks, "song") + (a.Discs > 1 ? $", {a.Discs} discs" : ""), 12, Faint)),
-            a.NeedsWork || a.Warnings.Length > 0 ? null : Row(8, Icon("checked", 16, Mint), Text("Ready for your player", color: Mint, medium: true)));
+            Col(4, new SelectableTextBlock { Text = a.Title, FontSize = 20, TextWrapping = TextWrapping.Wrap }, Text(a.Artist, 14, Soft, wrap: true), Text(Say.Plural(a.Tracks, "song") + (a.Discs > 1 ? $", {a.Discs} discs" : ""), 12, Faint)),
+            a.NeedsWork || a.Warnings.Length > 0 ? null : Row(8, Icon("checked", 16, Mint), Text("Ready for your player", color: Mint)));
         if (a.Apart.Length > 1) col.Children.Add(new Border { Background = Fill, CornerRadius = R(10), Padding = new(12), Child = new Grid { ColumnDefinitions = new("28,*") }.With(Icon("disc", 17, Amber).LeftSide().Top(),
             Text($"This looks like disc {Array.IndexOf(a.Apart, a.Id) + 1} of {a.Apart.Length} of {a.Whole}. Your player shows the discs as separate albums.", 12, wrap: true).In(1)) });
         var idle = App.Store.Phase == Phase.Idle;
         col.Children.Add(Row(8, Button("Choose Cover\u2026", () => App.ShowCovers(a), "small").If(idle), Combine.Of(a) is { } c_ ? Button("Combine Discs\u2026", () => App.ShowCombine(c_), "small").If(idle) : null));
         col.Children.Add(Button("Edit Details\u2026", () => App.ShowDetails(a.Songs), "small").If(idle && a.Songs.Length > 0).LeftSide());
-        foreach (var w in a.Warnings) col.Children.Add(new Grid { ColumnDefinitions = new("26,*") }.With(Icon("warning", 15, Coral).LeftSide(), Text(w, 12, Coral, wrap: true).In(1)));
+        foreach (var w in a.Warnings) col.Children.Add(new Grid { ColumnDefinitions = new("26,*") }.With(Icon("warning", 15, Coral).LeftSide(), Text(w, 12, Coral, bold: true, wrap: true).In(1)));
         foreach (var c in a.Changes) col.Children.Add(ChangeRow(c));
         col.Children.Add(Songs(a));
         d.Children.Add(new ScrollViewer { Content = col.At(new(20)) });
@@ -104,8 +111,8 @@ public class AlbumPage : UserControl
     public static Control ChangeRow(Change c)
     {
         var pair = c.Kind == "artist"
-            ? Col(2, new TextBlock { Text = c.Title, FontSize = 13, Foreground = Soft, TextDecorations = TextDecorations.Strikethrough, TextWrapping = TextWrapping.Wrap }, Text(c.Detail, medium: true, wrap: true))
-            : Col(2, Text(c.Title, medium: true, wrap: true), Text(c.Detail, 12, Soft, wrap: true));
+            ? Col(2, new TextBlock { Text = c.Title, FontSize = 13, Foreground = Soft, TextDecorations = TextDecorations.Strikethrough, TextWrapping = TextWrapping.Wrap }, Text(c.Detail, wrap: true))
+            : Col(2, Text(c.Title, wrap: true), Text(c.Detail, 12, Soft, wrap: true));
         var icon = Icon(KindIcon(c.Kind), 14, Amber); icon.HorizontalAlignment = HorizontalAlignment.Center;
         return new Grid { ColumnDefinitions = new("40,*") }.With(new Border { Width = 28, Height = 28, CornerRadius = R(8), Background = Tint, Child = icon, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, pair.In(1));
     }
@@ -122,7 +129,7 @@ public class AlbumPage : UserControl
             var b = Button(Fixes.ReviewLabel(work.Length), () => App.ShowReview(work), "warm").Stretch().If(App.Store.Phase == Phase.Idle).At(new(16));
             DockPanel.SetDock(b, Dock.Bottom); d.Children.Add(b);
         }
-        d.Children.Add(new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center }.With(pile, Text(Say.Plural(l.Length, "album") + " picked", 18, bold: true).Center(), Text(work.Length == 0 ? "All of them are ready" : $"{work.Length} need work", color: Soft).Center(),
+        d.Children.Add(new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center }.With(pile, Text(Say.Plural(l.Length, "album") + " picked", 18).Center(), Text(work.Length == 0 ? "All of them are ready" : $"{work.Length} need work", color: Soft).Center(),
             Button("Combine into One Album\u2026", () => App.ShowCombine(Combine.Of(l))).Center().If(App.Store.Phase == Phase.Idle),
             Button("Edit Details\u2026", () => App.ShowDetails([.. l.SelectMany(a => a.Songs)])).Center().If(App.Store.Phase == Phase.Idle)));
         return d;
@@ -147,7 +154,7 @@ public class AlbumPage : UserControl
 
     Control Songs(Album a)
     {
-        var col = Col(8, Divider(), Wide(Text("Songs and tags", medium: true), songs.Length == 0 ? null : Button(open.Count == 0 ? "Show All" : "Hide All", () =>
+        var col = Col(8, Divider(), Wide(Text("Songs and tags"), songs.Length == 0 ? null : Button(open.Count == 0 ? "Show All" : "Hide All", () =>
         {
             Settings.Now.ShowTags = open.Count == 0; Settings.Now.Save();
             if (open.Count == 0) open.UnionWith(songs.Select(s => s.Path)); else open.Clear();
@@ -158,7 +165,7 @@ public class AlbumPage : UserControl
         else
         {
             var odd = songs.Count(s => s.Notes.Length > 0);
-            if (odd > 0) col.Children.Add(Row(8, Icon("warning", 14, Amber), Text(Say.Plural(odd, "song") + " to look at", 12, Amber, medium: true)));
+            if (odd > 0) col.Children.Add(Row(8, Icon("warning", 14, Amber), Text(Say.Plural(odd, "song") + " to look at", 12, Amber)));
             foreach (var s in songs) col.Children.Add(SongView(a, s));
         }
         return col;
@@ -168,14 +175,14 @@ public class AlbumPage : UserControl
     {
         var isOpen = open.Contains(s.Path); var title = s.Title == "" ? s.File : s.Title;
         var number = s.Track == 0 ? "\u2013" : s.Disc > 1 || a.Discs > 1 ? $"{Math.Max(1, s.Disc)}-{s.Track}" : s.Track.ToString();
-        var head = Button(new Grid { ColumnDefinitions = new("30,*") }.With(Text(number, 12, Soft).Top(), Wide(Col(1, Text(title, 12.5, medium: true, wrap: true), isOpen ? null : Text(s.Value("Artist"), 11.5, Soft)),
+        var head = Button(new Grid { ColumnDefinitions = new("30,*") }.With(Text(number, 12, Soft).Top(), Wide(Col(1, Text(title, 12.5, wrap: true), isOpen ? null : Text(s.Value("Artist"), 11.5, Soft)),
             s.Notes.Length > 0 ? Icon("warning", 12, Amber) : null, Text(Say.Clock(s.Secs), 12, Soft), Icon(isOpen ? "down" : "right", 11, Faint, 2.4)).In(1)), () => { if (!open.Remove(s.Path)) open.Add(s.Path); App.Changed(); }, "plain").Stretch();
         head.HorizontalContentAlignment = HorizontalAlignment.Stretch;
         head.Named($"{title}, {(isOpen ? "hide" : "show")} tags").Menu(() => [AddToPlaylist(() => [s.Path]), Item("Edit Details\u2026", () => App.ShowDetails([s.Path]), App.Store.Phase == Phase.Idle), Show(s.Path)]).Drags(() => new Move([s.Path], title, s.Value("Artist"), Song: true));
         var col = Col(6, head);
         if (isOpen)
         {
-            foreach (var n in s.Notes) col.Children.Add(Text(n, 11.5, Amber, medium: true, wrap: true).At(new(6, 0)));
+            foreach (var n in s.Notes) col.Children.Add(Text(n, 11.5, Amber, bold: true, wrap: true).At(new(6, 0)));
             string[][] lines = [.. s.Tags, ["File", s.File], .. more.Contains(s.Path) ? s.More : []];
             var g = new Grid { ColumnDefinitions = new("100,*"), RowSpacing = 3, Margin = new(6, 0) };
             foreach (var (x, i) in lines.Select((x, i) => (x, i)))
@@ -196,7 +203,7 @@ public class AlbumPage : UserControl
     {
         var s = App.Store;
         if (s.Phase != Phase.Idle) return Busy(() => s.Stopping ? "Stopping after this song" : s.ProgressText, () => s.Progress, s.Phase == Phase.Working ? Button("Stop", s.Stop).If(!s.Stopping) : null);
-        if (s.Albums.Length == 0) return Bar(Text(s.Folder == null ? "Choose a music folder to start" : "No albums to show", 14, medium: true));
+        if (s.Albums.Length == 0) return Bar(Text(s.Folder == null ? "Choose a music folder to start" : "No albums to show", 14));
         int needs = s.Needs.Length, odd = s.Attention.Length;
         return Bar(Wide(BarText(needs > 0 ? $"{Say.Plural(needs, "album")} to optimize" : odd == 0 ? "Your library is ready" : $"{Say.Plural(odd, "album")} still {(odd == 1 ? "needs" : "need")} attention", $"{s.Albums.Length - needs:N0} of {s.Albums.Length:N0} done"),
             needs == 0 ? null : Button(Fixes.ReviewLabel(needs), () => App.ShowReview(s.Needs), "warm")));
@@ -206,7 +213,8 @@ public class AlbumPage : UserControl
 public class Tile : UserControl
 {
     readonly Album album; readonly Border ring;
-    public Tile(Album a)
+    /// Small ones are for an artist's own page, where the artist doesn't need to be named again.
+    public Tile(Album a, bool small = false)
     {
         album = a;
         var badge = Row(6);
@@ -215,11 +223,11 @@ public class Tile : UserControl
         if (badge.Children.Count == 0) badge.Children.Add(Icon("check", 13, Mint, 2.8));
         var cover = new Panel().With(Cover(a.Thumb), new Border { Child = badge, Background = Badge, CornerRadius = R(12), Padding = new(8, 5), Margin = new(8), HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom });
         ring = new Border { Child = cover, BorderThickness = new(3), Padding = new(2), CornerRadius = Look.Retro ? default : R(14), BorderBrush = Clear };
-        Content = new Border { Background = Clear, Child = Col(6, ring, Col(2, Text(a.Title, medium: true), Text(a.Artist, 12, Soft)).At(new(5, 0))) };
+        Content = new Border { Background = Clear, Child = Col(6, ring, Col(2, Text(a.Title), small ? null : Text(a.Artist, 12, Soft)).At(new(5, 0))) };
         Focusable = true; Cursor = new(StandardCursorType.Hand); VerticalAlignment = VerticalAlignment.Top;
         this.Named($"{a.Title}, {a.Artist}, {(a.NeedsWork ? "needs work" : "ready")}", $"{a.Title} by {a.Artist}");
-        PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left && new Rect(Bounds.Size).Contains(e.GetPosition(this))) App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control)); };
-        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control)); e.Handled = true; } };
+        PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left && new Rect(Bounds.Size).Contains(e.GetPosition(this))) App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control), small); };
+        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control), small); e.Handled = true; } };
         PointerEntered += (_, _) => cover.Opacity = .88; PointerExited += (_, _) => cover.Opacity = 1;
         // A right-click on one of several picked albums means all of them.
         this.Drags(() => Move.Of(a)).Menu(() => [a.NeedsWork ? Item("Apply Changes to This Album", () => _ = App.Store.Optimize([a]), App.Store.Phase == Phase.Idle) : null,

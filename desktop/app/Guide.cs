@@ -15,17 +15,17 @@ public class Guide : Panel
     static readonly Step[] steps =
     [
         new(null, "hand", "Welcome to DAPtimizer", "It gets your music ready for your player: covers that fit its screen, cleaner artist names and even volume. This guide takes about a minute, and nothing changes while you're in it."),
-        new("player", "headphones", "Set up your DAP", "Give your player a name and pick its company, then its model. If you have more than one, add each of them here. The app remembers their settings and music, and fits songs to each one as it copies them.", Filter.All),
+        new("player", "headphones", "Set up your DAP", "Give your player a name and pick its company, then its model. If you have more than one, open this menu to add another or switch between them. The app remembers their settings and music, and fits songs to each one as it copies them.", Filter.All),
         new("folder", "folder", "Choose your music folder", "This is your library, on this computer or another drive. Don't pick the player itself.", Filter.All),
         new("gather", "gather", "Music in several places?", "If your songs are spread over different folders and drives, this page finds them and copies them into one tidy folder. The originals stay where they are. Skip it if your music is already together.", Filter.Gather),
         new("optimize", "sliders", "Choose what gets optimized", "Covers, artist names and tags are set for each DAP. Looking for missing covers and volume are for your whole library. The usual choices are already on, so you can leave it as it is and come back later.", Filter.Options),
         new("albums", "grid", "Check your albums", "Click an album to see what it needs, with every song and its current tags. Choose Cover lets you pick another cover or use your own picture, Edit Details changes titles, artists and other tags, and Combine Discs joins the discs of one album.", Filter.All),
         new("bar", "wand", "Optimize", "When albums need work, a Review Changes button appears here. It lists what will change in each album, and nothing happens until you click Apply. Optimizing resizes covers, finds missing ones and levels the volume. The sound itself isn't changed, and Undo Last Run puts everything back.", Filter.All),
-        new("sidebar", "person", "Move music between artists", "Drag an artist or an album onto another artist here to change who it's listed under. You can also right-click and choose Change Artist.", Filter.All),
+        new("sidebar", "person", "Your artists", "Click an artist to see their covers and every song. Click Artists or Playlists to fold that part away. Drag an artist or an album onto another artist here to change who it's listed under. You can also right-click and choose Change Artist.", Filter.All),
         new("page", "list", "Make playlists", "Let the app pick songs, from hits to deep cuts, or build your own: drag songs, albums or artists onto New playlist in the sidebar. You can also right-click them, or import a list. Sync to Player puts one on your player.", Filter.New),
         new("options", "sync", "Sync to your player", "Connect the player or its card and say which DAP it's for. After that, the app loads that DAP by itself. Choose what to copy and click Check the Card. You see every change before anything is copied, and which songs your player can't play. If the card comes loose, Resume picks up where it stopped.", Filter.Sync),
         new("switches", "switches", "Three switches for each player", "Track what's synced shows what's on your DAP, what isn't, and what's waiting to sync. Sync automatically starts when you connect it. Bring music in copies songs from the player to your library. Set each one the way you like.", Filter.Sync),
-        new("settings", "gear", "Make it yours", "Click the gear to choose how the app looks: Dark, Light, Material You or Retro.", Filter.All),
+        new("settings", "gear", "Make it yours", "Click the gear to choose how the app looks: Modern, Material You or Original, on a light or dark page, in colors you like.", Filter.All),
         new(null, "checked", "You're ready", "Start by setting up your DAP and choosing your music folder. To see this again, click the i button at the top right."),
     ];
 
@@ -53,7 +53,7 @@ public class Guide : Panel
         card = new Border
         {
             Width = 350, Padding = new(20), CornerRadius = R(14), Background = Raised, BorderBrush = Line, BorderThickness = new(1), BoxShadow = BoxShadows.Parse("0 8 24 0 #90000000"), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top,
-            Child = Col(12, Row(12, Icon(s.Icon, 21, Amber), Text(s.Title, 16, bold: true)), Text(s.Text, color: Soft, wrap: true), Wide(Text($"{n + 1} of {steps.Length}", 11.5, Soft), skip, n == 0 ? null : Button("Back", () => Go(at - 1)), next)),
+            Child = Col(12, Row(12, Icon(s.Icon, 21, Amber), Text(s.Title, 16)), Text(s.Text, color: Soft, wrap: true), Wide(Text($"{n + 1} of {steps.Length}", 11.5, Soft), skip, n == 0 ? null : Button("Back", () => Go(at - 1)), next)),
         }.Named("Guide: " + s.Title);
         KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle);
         Children.Clear(); Children.Add(shade); Children.Add(card);

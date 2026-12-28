@@ -32,16 +32,18 @@ The same feature usually lives in both apps, so a change to one normally needs t
 
 | Feature | Mac `app/` | Windows and Linux `desktop/app/` |
 |---|---|---|
-| Main window, sidebar, running the engine | `DAPtimizer.swift` | `Main.cs`, `Library.cs`, `Engine.cs` |
+| Main window, running the engine | `DAPtimizer.swift` | `Main.cs`, `Library.cs`, `Engine.cs` |
 | Saved DAPs, their settings and cards | `Profiles.swift` | `Profiles.cs` |
+| Sidebar, DAP menu | `Sidebar.swift` | `Main.cs` |
 | Album grid and details | `DAPtimizer.swift`, `Tags.swift` | `Albums.cs` |
+| An artist's page | `Artist.swift` | `ArtistPage.cs` |
 | Choosing covers, combining discs, optimization settings page | `Optimize.swift` | `Optimize.cs` |
 | Playlists | `Playlists.swift`, `Add.swift` | `Playlists.cs`, `PlaylistPage.cs` |
 | Choosing songs for a playlist | `PlaylistPicker.swift` | `Mix.cs` |
 | Sync | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
 | Gather music | `Gather.swift` | `Gather.cs` |
 | Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |
-| Themes | `Theme.swift` | `Look.cs`, `Ui.cs` (shared controls) |
+| Styles and color palettes | `Theme.swift` | `Look.cs`, `Ui.cs` (shared controls) |
 | First-run guide | `Tour.swift` | `Guide.cs` |
 | Data types | in each file | `Model.cs` |
 
@@ -65,7 +67,7 @@ tests/app_checks.sh                                                   # Mac app 
 tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
 ```
 
-`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `sync` or `looks`. Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `sync` or `looks`. Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
 
 The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
 
@@ -79,7 +81,9 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 - Players are the ones in `players.json`, grouped by `maker`. Add others only when asked. Every firmware needs its own ID, because cards are matched to a DAP by it. AI playlists are left for later.
 - Each saved DAP has its own settings and cards. The library suits all of them (largest covers, fullest names), and Sync fits the copy. Loading a DAP must never change the library. A new setting that differs per DAP goes in `Dap` and in its `fit`.
 - New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`.
-- Visual changes go on all three systems. Keep text large, sidebar text most of all. Light is iTunes-inspired with real contrast; Retro is Winamp on Windows XP, and should look strongly vintage.
+- Visual changes go on all three systems. Keep text large, sidebar text most of all. Words are regular, and bold only points something out: the open row, an artist's name, trouble. Modern has a dark page and an iTunes-inspired light one with real contrast; Material You has both too; Original (`retro` in the code) is Winamp on Windows XP, and should look strongly vintage.
+- Colors are mixed from two per palette, the same way in `Tones` (`Theme.swift`) and `Palette` (`Look.cs`). Change both. Every palette, and any color a person picks, must leave words readable; the checks measure it.
+- The details on the right never show an album that isn't on the page.
 
 ## App data
 
