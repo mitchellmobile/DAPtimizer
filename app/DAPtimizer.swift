@@ -576,7 +576,10 @@ struct Details: View {
                 Text(plural(a.tracks, "song") + (a.discs > 1 ? ", \(a.discs) discs" : "")).font(.ui(size: 14)).foregroundStyle(.faint)
             }
             if a.apart.count > 1 { apart(a) }
-            HStack(spacing: 8) { FixAlbum(store: store, album: a) }
+            ViewThatFits(in: .horizontal) {  // three buttons are too wide for the panel, so they go below each other
+                HStack(spacing: 8) { FixAlbum(store: store, album: a) }
+                VStack(alignment: .leading, spacing: 8) { FixAlbum(store: store, album: a) }
+            }
             if a.changes.isEmpty && a.warnings.isEmpty {
                 Label("Ready for your player", systemImage: "checkmark.circle.fill").foregroundStyle(Color.mint2).font(.ui(size: 15, weight: .medium))
             }

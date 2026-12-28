@@ -2,7 +2,7 @@ import SwiftUI
 
 // Changing the details of one song or many: typing them, seeing what would change, then saving.
 
-struct Editing: Identifiable { let id = UUID(), songs: [String] }
+struct Editing: Identifiable { let id = UUID(); let songs: [String] }
 
 /// What saving the typed details would do to one song: rows of name, old and new.
 struct Edited: Identifiable { let path, file: String; let changes: [[String]]; var id: String { path } }
