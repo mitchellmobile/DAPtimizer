@@ -1145,6 +1145,21 @@ def playlists_need_an_import_on_the_q2():
     check("the app says so after a sync", "Import Playlists" in w.sync()["synced"]["after"])
 
 
+@test
+def import_a_list_without_csv():
+    w = World()
+    flac(w.lib / "Band/Album/01.flac", "One")
+    def match(text):
+        f = w.dir / "list.txt"
+        f.write_text(text, encoding="utf-8")
+        return w.run("playlists.py", "import", "--list", str(f))
+    check("a CSV file is refused with a reason", "CSV" in match('"Track Name","Artist Name(s)"\n"One","Band"').get("error", {}).get("text", ""))
+    r = match("Band - One\nNobody - Nothing")["matched"]
+    check("pasted lines still work", len(r["paths"]) == 1 and len(r["missing"]) == 1, r)
+    r = match("Song, Artist - One Name\nBand - One")
+    check("a song with a comma isn't taken for one", "matched" in r, r)
+
+
 def main():
     print("Engine:", ENGINE)
     try:

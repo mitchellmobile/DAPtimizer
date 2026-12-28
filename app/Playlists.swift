@@ -302,7 +302,7 @@ struct ImportPane: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Paste a song list").font(.ui(size: 16, weight: .bold))
-            Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. For Spotify, export the playlist to a CSV file and open it here.")
+            Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. Only songs you already have can be added.")
                 .font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             TextEditor(text: $p.pasted).font(.ui(size: 14)).scrollContentBackground(.hidden).padding(8)
                 .background(Color.veil(0.06), in: Box(10)).accessibilityLabel("Song list")
@@ -312,8 +312,8 @@ struct ImportPane: View {
         }.padding(20)
     }
     func openFile() {
-        let o = NSOpenPanel(); o.message = "Choose a CSV, M3U or text file."
-        o.allowedContentTypes = [.commaSeparatedText, .plainText, .text, .m3uPlaylist] + ["m3u", "m3u8"].compactMap { UTType(filenameExtension: $0) }
+        let o = NSOpenPanel(); o.message = "Choose an M3U or text file."
+        o.allowedContentTypes = [.plainText, .text, .m3uPlaylist] + ["m3u", "m3u8"].compactMap { UTType(filenameExtension: $0) }
         guard o.runModal() == .OK, let u = o.url, let d = try? Data(contentsOf: u) else { return }
         p.pasted = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .windowsCP1252) ?? ""
         Task { await p.match(); if p.drafts[.importList]?.name == "" { p.drafts[.importList]?.name = u.deletingPathExtension().lastPathComponent } }

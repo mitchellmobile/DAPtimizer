@@ -97,7 +97,7 @@ public class PlaylistPage : UserControl
         box.TextChanged += (_, _) => { P.Pasted = box.Text ?? ""; App.Changed(); };
         var foot = Col(10, Button("Open a File", async () =>
         {
-            var got = await window.StorageProvider.OpenFilePickerAsync(new() { Title = "Choose a CSV, M3U or text file", FileTypeFilter = [new("Song lists") { Patterns = ["*.csv", "*.txt", "*.m3u", "*.m3u8"] }, FilePickerFileTypes.All] });
+            var got = await window.StorageProvider.OpenFilePickerAsync(new() { Title = "Choose an M3U or text file", FileTypeFilter = [new("Song lists") { Patterns = ["*.txt", "*.m3u", "*.m3u8"] }, FilePickerFileTypes.All] });
             if (got.Count == 0 || got[0].TryGetLocalPath() is not { } path) return;
             byte[] data;
             try { data = await File.ReadAllBytesAsync(path); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { await App.Tell(x.Message); return; }
@@ -105,7 +105,7 @@ public class PlaylistPage : UserControl
             box.Text = P.Pasted;
             await P.Match(System.IO.Path.GetFileNameWithoutExtension(path));
         }), new Part(() => (P.Busy, string.IsNullOrWhiteSpace(P.Pasted)), () => Button(P.Busy == "Finding the songs" ? "Finding the songs" : "Find in My Library", () => P.Match(), "warm").Stretch().If(P.Busy == null && !string.IsNullOrWhiteSpace(P.Pasted))));
-        var head = Col(10, Text("Paste a song list", 15, bold: true), Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. For Spotify, export the playlist to a CSV file and open it here.", 12, Soft, wrap: true));
+        var head = Col(10, Text("Paste a song list", 15, bold: true), Text("One song per line, like Artist - Title. A link to a public Deezer playlist works too. Only songs you already have can be added.", 12, Soft, wrap: true));
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(foot, Dock.Bottom);
         return new DockPanel { Margin = new(20) }.With(head, foot, box.At(new(0, 12)));
     }

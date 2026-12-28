@@ -157,7 +157,7 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 **New playlist** builds one from songs you own. Choose the number of songs or minutes, artists, genres, years and the most songs per artist, then slide between **Hits** and **Deep cuts**. Swap or remove songs, or search at the top to add your own, before you save.
 
 - **Popularity** comes from Deezer. Click **Look Up Popularity** once; it sends artist, album and song names, nothing else. A song is a hit or a deep cut compared with the same artist's other songs. Songs Deezer doesn't have get no label.
-- **Import a list** takes pasted lines like `Artist - Title`, a CSV, M3U or text file, or a link to a public Deezer playlist. It finds the songs you own and lists the ones you don't. Spotify links don't work, so export the Spotify playlist to a CSV file first.
+- **Import a list** takes pasted lines like `Artist - Title`, an M3U or text file, or a link to a public Deezer playlist. It finds the songs you own and lists the ones you don't. Spotify links and CSV files don't work, so paste the song list as text.
 - **Firmware**, next to Save, decides the format. Pick the one your player runs:
 
 | Player | Firmware | Saved in |
