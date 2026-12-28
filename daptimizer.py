@@ -51,6 +51,7 @@ COVER_EXTS = [".jpg", ".jpeg", ".png", ".webp"]
 RG = ["replaygain_track_gain", "replaygain_track_peak", "replaygain_album_gain", "replaygain_album_peak"]
 MAIN_TAGS = {"title", "artist", "album", "albumartist", "album artist", "tracknumber", "discnumber", "genre"}
 NUMBERS = {"discnumber", "disctotal", "totaldiscs", "tracknumber", "tracktotal", "totaltracks"}
+YEARS = ["originalyear", "originaldate", "date", "year"]  # in the order they're shown
 FULL = "fullartist"  # where the name with its guests is kept while they are hidden
 TARGET = -18.0
 OFF_SPEC = {"ASPI", "EQU2", "RVA2", "SEEK", "SIGN", "TDEN", "TDRL", "TDTG", "TMOO", "TPRO", "TSOA", "TSOP", "TSOT", "TSST"}  # newer tags that programs also put in ID3v2.3
@@ -106,10 +107,14 @@ def riff_info(path):
 
 
 class Track:
-    NAMES = {"mp4": {"artist": "\xa9ART", "albumartist": "aART", "album": "\xa9alb", "discnumber": "disk", "tracknumber": "trkn"},
-             "id3": {"artist": "TPE1", "albumartist": "TPE2", "album": "TALB", "discnumber": "TPOS", "tracknumber": "TRCK"},
-             "ape": {"artist": "Artist", "albumartist": "Album Artist", "album": "Album", "discnumber": "Disc", "tracknumber": "Track"},
-             "asf": {"artist": "Author", "albumartist": "WM/AlbumArtist", "album": "WM/AlbumTitle", "discnumber": "WM/PartOfSet", "tracknumber": "WM/TrackNumber"}}
+    NAMES = {"mp4": {"artist": "\xa9ART", "albumartist": "aART", "album": "\xa9alb", "discnumber": "disk", "tracknumber": "trkn",
+                     "title": "\xa9nam", "genre": "\xa9gen", "date": "\xa9day"},
+             "id3": {"artist": "TPE1", "albumartist": "TPE2", "album": "TALB", "discnumber": "TPOS", "tracknumber": "TRCK",
+                     "title": "TIT2", "genre": "TCON", "date": "TDRC", "originaldate": "TDOR"},
+             "ape": {"artist": "Artist", "albumartist": "Album Artist", "album": "Album", "discnumber": "Disc", "tracknumber": "Track",
+                     "title": "Title", "genre": "Genre", "date": "Year"},
+             "asf": {"artist": "Author", "albumartist": "WM/AlbumArtist", "album": "WM/AlbumTitle", "discnumber": "WM/PartOfSet", "tracknumber": "WM/TrackNumber",
+                     "title": "Title", "genre": "WM/Genre", "date": "WM/Year"}}
 
     def __init__(self, path):
         self.path = Path(path)
@@ -736,7 +741,7 @@ def changed_since(path, e):
             tags[k] = old
         elif now != text(old):
             kept.append("volume" if k in RG else "album artist" if k in ("albumartist", "album artist") else "album name" if k == "album"
-                        else "song numbers" if k in NUMBERS else "artist")
+                        else "song numbers" if k in NUMBERS else "title" if k == "title" else "genre" if k == "genre" else "year" if k in YEARS else "artist")
     pics = e["pics"]
     if pics is not None:
         now = sorted(sha(d) for _, d in t.pics())
@@ -1510,6 +1515,116 @@ def app_combine(library, listing, opt):
     finish(library, change_songs(library, list(numbers), change, opt, "Combining"), req)
 
 
+EDITS = {"title": "Title", "artist": "Artist", "album": "Album", "albumartist": "Album artist", "track": "Track", "disc": "Disc", "year": "Year", "genre": "Genre"}
+
+
+KEYS = {"track": ["tracknumber"], "disc": ["discnumber"], "year": YEARS, "albumartist": ["albumartist", "album artist"]}
+
+
+def shown(t, what):
+    """What a song says now, the way the app shows it."""
+    return next((", ".join(v) for k in KEYS.get(what, [what]) if (v := [x.strip() for x in t.get(k) if x.strip()])), "")
+
+
+def typed(what, text):
+    """What somebody typed for a tag, tidied up. Raises Halt when a player couldn't use it."""
+    text = " ".join(text.split())
+    if what in ("title", "artist", "album") and not text:
+        raise Halt(f"Type {'a title' if what == 'title' else f'a name for the {what}'}.")
+    if what in ("track", "disc") and text and not re.fullmatch(r"[1-9]\d{0,2}", text := text.lstrip("0")):
+        raise Halt(f"The {what} has to be a number from 1 to 999.")
+    if what == "year" and text and not re.fullmatch(r"\d{4}(-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01]))?", text):
+        raise Halt("Type the year as four digits, like 1999.")
+    return text
+
+
+def edited(t, want):
+    """The tags that give a song the typed details. Only the ones that change are in it."""
+    tags = {}
+    for what, text in want.items():
+        values = [text] if text else []
+        if what in ("track", "disc"):
+            key = "tracknumber" if what == "track" else "discnumber"
+            now = next(iter(t.get(key)), "")
+            if (re.match(r"0*(\d*)", now)[1] or "") == text:
+                continue  # "05" is 5 already
+            total = re.search(r"/\s*\d+", now)
+            tags[key] = [text + total[0]] if text and total else values
+        elif what == "year":  # a file can hold several dates, and any of them may be the one that's shown
+            if shown(t, what) == text:
+                continue
+            tags |= {k: [text[:4]] if text else [] for k in YEARS if t.get(k)}
+            tags["date"] = values
+        elif what == "albumartist":
+            tags["albumartist"] = values
+            if t.get("album artist"):
+                tags["album artist"] = values
+        else:
+            tags[what] = values
+            if what == "artist" and t.get("artist") != values:  # guests hidden earlier belong to the old name
+                tags[FULL] = []
+    return {k: v for k, v in tags.items() if t.get(k) != v}
+
+
+def mixed_levels(songs, want):
+    """Whether songs that become one album were leveled as different ones, so it has to be measured again."""
+    levels, changed = set(), False
+    for d in {p.parent for p in songs}:
+        for p in d.iterdir():
+            if p.suffix.lower() not in KINDS or p.name.startswith("."):
+                continue
+            try:
+                t = Track(p)
+            except Exception:
+                continue
+            name = t.get("album")
+            if p in songs:
+                changed |= name != [want["album"]]
+            elif name != [want["album"]]:
+                continue
+            levels.add(tuple(t.get(RG[2])))
+    return changed and len(levels) > 1
+
+
+def app_edit(library, listing, opt):
+    """Changes details of songs: {"songs": [paths], "set": {"title" | "artist" | "album" | "albumartist" | "track" | "disc" | "year" | "genre": text}, "preview": bool, "picks"}.
+    An empty text takes the tag out. With "preview" it only tells what would change."""
+    req = json.loads(Path(listing).read_text(encoding="utf-8"))
+    songs = own_songs(library, req["songs"])
+    want = {k: typed(k, v) for k, v in req["set"].items() if k in EDITS}
+    if not want:
+        raise Halt("Change something first.")
+    if len(songs) > 1 and "title" in want:
+        raise Halt("Titles are changed one song at a time.")
+    if req.get("preview"):
+        rows, problems = [], []
+        for n, p in enumerate(songs, 1):
+            if STOP.is_set():
+                return
+            progress(f"Reading song {n} of {len(songs)}", n, len(songs))
+            try:
+                if reason := why_locked(p):
+                    raise RuntimeError(reason)
+                t = Track(p)
+                tags = edited(t, want)
+            except Exception as x:
+                problems.append(f"{short(p, library)}: {x}")
+                continue
+            lines = [[EDITS[k], shown(t, k), text] for k, text in want.items() if any(x in tags for x in KEYS.get(k, [k]))]
+            if lines:
+                rows.append({"path": str(p), "file": p.name, "changes": lines})
+        emit(type="edits", songs=rows, same=len(songs) - len(rows) - len(problems), problems=problems)
+        return
+    again = "album" in want and mixed_levels(set(songs), want)
+
+    def change(t):
+        tags = edited(t, want)
+        if again:
+            tags |= {k: [] for k in RG[2:] if t.get(k) not in ([], ["n/a"])}
+        return tags, None
+    finish(library, change_songs(library, songs, change, opt, "Changing", renamed="artist" in want), req)
+
+
 def app_covers(listing):
     """Covers to choose from: {"artist", "album"} or {"text"}. The likeliest come first, each with a small copy to show."""
     req = json.loads(Path(listing).read_text(encoding="utf-8"))
@@ -1617,6 +1732,8 @@ def app_main(opt):
             app_artist(library, opt.list, opt)
         elif opt.app == "combine":
             app_combine(library, opt.list, opt)
+        elif opt.app == "edit":
+            app_edit(library, opt.list, opt)
         elif opt.app == "covers":
             app_covers(opt.list)
         elif opt.app == "cover":
@@ -1676,7 +1793,7 @@ def main():
     a.add_argument("--no-covers", action="store_true")
     a.add_argument("--no-artist", action="store_true")
     a.add_argument("--no-volume", action="store_true")
-    a.add_argument("--app", choices=["scan", "apply", "undo", "artist", "combine", "covers", "cover"], help=argparse.SUPPRESS)
+    a.add_argument("--app", choices=["scan", "apply", "undo", "artist", "combine", "edit", "covers", "cover"], help=argparse.SUPPRESS)
     a.add_argument("--list", help=argparse.SUPPRESS)
     opt = a.parse_args()
     if not 100 <= opt.size <= 3000:

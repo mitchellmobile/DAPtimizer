@@ -1146,6 +1146,77 @@ def playlists_need_an_import_on_the_q2():
 
 
 @test
+def edit_details_of_songs():
+    w = World()
+    a = flac(w.lib / "Band/Album/01.flac", "One", "Band", "Album", 1, date="1999", originaldate="1998-03-02", genre="Rock")
+    b = flac(w.lib / "Band/Album/02.flac", "Two", "Band", "Album", 2, tone=500)
+    before = {p: p.read_bytes() for p in (a, b)}
+    edit = lambda songs, preview=False, **want: w.run("daptimizer.py", "--app", "edit", req={"songs": [str(x) for x in songs], "set": want, "preview": preview})
+    r = edit([a, b], True, year="2001", genre="Jazz", artist="Band")["edits"]
+    check("the preview lists what changes, and only that", [x["changes"] for x in r["songs"]] == [[["Year", "1998-03-02", "2001"], ["Genre", "Rock", "Jazz"]], [["Year", "", "2001"], ["Genre", "", "Jazz"]]], r)
+    check("the preview changes nothing", all(p.read_bytes() == d for p, d in before.items()))
+    check("nothing to do is said", edit([a], True, title="One")["edits"]["songs"] == [])
+    d = edit([a, b], year="2001", genre="Jazz")["done"]
+    fa, fb = FLAC(a), FLAC(b)
+    check("both songs get the details", d["changed"] == 2 and fa["date"] == fb["date"] == ["2001"] and fa["genre"] == fb["genre"] == ["Jazz"] and fa["title"] == ["One"], d)
+    shown = w.run("playlists.py", "tags", req=[str(a)])["tags"]["songs"][0]
+    check("the new year is the one the app shows", dict(shown["tags"])["Year"] == "2001", shown["tags"])
+    w.run("daptimizer.py", "--app", "undo")
+    fa = FLAC(a)
+    check("undo puts everything back", fa["date"] == ["1999"] and fa["originaldate"] == ["1998-03-02"] and fa["genre"] == ["Rock"] and "genre" not in FLAC(b), dict(fa.tags))
+    check("one song gets a title and numbers", edit([a], title="New", track="7", disc="2")["done"]["changed"] == 1 and (FLAC(a)["title"], FLAC(a)["tracknumber"], FLAC(a)["discnumber"]) == (["New"], ["7"], ["2"]))
+    f = FLAC(a)
+    f["title"] = ["Mine"]
+    f.save()
+    u = w.run("daptimizer.py", "--app", "undo")["undone"]
+    check("a title typed in later stays", FLAC(a)["title"] == ["Mine"] and FLAC(a)["tracknumber"] == ["1"] and "title" in str(u), u)
+    for want, why in (({"title": " "}, "an empty title"), ({"track": "x"}, "a track that isn't a number"), ({"year": "99"}, "a short year"), ({}, "no change")):
+        check(f"{why} is refused", "error" in edit([a], **want))
+    check("one title for several songs is refused", "error" in edit([a, b], title="Same"))
+    other = flac(w.dir / "elsewhere/01.flac", "Else")
+    check("songs outside the library are refused", "error" in edit([other], genre="Jazz") and "genre" not in FLAC(other))
+
+
+@test
+def edit_every_kind_of_file():
+    w = World()
+    songs = []
+    for ext in (".mp3", ".flac", ".m4a", ".wav", ".aiff", ".ogg", ".opus", ".wma"):
+        p = w.lib / f"Band/Album {ext[1:]}/01{ext}"
+        try:
+            audio(p)
+        except subprocess.CalledProcessError:  # this ffmpeg can't write it
+            p.unlink(missing_ok=True)
+            continue
+        songs.append(str(p))
+    want = {"artist": "Band", "album": "Record", "albumartist": "The Band", "track": "3", "disc": "2", "year": "1984", "genre": "Pop"}
+    d = w.run("daptimizer.py", "--app", "edit", req={"songs": songs, "set": want})["done"]
+    check(f"{len(songs)} kinds of files are changed", d["changed"] == len(songs) >= 5 and not d["problems"], d)
+    for i, x in enumerate(songs):
+        w.run("daptimizer.py", "--app", "edit", req={"songs": [x], "set": {"title": f"Söng {i}"}})
+    for s in w.run("playlists.py", "tags", req=songs)["tags"]["songs"]:
+        v = dict(s["tags"])
+        check(f"{Path(s['path']).suffix}: the app reads them back", (v["Artist"], v["Album"], v["Album artist"], v["Track"], v["Disc"], v["Year"], v["Genre"], v["Title"][:4]) == ("Band", "Record", "The Band", "3", "2", "1984", "Pop", "Söng"), v)
+    for _ in songs:
+        w.run("daptimizer.py", "--app", "undo")
+    w.run("daptimizer.py", "--app", "undo")
+    left = w.run("playlists.py", "tags", req=songs)["tags"]["songs"]
+    check("and undo takes them all out again", not any(dict(s["tags"]).get(k) for s in left for k in ("Artist", "Album", "Year", "Genre", "Title")), left)
+
+
+@test
+def edit_joins_albums_with_one_volume():
+    w = World()
+    a, b = flac(w.lib / "Band/A/01.flac", "One", album="A", loud=0.3), flac(w.lib / "Band/A/02.flac", "Two", album="B", track=2, loud=0.05)
+    w.optimize()
+    check("they start with their own album volumes", FLAC(a)["replaygain_album_gain"] != FLAC(b)["replaygain_album_gain"])
+    w.run("daptimizer.py", "--app", "edit", req={"songs": [str(b)], "set": {"album": "A"}})
+    check("the album volume is measured again", any(c[0] == "volume" for x in w.scan()["albums"] for c in x["changes"]))
+    w.optimize()
+    check("and is the same for both", FLAC(a)["replaygain_album_gain"] == FLAC(b)["replaygain_album_gain"])
+
+
+@test
 def import_a_list_without_csv():
     w = World()
     flac(w.lib / "Band/Album/01.flac", "One")
@@ -1158,6 +1229,23 @@ def import_a_list_without_csv():
     check("pasted lines still work", len(r["paths"]) == 1 and len(r["missing"]) == 1, r)
     r = match("Song, Artist - One Name\nBand - One")
     check("a song with a comma isn't taken for one", "matched" in r, r)
+
+
+@test
+def songs_a_player_cannot_play():
+    w = World()
+    w.card = image("exfat")
+    flac(w.lib / "Band/Album/01.flac", "One")
+    audio(w.lib / "Band/Album/02.aiff")
+    big = w.lib / "Band/Album/03.wav"
+    subprocess.run([MAKE, "-v", "error", "-y", "-f", "lavfi", "-i", "sine=440:duration=1:sample_rate=384000", "-c:a", "pcm_s32le", str(big)], check=True)
+    p = w.plan(firmware="echo-stock")["plan"]
+    check("a file type it can't play is named before the sync", [x[0] for x in p["cant"]] == ["Band/Album/02.aiff"] and "AIFF" in p["cant"][0][1] and p["new"] == 2, p)
+    check("so is one past the maker's limits", [x[0] for x in p["doubt"]] == ["Band/Album/03.wav"] and "32-bit, 384 kHz" in p["doubt"][0][1], p["doubt"])
+    p = w.plan(firmware="q2-stock")["plan"]
+    check("the Q2 plays both", p["cant"] == [] and p["doubt"] == [] and p["new"] == 3, p)
+    p = w.plan(firmware="neo-stock")["plan"]
+    check("nothing is claimed about firmware without known limits", p["doubt"] == [], p)
 
 
 def main():

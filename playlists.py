@@ -61,7 +61,8 @@ def read_song(p, library):
     genres = [g.strip() for v in tag(t, "genre") for g in re.split(r"[,;/]", v) if g.strip()]
     return {"path": p.relative_to(library).as_posix(), "title": (tag(t, "title") or [p.stem])[0], "artist": main or "Unknown Artist", "full": full,
             "by": by, "album": first("album"), "genres": list(dict.fromkeys(genres)), "year": int(year[0]) if year else 0,
-            "secs": round(t.length), "disc": number(tag(t, "disc")), "track": number(tag(t, "track")), **fit.facts(t)}
+            "secs": round(t.length), "disc": number(tag(t, "disc")), "track": number(tag(t, "track")),
+            "rate": getattr(t.f.info, "sample_rate", 0) or 0, "bits": getattr(t.f.info, "bits_per_sample", 0) or 0, **fit.facts(t)}
 
 
 def index(library):
@@ -69,7 +70,7 @@ def index(library):
     store = q.CACHE / f"songs-{q.sha(str(library).encode())[:10]}.json"
     try:
         old = json.loads(store.read_text(encoding="utf-8"))
-        old = old["songs"] if old["v"] == 2 else {}
+        old = old["songs"] if old["v"] == 3 else {}
     except Exception:
         old = {}
     files = [d / f for d, _, fs in q.walk(library) if not any(f.lower().endswith(q.UNFINISHED) for f in fs) for f in fs if Path(f).suffix.lower() in q.KINDS]
@@ -88,7 +89,7 @@ def index(library):
         except Exception:
             continue
     if new != old and not q.STOP.is_set():
-        q.write_file(store, json.dumps({"v": 2, "songs": new}, ensure_ascii=False).encode())
+        q.write_file(store, json.dumps({"v": 3, "songs": new}, ensure_ascii=False).encode())
     return [{**s, "bytes": stamp[1]} for stamp, s in new.values()]
 
 

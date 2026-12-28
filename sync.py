@@ -364,6 +364,20 @@ class Seen(dict):
 
 
 # ---------- the plan ----------
+def beyond(s, ext, firm):
+    """How a song goes past what the player's maker says it plays, or "". Nothing is said about firmware without published limits ("most")."""
+    most, rate, bits = firm.get("most"), s.get("rate", 0), s.get("bits", 0)
+    if not most:
+        return ""
+    if ext in (".dsf", ".dff"):
+        dsd = round(rate / 44100)
+        return f"It's DSD{dsd}, and {firm['name']} firmware is listed as playing up to DSD{most['dsd']}" if dsd > most["dsd"] else ""
+    if rate > most["rate"] or bits > most["bits"]:
+        khz = lambda n: f"{n / 1000:g} kHz"
+        return f"It's {bits}-bit, {khz(rate)}, and {firm['name']} firmware is listed as playing up to {most['bits']}-bit, {khz(most['rate'])}"
+    return ""
+
+
 def make_plan(library, req):
     card = read_card(Path(req["card"]), library) if host.mounted(req["card"]) else None
     if not card:
@@ -394,15 +408,17 @@ def make_plan(library, req):
         chosen, req = [s for s in everything if s["path"] in inside], {**req, "playlists": True, "remove": False}
     else:
         chosen = [s for s in everything if picks is None or pl.album_key(s) in picks]
-    songs, skipped = [], []
+    songs, skipped, cant, doubt = [], [], [], []
     for s in chosen:
         ext, size = os.path.splitext(s["path"])[1].lower(), os.path.getsize(library / s["path"])
         if ext in firm.get("skip", []):
-            skipped.append([s["path"], f"{firm['name']} firmware doesn't play {ext[1:].upper()} files"])
+            cant.append([s["path"], f"{firm['name']} firmware doesn't play {ext[1:].upper()} files"])
         elif card["fs"] == "msdos" and size > BIGGEST_FAT:
             skipped.append([s["path"], "Over 4 GB, which is too big for a FAT32 card"])
         else:
             songs.append(s)
+            if why := beyond(s, ext, firm):
+                doubt.append([s["path"], why])
     music = {k for k in there if os.path.splitext(k)[1] in q.KINDS}
     at = {b: sum(fold(b + s["path"]) in there for s in everything) for b in ("", "Music/")}
     base = "" if at[""] > at["Music/"] else "Music/"
@@ -548,7 +564,7 @@ def make_plan(library, req):
     freed = sum(room(there[fold(r)][1]) for r in gone) + sum(room(n) for r, n in left if r in half)
     total = len(music | {fold(d) for d in where.values()}) - sum(os.path.splitext(r)[1].lower() in q.KINDS for r in gone)
     limit = firm.get("limit", 0)
-    return {"card": card, "root": root, "mem": mem, "firm": firm, "layout": layout, "jobs": jobs, "lists": lists, "gone": gone, "half": half, "stubs": stubs, "skipped": skipped, "info": info,
+    return {"card": card, "root": root, "mem": mem, "firm": firm, "layout": layout, "jobs": jobs, "lists": lists, "gone": gone, "half": half, "stubs": stubs, "skipped": skipped, "cant": cant, "doubt": doubt, "info": info,
             "same": songs_same - kept, "kept": kept, "theirs": [x["dest"] for x in jobs + lists if x["theirs"]], "other": len(music - {fold(d) for d in where.values()} - {fold(r) for r in gone}),
             "grow": grow, "fits": grow + spare + (8 << 20) <= card["free"] + freed, "freed": freed, "spare": spare, "total": total, "over": limit if limit and total > limit else 0}
 
@@ -657,7 +673,8 @@ def show_plan(p, req):
     q.emit(type="plan", approved=approved(p, req), layout=p["layout"], new=count("copy"), updated=count("update"), same=p["same"], other=p["other"], extras=sum(not is_song(j["src"]) for j in p["jobs"]),
            kept=p["kept"], theirs=len(p["theirs"]), replaced=p["theirs"][:1000], remove=len(p["gone"]), removed=p["gone"][:300], playlists=[[l["name"], l["short"]] for l in p["lists"]], bytes=sum(j["size"] for j in p["jobs"]),
            grow=p["grow"], free=p["card"]["free"], freed=p["freed"], short=max(0, p["grow"] + p["spare"] + (8 << 20) - p["card"]["free"] - p["freed"]), fits=p["fits"], total=p["total"], over=p["over"],
-           albums=[[k, *v] for k, v in sorted(albums.items(), key=lambda x: x[0].casefold())], skipped=p["skipped"])
+           albums=[[k, *v] for k, v in sorted(albums.items(), key=lambda x: x[0].casefold())], skipped=p["skipped"],
+           cant=p["cant"], doubt=p["doubt"])
 
 
 # ---------- copying ----------
