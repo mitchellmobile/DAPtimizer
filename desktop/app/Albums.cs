@@ -93,6 +93,7 @@ public class AlbumPage : UserControl
             Text($"This looks like disc {Array.IndexOf(a.Apart, a.Id) + 1} of {a.Apart.Length} of {a.Whole}. Your player shows the discs as separate albums.", 12, wrap: true).In(1)) });
         var idle = App.Store.Phase == Phase.Idle;
         col.Children.Add(Row(8, Button("Choose Cover\u2026", () => App.ShowCovers(a), "small").If(idle), Combine.Of(a) is { } c_ ? Button("Combine Discs\u2026", () => App.ShowCombine(c_), "small").If(idle) : null));
+        col.Children.Add(Button("Edit Details\u2026", () => App.ShowDetails(a.Songs), "small").If(idle && a.Songs.Length > 0).LeftSide());
         foreach (var w in a.Warnings) col.Children.Add(new Grid { ColumnDefinitions = new("26,*") }.With(Icon("warning", 15, Coral).LeftSide(), Text(w, 12, Coral, wrap: true).In(1)));
         foreach (var c in a.Changes) col.Children.Add(ChangeRow(c));
         col.Children.Add(Songs(a));
@@ -122,7 +123,8 @@ public class AlbumPage : UserControl
             DockPanel.SetDock(b, Dock.Bottom); d.Children.Add(b);
         }
         d.Children.Add(new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center }.With(pile, Text(Say.Plural(l.Length, "album") + " picked", 18, bold: true).Center(), Text(work.Length == 0 ? "All of them are ready" : $"{work.Length} need work", color: Soft).Center(),
-            Button("Combine into One Album\u2026", () => App.ShowCombine(Combine.Of(l))).Center().If(App.Store.Phase == Phase.Idle)));
+            Button("Combine into One Album\u2026", () => App.ShowCombine(Combine.Of(l))).Center().If(App.Store.Phase == Phase.Idle),
+            Button("Edit Details\u2026", () => App.ShowDetails([.. l.SelectMany(a => a.Songs)])).Center().If(App.Store.Phase == Phase.Idle)));
         return d;
     }
 
@@ -169,7 +171,7 @@ public class AlbumPage : UserControl
         var head = Button(new Grid { ColumnDefinitions = new("30,*") }.With(Text(number, 12, Soft).Top(), Wide(Col(1, Text(title, 12.5, medium: true, wrap: true), isOpen ? null : Text(s.Value("Artist"), 11.5, Soft)),
             s.Notes.Length > 0 ? Icon("warning", 12, Amber) : null, Text(Say.Clock(s.Secs), 12, Soft), Icon(isOpen ? "down" : "right", 11, Faint, 2.4)).In(1)), () => { if (!open.Remove(s.Path)) open.Add(s.Path); App.Changed(); }, "plain").Stretch();
         head.HorizontalContentAlignment = HorizontalAlignment.Stretch;
-        head.Named($"{title}, {(isOpen ? "hide" : "show")} tags").Menu(() => [AddToPlaylist(() => [s.Path]), Show(s.Path)]).Drags(() => new Move([s.Path], title, s.Value("Artist"), Song: true));
+        head.Named($"{title}, {(isOpen ? "hide" : "show")} tags").Menu(() => [AddToPlaylist(() => [s.Path]), Item("Edit Details\u2026", () => App.ShowDetails([s.Path]), App.Store.Phase == Phase.Idle), Show(s.Path)]).Drags(() => new Move([s.Path], title, s.Value("Artist"), Song: true));
         var col = Col(6, head);
         if (isOpen)
         {
@@ -183,7 +185,7 @@ public class AlbumPage : UserControl
                 Grid.SetRow(name, i); Grid.SetRow(value, i); g.Children.Add(name); g.Children.Add(value);
             }
             col.Children.Add(g);
-            col.Children.Add(Row(16, s.More.Length == 0 ? null : Button(more.Contains(s.Path) ? "Fewer tags" : Say.Plural(s.More.Length, "more tag"), () => { if (!more.Remove(s.Path)) more.Add(s.Path); App.Changed(); }, "link"),
+            col.Children.Add(Row(16, Button("Edit", () => App.ShowDetails([s.Path]), "link").Named("Edit " + title).If(App.Store.Phase == Phase.Idle), s.More.Length == 0 ? null : Button(more.Contains(s.Path) ? "Fewer tags" : Say.Plural(s.More.Length, "more tag"), () => { if (!more.Remove(s.Path)) more.Add(s.Path); App.Changed(); }, "link"),
                 Button(Computer.ShowWord, () => Computer.Reveal(s.Path), "link")).At(new(6, 0)));
         }
         return new Border { Child = col, Padding = new(4), CornerRadius = R(8), Background = isOpen ? Fill : Clear };
@@ -222,6 +224,7 @@ public class Tile : UserControl
         // A right-click on one of several picked albums means all of them.
         this.Drags(() => Move.Of(a)).Menu(() => [a.NeedsWork ? Item("Apply Changes to This Album", () => _ = App.Store.Optimize([a]), App.Store.Phase == Phase.Idle) : null,
             AddToPlaylist(() => App.Store.Selection.Contains(a.Id) ? App.Store.Visible.Where(x => App.Store.Selection.Contains(x.Id)).SelectMany(x => x.Songs) : a.Songs), ChangeArtist(() => Move.Of(a)),
+            Item("Edit Details\u2026", () => App.ShowDetails(App.Store.Selection.Contains(a.Id) ? [.. App.Store.Visible.Where(x => App.Store.Selection.Contains(x.Id)).SelectMany(x => x.Songs)] : a.Songs), App.Store.Phase == Phase.Idle),
             Item("Choose Cover\u2026", () => App.ShowCovers(a), App.Store.Phase == Phase.Idle), Combine.Of(a) is { } c ? Item("Combine Discs\u2026", () => App.ShowCombine(c), App.Store.Phase == Phase.Idle) : null, Show(a.Base)]);
     }
     void Ring() => ring.BorderBrush = App.Store.Selection.Contains(album.Id) ? Warm : IsFocused ? Line : Clear;

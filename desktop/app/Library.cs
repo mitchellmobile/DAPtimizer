@@ -32,6 +32,7 @@ public static class App
 
     public static Action<Album> ShowCovers = _ => { };
     public static Action<Combine> ShowCombine = _ => { };
+    public static Action<string[]> ShowDetails = _ => { };
     public static Action<Album[]> ShowReview = _ => { };
     public static async Task Tell(string text) => await Ask("Something went wrong", text, ["OK"]);
 }

@@ -206,7 +206,7 @@ public class OptimizePage : UserControl
         var bar = new Part(() => (App.Store.Phase, App.Store.Albums, App.Store.Stopping, Daps.List), Bottom);
         DockPanel.SetDock(bar, Dock.Bottom);
         page.Children.Add(bar);
-        page.Children.Add(guide.Spot("optimize", new ScrollViewer { Content = new Part(() => (App.Store.Edits, Daps.List, Daps.Now, App.Store.Phase == Phase.Working, App.Store.Albums.Length == 0), Form) { MaxWidth = 760, Margin = new(24) } }));
+        page.Children.Add(guide.Spot("optimize", new ScrollViewer { Content = new Part(() => (App.Store.Edits, Daps.List, Daps.Now, App.Store.Phase == Phase.Working, App.Store.Albums.Length == 0, custom), Form) { MaxWidth = 760, Margin = new(24) } }));
         Content = page;
     }
 
@@ -224,19 +224,30 @@ public class OptimizePage : UserControl
 
     static Control Part_(string title, string note, Control? more = null) => Wide(Col(2, Text(title, 18, bold: true), Note(note)), more);
 
+    static string? custom;  // the DAP whose cover size is being typed in
+
     static Control Form()
     {
-        var s = App.Store; var o = Settings.Now; var d = Daps.Now; var own = d.Player.Cover; var must = d.Player.Tidy == true; var several = Daps.List.Length > 1;
+        var s = App.Store; var o = Settings.Now; var d = Daps.Now; var own = d.Player.Cover; var must = d.Player.Tidy == true; var several = Daps.List.Length > 1; var typing = custom == d.Id || CoverSize.IsCustom(d.CoverChoice);
         void Set(Dap now) { Daps.Now = now; App.Cards.Follow(); }
         Control Name(string id, string title, string note) => Fixes.Choice("names", title, note, d.Names == id, () => Set(d with { Names = id }));
-        var size = Choose("Cover size", (int[])[0, .. Profiles.CoverSizes], n => n == d.CoverChoice, n => Set(d with { CoverChoice = n }));
-        size.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((n, _) => Text(n == 0 ? $"Fit my DAP ({own} px)" : $"{n} px"), false);
+        var size = Choose("Cover size", (int[])[0, .. CoverSize.Common, -1], n => n == (typing ? -1 : d.CoverChoice), n => { if (n < 0) { custom = d.Id; App.Changed(); } else { custom = null; Set(d with { CoverChoice = n }); App.Changed(); } });
+        size.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((n, _) => Text(n == 0 ? $"Fit my DAP ({own} px)" : n < 0 ? "Custom size" : $"{n} px"), false);
+        Control? Own()
+        {
+            if (!typing) return null;
+            var box = new TextBox { Text = $"{d.CoverSize}", Width = 90, MaxLength = 5 }.Named("Cover size in pixels"); var wrong = Text(CoverSize.Wrong, 12, Coral, wrap: true); wrong.IsVisible = false;
+            void Use() { if (CoverSize.Read(box.Text) is { } n) { custom = d.Id; Set(d with { CoverChoice = n }); } else wrong.IsVisible = true; }
+            box.TextChanged += (_, _) => wrong.IsVisible = false;
+            box.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { e.Handled = true; Use(); } };
+            return Col(4, Row(8, box, Text($"px, from {CoverSize.Least} to {CoverSize.Most}", 12, Soft), Button("Use This Size", Use, "small")), wrong);
+        }
         return Col(20,
             Text("Changing a setting only updates what the app suggests. Your music changes when you apply the changes or sync.", color: Soft, wrap: true),
             Part_($"For {d.Name}", several ? "Songs get these as they're copied to it. Your other DAPs have their own." : "Songs on this DAP get these.", Button("Edit DAP\u2026", () => App.EditDap(Daps.Now, null))),
             Card("picture", "Covers",
                 Switch("Fit covers to this DAP", "Songs get a cover in the size below.", d.Covers, on => Set(d with { Covers = on })), Divider(),
-                Wide(Words("Cover size", d.CoverSize > own ? $"Larger than the {d.Player.Name} needs. Files grow, and very large covers can restart some players." : "The longest side. Smaller covers are never enlarged."), size).If(d.Covers)),
+                Wide(Words("Cover size", d.CoverSize > own ? $"Larger than the {d.Player.Name} needs. Files grow, and very large covers can restart some players." : "The longest side. Smaller covers are never enlarged."), size).If(d.Covers), Own()?.If(d.Covers)),
             Card("people", "Artist names",
                 Name("main", "Main artist only", "\"Artist feat. Guest\" shows as \"Artist\", so your DAP's artist list stays short."),
                 Name("guests", "Show featured artists", "Brings back guests that were hidden before."),

@@ -74,7 +74,7 @@ public class PlaylistPage : UserControl
             Wide(Head("Years"), Year("From", R.From, v => R.From = v), Text("to", 12, Soft), Year("To", R.To, v => R.To = v)),
             new Part(() => R.Artists.Count == 1, () => R.Artists.Count == 1 ? null : Wide(Head("Most per artist"), Choose("Most per artist", ["1", "2", "3", "5", "10", "No limit"], x => x == (R.PerArtist == 0 ? "No limit" : R.PerArtist.ToString()), x => R.PerArtist = int.TryParse(x, out var n) ? n : 0))),
             Wide(Head("Order"), Choose("Order", ["Mixed", "Oldest first"], x => x == "Oldest first" == R.InOrder, x => R.InOrder = x == "Oldest first")), Divider(),
-            Check("Skip live versions and remixes", R.SkipVersions, v => { R.SkipVersions = v; Chose(); }), Check("Skip intros, skits and full-album tracks", R.SkipShort, v => { R.SkipShort = v; Chose(); }));
+            Switch("Skip live versions and remixes", "", R.SkipVersions, v => { R.SkipVersions = v; Chose(); }), Switch("Skip intros, skits and full-album tracks", "", R.SkipShort, v => { R.SkipShort = v; Chose(); }));
         return new DockPanel().With(made, new ScrollViewer { Content = col.At(new(20)) });
     }
 

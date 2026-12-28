@@ -111,7 +111,7 @@ public static class Ui
     public static double Read(double size) => size < 12 ? size + 2 : size < 16 ? size + 1.8 : size;
     public static TextBlock Text(string t, double size = 13, IBrush? color = null, bool bold = false, bool medium = false, bool wrap = false)
     {
-        var b = new TextBlock { Text = t, FontSize = Read(size), FontWeight = bold ? FontWeight.Bold : medium ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
+        var b = new TextBlock { Text = t, FontSize = Read(size), FontWeight = bold || (medium && Look.Material) ? FontWeight.Bold : medium ? FontWeight.SemiBold : FontWeight.Normal, VerticalAlignment = VerticalAlignment.Center };
         if (color != null) b.Foreground = color;
         if (wrap) { b.TextWrapping = TextWrapping.Wrap; b.LineHeight = Math.Round(size * 1.38); } else { b.TextTrimming = TextTrimming.CharacterEllipsis; b.TextWrapping = TextWrapping.NoWrap; }  // a check box would wrap it
         return b;
@@ -138,7 +138,7 @@ public static class Ui
 
     public static Button Button(object content, Action click, string look = "")
     {
-        var b = new Button { Content = content is string s ? Text(s, look == "small" ? 12 : 13, medium: look == "warm") : content, VerticalAlignment = VerticalAlignment.Center };
+        var b = new Button { Content = content is string s ? Text(s, look == "small" ? 12 : 13, medium: look == "warm" || Look.Material) : content, VerticalAlignment = VerticalAlignment.Center };
         if (look != "") b.Classes.Add(look);
         if (content is string n) AutomationProperties.SetName(b, n);
         b.Click += (_, _) => click();
@@ -156,10 +156,10 @@ public static class Ui
     }
     public static Control Switch(string label, string note, bool on, Action<bool> set)
     {
-        if (Look.Retro) return Col(2, Wide(Text(label, 12.5, medium: true), Rocker(label, on, set)), note == "" ? null : Note(note));
+        if (Look.Retro) return Col(2, Wide(Text(label, 12.5, medium: true, wrap: true), Rocker(label, on, set)), note == "" ? null : Note(note));
         var t = new ToggleSwitch { IsChecked = on, OnContent = null, OffContent = null, MinWidth = 0, VerticalAlignment = VerticalAlignment.Center }.Named(label);
         t.Click += (_, _) => set(t.IsChecked == true);
-        return Col(2, Wide(Text(label, 12.5, medium: true), t), note == "" ? null : Note(note));
+        return Col(2, Wide(Text(label, 12.5, medium: true, wrap: true), t), note == "" ? null : Note(note));
     }
     /// The retro theme's switch: a key with a lamp that says ON or OFF.
     static Control Rocker(string label, bool on, Action<bool> set)
@@ -331,7 +331,7 @@ public static class Ui
     {
         Style S(Func<Selector?, Selector> s, params (AvaloniaProperty, object?)[] set) { var x = new Style(s); foreach (var (p, v) in set) x.Setters.Add(new Setter(p, v)); return x; }
         var bg = ContentPresenter.BackgroundProperty; var fg = ContentPresenter.ForegroundProperty; var line = ContentPresenter.BorderBrushProperty;
-        yield return S(x => x.OfType<Button>(), (TemplatedControl.CornerRadiusProperty, R(7)), (TemplatedControl.PaddingProperty, new Thickness(14, 7)));
+        yield return S(x => x.OfType<Button>(), (TemplatedControl.CornerRadiusProperty, Look.Material ? R(20) : R(7)), (TemplatedControl.PaddingProperty, new Thickness(14, 7)));
         yield return S(x => x.OfType<Button>().Class("small"), (TemplatedControl.PaddingProperty, new Thickness(10, 4)));
         yield return S(x => x.OfType<Button>().Class("warm"), (TemplatedControl.CornerRadiusProperty, R(20)), (TemplatedControl.PaddingProperty, new Thickness(20, 9)));
         yield return S(x => x.OfType<ToggleButton>(), (TemplatedControl.CornerRadiusProperty, R(7)));
@@ -366,7 +366,7 @@ public static class Ui
         yield return S(x => x.OfType<ListBox>().Class("rows").Descendant().OfType<ListBoxItem>(), (TemplatedControl.PaddingProperty, new Thickness(8, 3)), (InputElement.FocusableProperty, false));
         foreach (var state in (string[])[":pointerover", ":pressed", ":selected"])
             yield return S(x => Inner(x.OfType<ListBox>().Class("rows").Descendant().OfType<ListBoxItem>().Class(state)), (bg, Clear));
-        yield return S(x => x.OfType<ListBox>().Class("side").Descendant().OfType<ListBoxItem>(), (TemplatedControl.PaddingProperty, new Thickness(0)), (Layoutable.MarginProperty, new Thickness(8, 0)), (TemplatedControl.CornerRadiusProperty, R(7)), (Layoutable.MinHeightProperty, 0.0));
+        yield return S(x => x.OfType<ListBox>().Class("side").Descendant().OfType<ListBoxItem>(), (TemplatedControl.PaddingProperty, new Thickness(0)), (Layoutable.MarginProperty, new Thickness(8, 0)), (TemplatedControl.CornerRadiusProperty, Look.Material ? R(20) : R(7)), (Layoutable.MinHeightProperty, 0.0));
         yield return S(x => Inner(x.OfType<ListBox>().Class("side").Descendant().OfType<ListBoxItem>().Class(":selected")), (bg, Picked));
         yield return S(x => x.OfType<TextBox>(), (TemplatedControl.CornerRadiusProperty, Look.Retro ? new CornerRadius(0) : R(7)), (TemplatedControl.FontSizeProperty, 14.5), (Layoutable.MinHeightProperty, 32.0), (TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center));
         yield return S(x => x.OfType<ComboBox>(), (TemplatedControl.CornerRadiusProperty, Look.Retro ? new CornerRadius(0) : R(7)));

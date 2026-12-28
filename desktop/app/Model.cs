@@ -92,7 +92,7 @@ public class SyncPlan
     public string[] Removed = [], Replaced = [];
     public (string Name, int Short)[] Playlists = [];
     public PlanRow[] Albums = [];
-    public string[][] Skipped = [];
+    public string[][] Skipped = [], Cant = [], Doubt = [];  // Cant is left out, Doubt is copied
     public long Bytes, Short;
     public bool Fits = true, Approved;
     public bool Work => New + Updated + Extras + Remove + Playlists.Length > 0;

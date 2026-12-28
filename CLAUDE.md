@@ -65,7 +65,7 @@ tests/app_checks.sh                                                   # Mac app 
 tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
 ```
 
-`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `sync` or `looks`. Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `sync` or `looks`. Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
 
 The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
 

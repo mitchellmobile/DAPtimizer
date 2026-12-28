@@ -30,6 +30,7 @@ async Task Main_()
     var short_ = args.Length > 1 && args[1] == "sync"; if (short_) { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await SyncPart(); return; }
     if (args.Length > 1 && args[1] == "fixes") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FixesPart(); return; }
     if (args.Length > 1 && args[1] == "daps") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DapsPart(args[2], args[3]); return; }
+    if (args.Length > 1 && args[1] == "details") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DetailsPart(); return; }
     if (args.Length > 1 && args[1] == "looks") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await Looks(); return; }
     var steps = new[] { "welcome", "player", "folder", "gather", "optimize", "albums", "bar", "sidebar", "playlists", "sync", "switches", "settings", "ready" };
     await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded, "the first scan");
@@ -79,7 +80,7 @@ async Task FixesPart()
     async Task Finished(string what) { await Wait(() => Find("Done") != null, what, 60); await Press("Done"); }
     // every setting changes what the engine is asked
     S.Filter = Filter.Options; await Task.Delay(500);
-    foreach (var look in new[] { "light", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("settings " + look); }
+    foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("settings " + look); }
     async Task Quiet() { await Task.Delay(700); await Wait(() => S.Phase == Phase.Idle, "a new check"); }
     int Kind(string k) => S.Albums.Count(a => a.Changes.Any(c => c.Kind == k)); int covers = Kind("cover"), names = Kind("artist"), volume = Kind("volume"); Ok(covers > 0 && names > 0 && volume > 0, $"there is work of each kind ({covers}, {names}, {volume})");
     async Task Flip(string name) { await Click(All().OfType<Avalonia.Controls.Primitives.ToggleButton>().LastOrDefault(t => Avalonia.Automation.AutomationProperties.GetName(t) == name), name); await Quiet(); }
@@ -99,8 +100,41 @@ async Task FixesPart()
     // an album nobody can find a cover for
     var bare = Of("Vblorp Nnt")!; Ok(bare.NoCover, "an album without a cover says so"); S.Select(bare.Id, false); await Task.Delay(800); await Shot("no cover"); await Press("Choose Cover\u2026"); await Wait(() => Says("No covers found") || Says("didn't answer"), "the cover search"); await Shot("no covers found");
     Ok(Find("Use This Cover")?.IsEffectivelyEnabled == false, "nothing to use yet"); var box = All().OfType<TextBox>().Last(); box.Text = "Cypress Hill Skull & Bones"; await Press("Search"); await Wait(() => All().OfType<Button>().Any(b => (Avalonia.Automation.AutomationProperties.GetName(b) ?? "").Contains(", from ")), "covers", 30);
-    await Click(All().OfType<Button>().First(b => (Avalonia.Automation.AutomationProperties.GetName(b) ?? "").Contains(", from ")), "a cover"); foreach (var look in new[] { "light", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("covers " + look); }
+    await Click(All().OfType<Button>().First(b => (Avalonia.Automation.AutomationProperties.GetName(b) ?? "").Contains(", from ")), "a cover"); foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("covers " + look); }
     await Press("Use This Cover"); await Finished("the cover"); bare = Of("Vblorp Nnt")!; Ok(!bare.NoCover && bare.Thumb != null, "the chosen cover is in the album"); await Shot("covered");
+}
+/// Changing song details, a cover size of one's own, switches, and songs a player can't play.
+async Task DetailsPart()
+{
+    var S = App.Store; bool Says(string t) => All().OfType<TextBlock>().Any(x => x.Text?.Contains(t) == true); TextBox? Box(string n) => All().OfType<TextBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == n);
+    async Task Finished(string what) { await Wait(() => Find("Done") != null, what, 60); await Press("Done"); }
+    ComboBox? Combo(string n) => All().OfType<ComboBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == n);
+    async Task Quiet() { await Task.Delay(700); await Wait(() => S.Phase == Phase.Idle, "a new check"); }
+    // many songs
+    var album = S.Albums.First(a => a.Tracks > 1); string[] paths = album.Songs; var song = App.Lists.Songs.First(x => paths.Contains(Computer.Full(S.Folder, x.Path))); string title = song.Title;
+    App.Cards.Set(() => { App.Cards.Everything = false; App.Cards.Picks = [song.AlbumKey]; });
+    S.Select(album.Id, false); await Task.Delay(1500); await Press("Edit Details\u2026"); await Wait(() => Box("Genre") != null, "the fields"); await Shot("details form");
+    Ok(Box("Title") == null, "several songs keep their own titles"); Ok(Box("Track")?.Text == "" && Box("Track")?.PlaceholderText == "Different in these songs", "different track numbers aren't shown as one"); Ok(Find("Preview Changes")?.IsEffectivelyEnabled == false, "nothing to preview yet");
+    Box("Year")!.Text = "19"; await Press("Preview Changes"); await Wait(() => Says("four digits"), "the reason"); Ok(Box("Year")?.Text == "19", "a wrong year is explained and kept to fix"); await Shot("details wrong");
+    Box("Year")!.Text = "1987"; Box("Album")!.Text = " Renamed   Album "; await Press("Preview Changes"); await Wait(() => Find($"Save to {Say.Plural(paths.Length, "Song")}") != null, "the preview"); await Shot("details preview"); Ok(Says("Renamed Album") && Says(album.Title), "the preview shows old and new");
+    await Press("Back"); await Task.Delay(200); Ok(Box("Year")?.Text == "1987", "going back keeps what was typed"); await Press("Preview Changes"); await Wait(() => Find($"Save to {Say.Plural(paths.Length, "Song")}") != null, "the preview again");
+    foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("details " + look); }
+    await Press($"Save to {Say.Plural(paths.Length, "Song")}"); await Finished("saving"); await Task.Delay(500);
+    var now = S.Albums.FirstOrDefault(a => a.Title == "Renamed Album"); Ok(now?.Tracks == paths.Length && S.Selection.Contains(now.Id), "the album has its new name and is open"); Ok(App.Lists.Songs.Where(x => x.Album == "Renamed Album").All(x => x.Year == 1987), "and the songs their year"); Ok(App.Cards.Picks.Contains(song.By + "\u0001Renamed Album"), "it stays ticked for the player");
+    // one song
+    App.ShowDetails([paths[0]]); await Wait(() => Box("Title") != null, "one song"); var was = Box("Title")!.Text; Box("Title")!.Text = "A Better Title"; await Press("Preview Changes"); await Press("Save to 1 Song"); await Finished("saving one"); Ok(App.Lists.Songs.Count(x => x.Title == "A Better Title") == 1, "one song gets a new title");
+    await Press("Undo last run"); await Press("Undo"); await Finished("undo"); Ok(App.Lists.Songs.Any(x => x.Title == was) && App.Lists.Songs.All(x => x.Title != "A Better Title"), "undo brings the title back");
+    // a cover size of one's own
+    S.Filter = Filter.Options; await Task.Delay(500); var c = Combo("Cover size")!; c.SelectedIndex = c.ItemCount - 1; await Task.Delay(400); Ok(Box("Cover size in pixels") != null, "a size can be typed"); await Shot("cover size");
+    foreach (var bad_ in new[] { "99", "3001", "abc", "" }) { Box("Cover size in pixels")!.Text = bad_; await Press("Use This Size"); Ok(Says(CoverSize.Wrong) && Daps.Now.CoverSize != 99, $"\"{bad_}\" is refused"); }
+    Box("Cover size in pixels")!.Text = "450"; await Press("Use This Size"); await Quiet(); Ok(Daps.Now.CoverSize == 450 && string.Join(' ', Daps.Options(Daps.List)).Contains("--size 450"), "450 px is used"); Ok(Json.Read<Settings>(File.ReadAllText(Settings.Path))!.Daps[0].CoverChoice == 450, "and remembered"); await Shot("cover size set");
+    await Press("Edit DAP\u2026"); await Wait(() => Box("Cover size in pixels") != null, "the size in the DAP's settings"); Ok(Box("Cover size in pixels")!.Text == "450", "the DAP's settings show it"); Box("Cover size in pixels")!.Text = "5"; await Task.Delay(200); Ok(Find("Save")?.IsEffectivelyEnabled == false, "a wrong size can't be saved"); await Shot("dap cover size"); Box("Cover size in pixels")!.Text = "600"; await Task.Delay(200); await Press("Save"); await Quiet(); Ok(Daps.Now.CoverSize == 600, "a new one can");
+    c = Combo("Cover size")!; c.SelectedIndex = 0; await Quiet(); Ok(Daps.Now.CoverChoice == 0 && Box("Cover size in pixels") == null, "a preset takes the box away");
+    // the options are switches now
+    S.Filter = Filter.Sync; await Wait(() => App.Cards.Busy == null, "the sync page"); await Task.Delay(300); var check = App.Cards.Verify; await Click(All().OfType<ToggleSwitch>().FirstOrDefault(t => Avalonia.Automation.AutomationProperties.GetName(t) == "Check each copy"), "the switch"); Ok(App.Cards.Verify != check, "the options are switches that work");
+    // what a player can't play
+    App.Cards.Plan = new() { New = 2, Cant = [["Band/Album/02.aiff", "Snowsky's own firmware doesn't play AIFF files"]], Doubt = [["Band/Album/03.wav", "It's 32-bit, 384 kHz, and Snowsky's own firmware is listed as playing up to 24-bit, 192 kHz"]] }; App.Changed(); await Task.Delay(400);
+    Ok(Says("1 song Shanling Q2 can't play") && Says("1 song may not play"), "songs the player can't play stand out"); await Click(All().OfType<Button>().FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Show"), "Show"); await Task.Delay(300); Ok(Says("doesn't play AIFF"), "with the reason"); await Shot("format check");
 }
 /// Named DAPs, with two pretend cards that take turns being connected.
 async Task DapsPart(string one, string two)
@@ -120,7 +154,7 @@ async Task DapsPart(string one, string two)
     App.Store.Filter = Filter.Sync; await Task.Delay(400); await Press("Check the Card"); await Wait(() => C.Plan != null && C.Busy == null, "the check"); await Task.Delay(300); await Shot("first check"); Ok(C.Plan is { Fits: true, Work: true }, $"the first plan has work: {C.Plan?.New} new, fits {C.Plan?.Fits}, busy {C.Busy}, {App.Store.Phase}"); await Press("Sync"); await Wait(() => Find("Eject Card") != null, "the sync", 60); await Press("OK"); await Wait(() => C.Log is { Waiting: false }, "the log"); Ok(Directory.GetFiles(one, "*.flac", SearchOption.AllDirectories).Length > 0, "its songs are copied");
     C.Set(() => { C.Everything = false; C.Picks = []; }); await Task.Delay(1000);
     await Press("Add a DAP"); await Task.Delay(400); await Choose("Model", "Android with Poweramp"); Ok(Says("this DAP needs larger ones"), "larger covers are warned about"); await Shot("add dap");
-    foreach (var look in new[] { "light", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("add dap " + look); }
+    foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("add dap " + look); }
     Ok(Player.All.Select(p => p.Maker).Distinct().All(m => Box("Model")!.Items.OfType<ComboBoxItem>().Any(i => i.Content is TextBlock t && t.Text == m && !i.IsEnabled)), "models are grouped by maker"); Box("Model")!.IsDropDownOpen = true; await Task.Delay(400); await Shot("models"); Box("Model")!.IsDropDownOpen = false; await Task.Delay(200);
     string Picked() => (Box("Model")!.SelectedItem as Player)?.Id ?? "a heading"; var lastOne = Player.All.Last(p => p.Maker == Player.All[0].Maker); var nextOne = Player.All.First(p => p.Maker != Player.All[0].Maker);
     await Choose("Model", lastOne.Name); Box("Model")!.SelectedIndex++; await Task.Delay(350); Ok(Picked() == nextOne.Id, "going down steps over a heading: " + Picked()); Box("Model")!.SelectedIndex--; await Task.Delay(350); Ok(Picked() == lastOne.Id, "and so does going up: " + Picked());
@@ -136,7 +170,7 @@ async Task DapsPart(string one, string two)
     // the file, the app and the player's own folder can disagree
     Daps.Now = Daps.Now with { Name = "Pool Echo" }; await C.Note(); Ok(Tag(two).Contains("belongs to: Pool Echo"), "a new name is written on the card"); Daps.Now = Daps.Now with { Name = "Gym Echo" }; await C.Note();
     var mine = Tag(two); await Look_(null); File.WriteAllText(Path.Combine(two, "DAPtimizer.txt"), mine.Replace(gym.Id, q2.Id).Replace("Gym Echo", "Shanling Q2")); Daps.Load(q2.Id);
-    await Look_(two); await Wait(() => Says("Which DAP is"), "the question about the wrong file", 15); Ok(Says("the app has it down as Gym Echo") && C.Card?.Path != two, "a card that disagrees with the app asks, and says why"); foreach (var look in new[] { "light", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("card disagrees " + look); }
+    await Look_(two); await Wait(() => Says("Which DAP is"), "the question about the wrong file", 15); Ok(Says("the app has it down as Gym Echo") && C.Card?.Path != two, "a card that disagrees with the app asks, and says why"); foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("card disagrees " + look); }
     await Press("Gym Echo"); await Written(); Ok(Tag(two) == mine && Daps.Now.Id == gym.Id, "the answer puts the file right");
     await Look_(null); await Look_(two); if (Find("Later") != null) await Press("Later"); Daps.Now = Daps.Now with { Cards = [] }; C.Follow(); await C.Note(); await Look_(null); File.WriteAllText(Path.Combine(two, "DAPtimizer.txt"), mine.Replace(gym.Id, "from-another-computer")); Daps.Load(q2.Id); await Look_(two); await Written(); if (Find("Later") != null) await Press("Later");
     Ok(!Says("Which DAP is") && Daps.Now.Id == gym.Id && C.Card?.Path == two && Tag(two).Contains("from-another-computer"), "a DAP with the same name and model gets its card without asking, and the other computer's file stays");
@@ -164,7 +198,7 @@ async Task Looks()
     await Press("Undo Last Copy"); await Task.Delay(300); await Shot("gather undo"); await Click(All().OfType<Button>().Last(x => (Avalonia.Automation.AutomationProperties.GetName(x) ?? "").StartsWith("Remove")), "Remove"); await Wait(() => Find("OK") != null, "undoing"); await Press("OK");
     Ok(Files(to) == 0 && Files(a) == inA && Files(b) == inB, "undo removes only the copies");
     App.Store.Filter = Filter.New; await Wait(() => Find("Make Playlist") != null, "the playlist page"); await Press("Make Playlist");
-    foreach (var look in new[] { "light", "retro", "dark" })
+    foreach (var look in new[] { "light", "material", "retro", "dark" })
     {
         App.Store.Filter = Filter.All; await Task.Delay(300); await Press("Settings"); await Task.Delay(300);
         await Click(All().OfType<Button>().FirstOrDefault(x => (Avalonia.Automation.AutomationProperties.GetName(x) ?? "").StartsWith(look, StringComparison.OrdinalIgnoreCase)), look); await Task.Delay(400); await Shot(look + " settings");
@@ -194,7 +228,7 @@ async Task SyncPart()
             await Press($"{tile}, {count:N0}"); Ok(Find($"{tile}, {count:N0}, chosen") != null, $"{tile} shows {count}"); await Shot("tile " + tile);
             if (tile == "Waiting to sync") Ok(All().OfType<TextBlock>().Any(t => t.Text?.StartsWith("1 file to remove") == true), "a file that left the library is mentioned");
         }
-        foreach (var look in new[] { "light", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("tiles " + look); }
+        foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("tiles " + look); }
     }
     if (App.Cards.Card is { Connected: true })
     {

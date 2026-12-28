@@ -284,7 +284,7 @@ public class SyncStore
                 Total = e.Int("total"), Over = e.Int("over"), Theirs = e.Int("theirs"), Kept = e.Int("kept"), Replaced = e.Strs("replaced"), Removed = e.Strs("removed"),
                 Playlists = [.. e.Items("playlists").Select(x => (x[0].ToString(), x[1].GetInt32()))],
                 Albums = [.. e.Items("albums").Select(x => new PlanRow(x[0].ToString(), x[1].GetInt32(), x[2].GetInt32(), x[3].GetInt64()))],
-                Skipped = e.Lists("skipped"), Bytes = e.Long("bytes"), Short = e.Long("short"), Fits = e.Yes("fits"), Approved = e.Yes("approved"),
+                Skipped = e.Lists("skipped"), Cant = e.Lists("cant"), Doubt = e.Lists("doubt"), Bytes = e.Long("bytes"), Short = e.Long("short"), Fits = e.Yes("fits"), Approved = e.Yes("approved"),
             };
         });
         if (got == null) { Only = null; App.Changed(); return; }

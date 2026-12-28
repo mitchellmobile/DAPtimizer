@@ -59,7 +59,7 @@ public class MainWindow : Window
         guide = new(this);
         App.Changed = () => { App.Themed?.Invoke(); if (queued) return; queued = true; Dispatcher.UIThread.Post(() => { queued = false; Show_(); }, DispatcherPriority.Background); };
         App.Ask = Ask; App.ShowReport = r => _ = Report(r); App.ShowMove = m => _ = AskMove(m);
-        App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show); App.ShowReview = l => _ = Fixes.Review(l, Show);
+        App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show); App.ShowDetails = l => _ = Details.Edit(l, Show); App.ShowReview = l => _ = Fixes.Review(l, Show);
         App.EditDap = (d, c) => Profiles.Edit(d, c, Show); App.AskWhose = c => Profiles.Whose(c, Show);
         (var root, update) = Part.Root(() => Look.Now, Window_);
         layers.Children.Add(root);
@@ -176,7 +176,7 @@ public class MainWindow : Window
         return new Border { Background = Look.Now.Bright || Look.Retro ? BarBack : Clear, Height = 56, Padding = new(24, 0, 16, 0), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Wide(title, tools, search.Loose().Named("Search"), help, gear) };
     }
 
-    public async Task OpenSettings() { await Show(Look.Page, 700); App.Themed = null; }
+    public async Task OpenSettings() { await Show(Look.Page, 860); App.Themed = null; }
 
     async Task ConfirmUndo()
     {
