@@ -82,7 +82,7 @@ public class AlbumPage : UserControl
         var d = new DockPanel();
         if (a.NeedsWork)
         {
-            var b = Button("Optimize This Album", () => App.Store.Optimize([a]), "warm").Stretch().If(App.Store.Phase == Phase.Idle).At(new(16));
+            var b = Button("Apply to This Album", () => App.Store.Optimize([a]), "warm").Stretch().If(App.Store.Phase == Phase.Idle).At(new(16));
             DockPanel.SetDock(b, Dock.Bottom);
             d.Children.Add(b);
         }
@@ -100,7 +100,7 @@ public class AlbumPage : UserControl
         return d;
     }
 
-    static Control ChangeRow(Change c)
+    public static Control ChangeRow(Change c)
     {
         var pair = c.Kind == "artist"
             ? Col(2, new TextBlock { Text = c.Title, FontSize = 13, Foreground = Soft, TextDecorations = TextDecorations.Strikethrough, TextWrapping = TextWrapping.Wrap }, Text(c.Detail, medium: true, wrap: true))
@@ -118,7 +118,7 @@ public class AlbumPage : UserControl
         var d = new DockPanel();
         if (work.Length > 0)
         {
-            var b = Button($"Optimize {Say.Plural(work.Length, "Album")}", () => App.Store.Optimize(work), "warm").Stretch().If(App.Store.Phase == Phase.Idle).At(new(16));
+            var b = Button(Fixes.ReviewLabel(work.Length), () => App.ShowReview(work), "warm").Stretch().If(App.Store.Phase == Phase.Idle).At(new(16));
             DockPanel.SetDock(b, Dock.Bottom); d.Children.Add(b);
         }
         d.Children.Add(new StackPanel { Spacing = 14, VerticalAlignment = VerticalAlignment.Center }.With(pile, Text(Say.Plural(l.Length, "album") + " picked", 18, bold: true).Center(), Text(work.Length == 0 ? "All of them are ready" : $"{work.Length} need work", color: Soft).Center(),
@@ -197,13 +197,7 @@ public class AlbumPage : UserControl
         if (s.Albums.Length == 0) return Bar(Text(s.Folder == null ? "Choose a music folder to start" : "No albums to show", 14, medium: true));
         int needs = s.Needs.Length, odd = s.Attention.Length;
         return Bar(Wide(BarText(needs > 0 ? $"{Say.Plural(needs, "album")} to optimize" : odd == 0 ? "Your library is ready" : $"{Say.Plural(odd, "album")} still {(odd == 1 ? "needs" : "need")} attention", $"{s.Albums.Length - needs:N0} of {s.Albums.Length:N0} done"),
-            needs == 0 ? null : Button("Optimize All", All, "warm")));
-    }
-
-    static async Task All()
-    {
-        var l = App.Store.Needs;
-        if (await App.Ask($"Optimize {Say.Plural(l.Length, "album")}?", $"Close other music programs first so they don't hold songs open. {(Daps.List.Length > 1 ? "Covers are sized for the DAP that needs the largest, and syncing fits them to the others." : $"Covers are sized for {Daps.Now.Name}.")} The music itself is not changed, and you can undo the run afterwards.", ["Optimize", "Cancel"]) == "Optimize") await App.Store.Optimize(l);
+            needs == 0 ? null : Button(Fixes.ReviewLabel(needs), () => App.ShowReview(s.Needs), "warm")));
     }
 }
 
@@ -226,7 +220,7 @@ public class Tile : UserControl
         KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control)); e.Handled = true; } };
         PointerEntered += (_, _) => cover.Opacity = .88; PointerExited += (_, _) => cover.Opacity = 1;
         // A right-click on one of several picked albums means all of them.
-        this.Drags(() => Move.Of(a)).Menu(() => [a.NeedsWork ? Item("Optimize This Album", () => _ = App.Store.Optimize([a]), App.Store.Phase == Phase.Idle) : null,
+        this.Drags(() => Move.Of(a)).Menu(() => [a.NeedsWork ? Item("Apply Changes to This Album", () => _ = App.Store.Optimize([a]), App.Store.Phase == Phase.Idle) : null,
             AddToPlaylist(() => App.Store.Selection.Contains(a.Id) ? App.Store.Visible.Where(x => App.Store.Selection.Contains(x.Id)).SelectMany(x => x.Songs) : a.Songs), ChangeArtist(() => Move.Of(a)),
             Item("Choose Cover\u2026", () => App.ShowCovers(a), App.Store.Phase == Phase.Idle), Combine.Of(a) is { } c ? Item("Combine Discs\u2026", () => App.ShowCombine(c), App.Store.Phase == Phase.Idle) : null, Show(a.Base)]);
     }

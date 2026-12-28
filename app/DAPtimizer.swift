@@ -188,6 +188,7 @@ final class Store {
     var move: Move?  // waiting for a yes
     var covering: Album?
     var combining: Combine?
+    var reviewing: Review?
 
     /// Gives songs a new artist in the library.
     func change(_ m: Move, to name: String, picks: [[String]]) async {
@@ -468,7 +469,7 @@ struct Grid: View {
                     .accessibilityLabel("\(album.title), \(album.artist), \(album.needsWork ? "needs work" : "ready")")
                     .contextMenu {
                         if album.needsWork {
-                            Button("Optimize This Album") { Task { await store.optimize([album]) } }.disabled(store.phase != .idle)
+                            Button("Apply Changes to This Album") { Task { await store.optimize([album]) } }.disabled(store.phase != .idle)
                         }
                         AddToPlaylist(store: store, lists: lists, songs: together(album))
                         ChangeArtist(store: store, move: Move(album))
@@ -577,7 +578,7 @@ struct Details: View {
             ForEach(a.warnings, id: \.self) { w in
                 Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.coral).font(.ui(size: 14))
             }
-            ForEach(a.changes, id: \.self) { row($0) }
+            ForEach(a.changes, id: \.self) { ChangeRow(c: $0) }
             SongTags(album: a, library: store.library, store: store, lists: lists).id(a)
         }.padding(20)
     }
@@ -586,7 +587,7 @@ struct Details: View {
         VStack(spacing: 0) {
             ScrollView { info(a) }
             if a.needsWork {
-                Button { Task { await store.optimize([a]) } } label: { Text("Optimize This Album").frame(maxWidth: .infinity) }
+                Button { Task { await store.optimize([a]) } } label: { Text("Apply to This Album").frame(maxWidth: .infinity) }
                     .buttonStyle(WarmButton()).disabled(store.phase != .idle).padding(16)
             }
         }
@@ -606,23 +607,6 @@ struct Details: View {
         }.padding(12).frame(maxWidth: .infinity, alignment: .leading).background(Color.veil(0.07), in: Box(10))
     }
 
-    func row(_ c: Change) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon(c.kind)).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Color.amber)
-                .frame(width: 28, height: 28).background(Color.amber.opacity(0.14), in: Box(8))
-            VStack(alignment: .leading, spacing: 2) {
-                if c.kind == "artist" {
-                    Text(c.title).font(.ui(size: 14)).strikethrough().foregroundStyle(.quiet)
-                    Text(c.detail).font(.ui(size: 15, weight: .medium))
-                } else {
-                    Text(c.title).font(.ui(size: 15, weight: .medium))
-                    Text(c.detail).font(.ui(size: 14)).foregroundStyle(.quiet)
-                }
-            }
-            Spacer(minLength: 0)
-        }
-    }
-
     func many(_ list: [Album]) -> some View {
         let work = list.filter(\.needsWork)
         return VStack(spacing: 18) {
@@ -637,7 +621,7 @@ struct Details: View {
             Button("Combine into One Album…") { store.combining = Combine(list) }.disabled(store.phase != .idle)
             Spacer()
             if !work.isEmpty {
-                Button { Task { await store.optimize(work) } } label: { Text("Optimize \(plural(work.count, "Album"))").frame(maxWidth: .infinity) }
+                Button { store.reviewing = Review(work) } label: { Text(Review.label(work.count)).frame(maxWidth: .infinity) }
                     .buttonStyle(WarmButton()).disabled(store.phase != .idle).padding(16)
             }
         }.frame(maxWidth: .infinity)
@@ -708,7 +692,6 @@ struct PlayerCard: View {
 
 struct BottomBar: View {
     @Bindable var store: Store
-    @Binding var confirmAll: Bool
     var body: some View {
         HStack(spacing: 16) {
             if store.phase == .idle && store.albums.isEmpty {
@@ -720,7 +703,7 @@ struct BottomBar: View {
                     Text("\(store.albums.count - store.needs.count) of \(store.albums.count) done").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
-                if !store.needs.isEmpty { Button("Optimize All") { confirmAll = true }.buttonStyle(WarmButton()) }
+                if !store.needs.isEmpty { Button(Review.label(store.needs.count)) { store.reviewing = Review(store.needs) }.buttonStyle(WarmButton()) }
             } else {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(store.stopping ? "Stopping after this song" : store.progressText).font(.ui(size: 15, weight: .medium)).lineLimit(1).monospacedDigit()
@@ -780,7 +763,6 @@ struct Main: View {
     @Bindable var lists: PlaylistStore
     @Bindable var cards: SyncStore
     @Bindable var gather: GatherStore
-    @State private var confirmAll = false
     @State private var confirmUndo = false
     @State private var showReport = false
 
@@ -838,7 +820,7 @@ struct Main: View {
                         Divider()
                         Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)
                     }
-                    .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(store: store, confirmAll: $confirmAll).spot("bar") }
+                    .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(store: store).spot("bar") }
                 }
             }
             .background(Backdrop())
@@ -901,12 +883,7 @@ struct Main: View {
         } message: { Text(cards.arrivedText + (cards.arrived?.unfinished == nil ? ". You'll see what changes before anything is copied." : ". Pick up where it left off? It only does what you already agreed to. If anything else has changed, you'll see it first.")) }
         .onChange(of: store.report != nil) { _, has in showReport = has }
         .sheet(isPresented: $showReport, onDismiss: { store.report = nil }) { if let r = store.report { ReportView(report: r) } }
-        .alert("Optimize \(plural(store.needs.count, "album"))?", isPresented: $confirmAll) {
-            Button("Optimize") { let l = store.needs; Task { await store.optimize(l) } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text((swinsianOpen ? "Quit Swinsian first so it doesn't move files during the run. " : "") + (store.albums.count > 0 ? (store.daps.list.count > 1 ? "Covers are sized for the DAP that needs the largest, and syncing fits them to the others. " : "Covers are sized for \(store.dap.name). ") : "") + "The music itself is not changed, and you can undo the run afterwards.")
-        }
+        .sheet(item: $store.reviewing) { ReviewSheet(store: store, review: $0) }
         .sheet(item: $store.covering) { CoverSheet(store: store, cards: cards, album: $0) }
         .sheet(item: $store.combining) { CombineSheet(store: store, lists: lists, cards: cards, c: $0) }
         .sheet(item: $store.move) { MoveSheet(store: store, lists: lists, cards: cards, move: $0) }
@@ -925,7 +902,6 @@ struct Main: View {
         Section(header: SideTitle("Artists")) { ForEach(store.artists, id: \.self) { ArtistRow(store: store, lists: lists, artist: $0).modifier(SideRow(filter: .artist($0), store: store)) } }
     }
 
-    var swinsianOpen: Bool { NSWorkspace.shared.runningApplications.contains { $0.localizedName == "Swinsian" } }
     var when: String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         guard let d = store.undoDate.flatMap(f.date(from:)) else { return "the last run" }

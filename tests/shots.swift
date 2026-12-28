@@ -37,7 +37,7 @@ import AppKit
         let v = VStack(alignment: .leading, spacing: 4) {
             PlayerCard(store: store, cards: cards).padding(.bottom, 8)
             SideTitle("Library"); row("Needs work", "wand.and.stars", false); row("All albums", "square.grid.2x2", true); row("Gather music", "tray.and.arrow.down", false)
-            Button("Change") {}.buttonStyle(PlainPlate()); Button("Optimize All") {}.buttonStyle(WarmButton())
+            Button("Change") {}.buttonStyle(PlainPlate()); Button("Apply to This Album") {}.buttonStyle(WarmButton())
         }.padding(10).frame(width: 260).background { if Look.retro { slate } else { Color.rgb(Look.light ? 0xD5DCE5 : 0x26242B) } }.environment(\.colorScheme, Look.light ? .light : .dark)
         let r = ImageRenderer(content: v); r.scale = 2
         if let i = r.nsImage, let t = i.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[2] + "/" + name + ".png")) }
@@ -52,6 +52,10 @@ import AppKit
         check("the library loads", !store.albums.isEmpty)
         store.filter = .all; if let a = store.albums.first { store.selection = [a.id] }
         try? await Task.sleep(for: .seconds(1))
+        let sheet = ReviewSheet(store: store, review: Review(store.needs))
+        check("the review lists every album that needs work", !sheet.albums.isEmpty && sheet.albums == store.needs)
+        for t in [Theme.dark, .light, .retro] { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t) review") }
+        Look.shared.theme = .dark
         g.target = dest
         store.filter = .gather; try? await Task.sleep(for: .seconds(1))
         while g.busy != nil { try? await Task.sleep(for: .milliseconds(50)) }

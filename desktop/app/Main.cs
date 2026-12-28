@@ -59,7 +59,7 @@ public class MainWindow : Window
         guide = new(this);
         App.Changed = () => { App.Themed?.Invoke(); if (queued) return; queued = true; Dispatcher.UIThread.Post(() => { queued = false; Show_(); }, DispatcherPriority.Background); };
         App.Ask = Ask; App.ShowReport = r => _ = Report(r); App.ShowMove = m => _ = AskMove(m);
-        App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show);
+        App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show); App.ShowReview = l => _ = Fixes.Review(l, Show);
         App.EditDap = (d, c) => Profiles.Edit(d, c, Show); App.AskWhose = c => Profiles.Whose(c, Show);
         (var root, update) = Part.Root(() => Look.Now, Window_);
         layers.Children.Add(root);

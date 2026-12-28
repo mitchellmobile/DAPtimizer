@@ -43,11 +43,12 @@ async Task Main_()
     await Click(All().OfType<Tile>().ElementAt(1), "second album", RawInputModifiers.Control); Ok(App.Store.Selection.Count == 2, "Ctrl picks several"); await Shot("two albums");
     var tile = All().OfType<Tile>().First();
     await Click(tile, "right-click", 0, MouseButton.Right); await Shot("menu"); w.KeyPress(Key.Escape, 0, PhysicalKey.Escape, null); await Task.Delay(200);
-    await Press("Optimize All"); await Shot("question"); await Press("Optimize"); await Task.Delay(700); await Shot("optimizing");
+    await Press(Fixes.ReviewLabel(App.Store.Needs.Length)); await Shot("review"); Ok(All().OfType<TextBlock>().Any(t => t.Text == $"Changes for {Say.Plural(App.Store.Needs.Length, "album")}"), "the changes are listed first"); var before = App.Store.Needs.Length; await Press("Cancel"); Ok(App.Store.Phase == Phase.Idle && App.Store.Needs.Length == before, "Cancel changes nothing");
+    await Press(Fixes.ReviewLabel(App.Store.Needs.Length)); await Press($"Apply to {Say.Plural(App.Store.Needs.Length, "Album")}"); await Task.Delay(700); await Shot("optimizing");
     await Wait(() => Find("Done") != null, "optimizing", 90); await Shot("report"); await Press("Done");
     Ok(App.Store.Needs.Length == 0, $"nothing left to do ({App.Store.Needs.Length})"); await Shot("after");
     await Press("Undo last run"); await Press("Undo"); await Wait(() => Find("Done") != null, "undo", 60); await Press("Done"); Ok(App.Store.Needs.Length > 0, "undo brings the work back");
-    await Press("Optimize All"); await Press("Optimize"); await Task.Delay(400); await Press("Stop"); await Wait(() => Find("Done") != null, "stopping", 60); Console.WriteLine("     needs after stop: " + App.Store.Needs.Length); await Press("Done");
+    await Press(Fixes.ReviewLabel(App.Store.Needs.Length)); await Press($"Apply to {Say.Plural(App.Store.Needs.Length, "Album")}"); await Task.Delay(400); await Press("Stop"); await Wait(() => Find("Done") != null, "stopping", 60); Console.WriteLine("     needs after stop: " + App.Store.Needs.Length); await Press("Done");
     // playlists
     App.Store.Filter = Filter.New; await Wait(() => Find("Make Playlist") != null, "the playlist page"); await Press("Make Playlist"); Ok(App.Lists.Draft(Filter.New).Entries.Count > 0, "a playlist is made"); await Shot("new playlist");
     var name = All().OfType<TextBox>().First(t => t.PlaceholderText == "Playlist name"); await Click(name, "name"); w.KeyTextInput("Road Mix"); await Task.Delay(300); Ok(App.Lists.Draft(Filter.New).Name == "Road Mix", "the name is kept");
@@ -169,7 +170,7 @@ async Task Looks()
         App.Store.Filter = Filter.New; await Task.Delay(500); await Shot(look + " playlist");
         App.Store.Filter = Filter.Sync; await Wait(() => App.Cards.Busy == null, "the sync page"); await Shot(look + " sync");
         App.Store.Filter = Filter.Gather; await Task.Delay(500); await Shot(look + " gather");
-        App.Store.Filter = Filter.All; await Task.Delay(300); await Press("Optimize All"); await Press("Optimize"); await Task.Delay(600); await Shot(look + " working"); if (Find("Stop") != null) await Press("Stop"); await Wait(() => Find("Done") != null, "stopping", 60); await Press("Done");
+        App.Store.Filter = Filter.All; await Task.Delay(300); await Press(Fixes.ReviewLabel(App.Store.Needs.Length)); await Press($"Apply to {Say.Plural(App.Store.Needs.Length, "Album")}"); await Task.Delay(600); await Shot(look + " working"); if (Find("Stop") != null) await Press("Stop"); await Wait(() => Find("Done") != null, "stopping", 60); await Press("Done");
         if (App.Store.UndoDate != null) { await Press("Undo last run"); await Press("Undo"); await Wait(() => Find("Done") != null, "undo", 60); await Press("Done"); }
     }
 }

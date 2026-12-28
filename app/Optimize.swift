@@ -266,6 +266,84 @@ struct FixAlbum: View {
     }
 }
 
+// MARK: - Reviewing changes
+
+/// Several albums whose changes are shown before anything happens.
+struct Review: Identifiable {
+    let id = UUID(), albums: Set<String>
+    init(_ list: [Album]) { albums = Set(list.map(\.id)) }
+    static func label(_ n: Int) -> String { "Review Changes for \(plural(n, "Album"))" }
+}
+
+/// One thing that will change in an album.
+struct ChangeRow: View {
+    let c: Change
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: icon(c.kind)).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Color.amber)
+                .frame(width: 28, height: 28).background(Color.amber.opacity(0.14), in: Box(8))
+            VStack(alignment: .leading, spacing: 2) {
+                if c.kind == "artist" {
+                    Text(c.title).font(.ui(size: 14)).strikethrough().foregroundStyle(.quiet)
+                    Text(c.detail).font(.ui(size: 15, weight: .medium))
+                } else {
+                    Text(c.title).font(.ui(size: 15, weight: .medium))
+                    Text(c.detail).font(.ui(size: 14)).foregroundStyle(.quiet)
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+}
+
+struct ReviewSheet: View {
+    let store: Store, review: Review
+    @Environment(\.dismiss) private var dismiss
+    /// Looked up each time, so a new scan never leaves old changes on show.
+    var albums: [Album] { store.needs.filter { review.albums.contains($0.id) } }
+    static let kinds = [("cover", "Covers"), ("artist", "Artist names"), ("tags", "Tags"), ("volume", "Volume")]
+    var swinsianOpen: Bool { NSWorkspace.shared.runningApplications.contains { $0.localizedName == "Swinsian" } }
+
+    var body: some View {
+        let l = albums
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Changes for \(plural(l.count, "album"))").font(.ui(size: 19, weight: .bold))
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(Self.kinds, id: \.0) { kind, name in
+                    let n = l.filter { $0.changes.contains { $0.kind == kind } }.count
+                    if n > 0 { Label("\(name) in \(plural(n, "album"))", systemImage: icon(kind)).labelStyle(SideLabel()) }
+                }
+            }
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(l) { a in
+                        HStack(alignment: .top, spacing: 14) {
+                            Cover(album: a, radius: 6).frame(width: 56, height: 56)
+                            VStack(alignment: .leading, spacing: 10) {
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(a.title).font(.ui(size: 16, weight: .semibold))
+                                    Text(a.artist).font(.ui(size: 14)).foregroundStyle(.quiet)
+                                }
+                                ForEach(a.changes, id: \.self) { ChangeRow(c: $0) }
+                            }
+                        }.padding(14)
+                        if a.id != l.last?.id { Divider() }
+                    }
+                }
+            }.frame(height: 340).background(Color.veil(0.05), in: Box(10))
+            Text((swinsianOpen ? "Quit Swinsian first so it doesn't move files during the run. " : "") + (store.daps.list.count > 1 ? "Covers are sized for the DAP that needs the largest, and syncing fits them to the others. " : "Covers are sized for \(store.dap.name). ") + "The music itself is not changed, and you can undo the run afterwards.")
+                .foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Apply to \(plural(l.count, "Album"))") { dismiss(); Task { await store.optimize(l) } }.buttonStyle(WarmButton()).keyboardShortcut(.defaultAction)
+                    .disabled(l.isEmpty || store.phase != .idle)
+            }
+        }
+        .font(.ui(size: 15)).buttonStyle(PlainPlate()).padding(24).frame(width: 600)
+    }
+}
+
 // MARK: - The settings page
 
 struct OptimizePage: View {
@@ -295,7 +373,7 @@ struct OptimizePage: View {
 
     var form: some View {
         VStack(alignment: .leading, spacing: 18) {
-            Text("Changing a setting only updates what the app suggests. Your music changes when you click Optimize or Sync.")
+            Text("Changing a setting only updates what the app suggests. Your music changes when you apply the changes or sync.")
                 .foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             part("For \(store.dap.name)", store.daps.list.count > 1 ? "Songs get these as they're copied to it. Your other DAPs have their own." : "Songs on this DAP get these.") { Button("Edit DAP…") { store.editing = store.dap } }
             card("Covers", "photo") {

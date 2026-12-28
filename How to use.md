@@ -2,7 +2,7 @@
 
 An app that gets a music library ready for a Shanling Q2, a Fosi Audio DAP Neo, a Snowsky Echo Mini, or an Android player or phone with Poweramp. The Mac version needs macOS 15 or later, on an Apple or Intel Mac, and nothing else has to be installed. There are also versions for Windows and Linux; see the end.
 
-**To use it:** open DAPtimizer, choose your music folder, set up your DAP (your portable player), then optimize one album, several (hold Command) or all of them. Nothing changes until you optimize. If you use Swinsian, quit it first.
+**To use it:** open DAPtimizer, choose your music folder, set up your DAP (your portable player), then optimize one album, several (hold Command) or all of them. For one album, click **Apply to This Album**. For more, click **Review Changes**: it lists what will change in each album, and nothing happens until you click **Apply**. If you use Swinsian, quit it first.
 
 The music folder can be on the Mac or an external drive. Optimizing only works on your library, never on a player or its card. Only **Sync** writes to a card, and it can also bring music from a player into your library if you turn that on.
 
@@ -47,7 +47,7 @@ Removing a DAP removes its name and settings from the app, and nothing from the 
 
 ## Optimization settings
 
-Open **Optimization settings** in the sidebar. The top part is for the DAP that's loaded, and the bottom part is for your whole library. Changing a setting only updates what the app suggests; your music changes when you optimize or sync.
+Open **Optimization settings** in the sidebar. The top part is for the DAP that's loaded, and the bottom part is for your whole library. Changing a setting only updates what the app suggests; your music changes when you apply the changes or sync.
 
 For each DAP:
 

@@ -124,6 +124,34 @@ public static class Fixes
     static readonly IBrush Clear_ = Brushes.Transparent;
     static T Down<T>(T c, int row) where T : Control { Grid.SetRow(c, row); return c; }
 
+    // ---------- reviewing changes ----------
+    public static string ReviewLabel(int n) => $"Review Changes for {Say.Plural(n, "Album")}";
+
+    /// Shows what will change in several albums before anything happens.
+    public static async Task Review(Album[] l, Func<Func<Action, Control>, double, Task> show)
+    {
+        var yes = false;
+        await show(close =>
+        {
+            var go = Button($"Apply to {Say.Plural(l.Length, "Album")}", () => { yes = true; close(); }, "warm"); go.IsDefault = true; go.IsEnabled = l.Length > 0 && App.Store.Phase == Phase.Idle;
+            var cancel = Button("Cancel", close); cancel.IsCancel = true;
+            var kinds = new StackPanel { Spacing = 6 };
+            foreach (var (kind, name) in new[] { ("cover", "Covers"), ("artist", "Artist names"), ("tags", "Tags"), ("volume", "Volume") })
+                if (l.Count(a => a.Changes.Any(c => c.Kind == kind)) is > 0 and var n) kinds.Children.Add(Row(8, Icon(KindIcon(kind), 16, Amber), Text($"{name} in {Say.Plural(n, "album")}")));
+            var rows = new RowList { Height = 340 };
+            rows.Show(l.Select(a => (Func<Control>)(() =>
+            {
+                var changes = Col(10, Col(1, Text(a.Title, 14, medium: true, wrap: true), Text(a.Artist, 12, Soft, wrap: true)));
+                foreach (var c in a.Changes) changes.Children.Add(AlbumPage.ChangeRow(c));
+                return new Grid { ColumnDefinitions = new("70,*"), Margin = new(0, 10) }.With(Cover(a.Thumb, 6, 56).LeftSide().Top(), changes.In(1));
+            })));
+            return Col(16, Text($"Changes for {Say.Plural(l.Length, "album")}", 17, bold: true), kinds, new Border { Child = rows, Background = Fill, CornerRadius = R(10) },
+                Text($"Close other music programs first so they don't hold songs open. {(Daps.List.Length > 1 ? "Covers are sized for the DAP that needs the largest, and syncing fits them to the others." : $"Covers are sized for {Daps.Now.Name}.")} The music itself is not changed, and you can undo the run afterwards.", color: Soft, wrap: true),
+                Buttons(cancel, go));
+        }, 600);
+        if (yes) await App.Store.Optimize(l);
+    }
+
     // ---------- joining discs ----------
     public static async Task Join(Combine c, Func<Func<Action, Control>, double, Task> show)
     {
@@ -204,7 +232,7 @@ public class OptimizePage : UserControl
         var size = Choose("Cover size", (int[])[0, .. Profiles.CoverSizes], n => n == d.CoverChoice, n => Set(d with { CoverChoice = n }));
         size.ItemTemplate = new Avalonia.Controls.Templates.FuncDataTemplate<int>((n, _) => Text(n == 0 ? $"Fit my DAP ({own} px)" : $"{n} px"), false);
         return Col(20,
-            Text("Changing a setting only updates what the app suggests. Your music changes when you click Optimize or Sync.", color: Soft, wrap: true),
+            Text("Changing a setting only updates what the app suggests. Your music changes when you apply the changes or sync.", color: Soft, wrap: true),
             Part_($"For {d.Name}", several ? "Songs get these as they're copied to it. Your other DAPs have their own." : "Songs on this DAP get these.", Button("Edit DAP\u2026", () => App.EditDap(Daps.Now, null))),
             Card("picture", "Covers",
                 Switch("Fit covers to this DAP", "Songs get a cover in the size below.", d.Covers, on => Set(d with { Covers = on })), Divider(),
