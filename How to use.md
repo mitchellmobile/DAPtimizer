@@ -47,7 +47,7 @@ Removing a DAP removes its name and settings from the app, and nothing from the 
 
 ## Shanling players
 
-When you add a DAP, the **Model** list is grouped by manufacturer. These Shanling players are in it, besides the Q2:
+When you add a DAP, choose its **Company** first. The **Model** list then shows only that company's players. These are the Shanling players, besides the Q2:
 
 | Covers | Players |
 |---|---|

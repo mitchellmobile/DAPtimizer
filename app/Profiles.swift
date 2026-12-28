@@ -258,6 +258,7 @@ struct DapSheet: View {
     private var new: Bool { !all.list.contains { $0.id == d.id } }
     private var name: String { d.name.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
     private var taken: Bool { all.list.contains { $0.id != d.id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } }
+    private var company: String { d.player?.maker ?? "" }
     private var custom: Bool { d.covers && (size != nil || CoverSize.isCustom(d.coverChoice)) }
     private var badSize: Bool { custom && size.map { CoverSize.read($0) == nil } == true }
     private var after: [Dap] { new ? all.list + [d] : all.list.map { $0.id == d.id ? d : $0 } }
@@ -270,8 +271,11 @@ struct DapSheet: View {
             }
             SwiftUI.Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow { Text("Name"); TextField("Such as Gym Q2", text: Binding(get: { d.name }, set: { if $0 != d.name { typed = true }; d.name = $0 })).textFieldStyle(.roundedBorder).focused($naming) }
-                GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.model }, set: { model($0) })) {
-                    ForEach(Player.makers, id: \.self) { m in Section(m) { ForEach(Player.all.filter { $0.maker == m }) { Text($0.name).tag($0.id) } } }
+                GridRow { Text("Company"); Picker("Company", selection: Binding(get: { company }, set: { if $0 != company, let p = Player.by($0).first { model(p.id) } })) {
+                    ForEach(Player.makers, id: \.self) { Text($0).tag($0) }
+                }.labelsHidden() }
+                GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.player?.id ?? "" }, set: { if $0 != d.model { model($0) } })) {
+                    ForEach(Player.by(company)) { Text($0.short).tag($0.id) }
                 }.labelsHidden() }
                 GridRow { Text("Firmware"); Picker("Firmware", selection: Binding(get: { d.format?.id ?? "" }, set: { d.firmware = $0 })) { ForEach(d.player?.playlists ?? []) { Text($0.name).tag($0.id) } }.labelsHidden() }
                 GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { !d.covers ? -1 : custom ? -2 : d.coverChoice }, set: { covers($0) })) {

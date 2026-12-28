@@ -263,7 +263,8 @@ public static class Profiles
                 Pick[] names = [new("main", "Main artist only"), new("guests", "Show featured artists"), new("leave", "Leave as they are")];
                 Pick[] covers = [new("0", $"Fit the player ({d.Player.Cover} px)"), .. CoverSize.Common.Select(n => new Pick($"{n}", $"{n} px")), new("-2", "Custom size"), new("-1", "Same as in my library")];
                 rest.Children.Clear();
-                rest.Children.Add(Line("Model", ChooseGrouped("Model", Player.All, p => p.Maker, p => p.Id == d.Player.Id, Model).Wide_()));
+                rest.Children.Add(Line("Company", Choose("Company", Player.All.Select(p => p.Maker).Distinct(), m => m == d.Player.Maker, m => Model(Player.All.First(p => p.Maker == m))).Wide_()));
+                rest.Children.Add(Line("Model", Choose("Model", Player.All.Where(p => p.Maker == d.Player.Maker).Select(p => new Pick(p.Id, p.Short)), p => p.Id == d.Player.Id, p => Model(Player.All.First(x => x.Id == p.Id))).Wide_()));
                 rest.Children.Add(Line("Firmware", Choose("Firmware", d.Player.Playlists, f => f.Id == d.Format?.Id, f => Set(d with { Firmware = f.Id })).Wide_()));
                 rest.Children.Add(Line("Covers", Choose("Covers", covers, p => p.Id == (!d.Covers ? "-1" : custom ? "-2" : $"{d.CoverChoice}"), p =>
                 {

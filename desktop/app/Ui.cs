@@ -178,20 +178,6 @@ public static class Ui
         c.SelectionChanged += (_, _) => { if (c.SelectedItem is T x && !chosen(x)) set(x); };
         return c;
     }
-    /// The same, with a heading above each group. Headings can't be chosen.
-    public static ComboBox ChooseGrouped<T>(string name, IEnumerable<T> items, Func<T, string> group, Func<T, bool> chosen, Action<T> set) where T : notnull
-    {
-        var l = new List<object>();
-        foreach (var g in items.GroupBy(group)) { l.Add(new ComboBoxItem { Content = Text(g.Key, 12, Soft, bold: true), IsEnabled = false }); l.AddRange(g.Cast<object>()); }
-        var at = l.FindIndex(x => x is T t && chosen(t));
-        var c = new ComboBox { ItemsSource = l, SelectedIndex = at, FontSize = 14.5, MinHeight = 34 }.Named(name);
-        c.SelectionChanged += (_, _) =>
-        {
-            if (c.SelectedItem is T x) { at = c.SelectedIndex; if (!chosen(x)) set(x); }
-            else if (c.SelectedIndex >= 0) c.SelectedIndex = c.SelectedIndex < at && c.SelectedIndex > 0 ? c.SelectedIndex - 1 : c.SelectedIndex + 1;  // the arrow keys step over a heading
-        };
-        return c;
-    }
     /// Two or more choices side by side.
     public static Control Segments((string Label, bool On, Action Click)[] parts)
     {

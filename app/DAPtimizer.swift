@@ -33,6 +33,13 @@ struct Player: Decodable, Identifiable, Hashable {
     }()
     /// The manufacturers, in the order of the file.
     static let makers: [String] = all.reduce(into: []) { if !$0.contains($1.maker) { $0.append($1.maker) } }
+    static func by(_ maker: String) -> [Player] { all.filter { $0.maker == maker } }
+    /// The name without the company in front, for a list that only has that company's players. "Android with Poweramp" stays whole.
+    var short: String {
+        guard name.hasPrefix(maker + " ") else { return name }
+        let rest = name.dropFirst(maker.count + 1)
+        return rest.first?.isLowercase == true ? name : String(rest)
+    }
 }
 
 struct Settings: Hashable { var library: String?; var options: [String] }
