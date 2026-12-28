@@ -190,6 +190,8 @@ final class Store {
     var move: Move?  // waiting for a yes
     var covering: Album?
     var combining: Combine?
+    var changing: Editing?   // songs whose details are being typed
+    var runs = 0             // goes up when files may have changed, so open lists of tags read them again
     var reviewing: Review?
 
     /// Gives songs a new artist in the library.
@@ -227,6 +229,7 @@ final class Store {
         }
         if let onFinish { onFinish(); return }
         let failure = error
+        runs += 1
         await scan()
         error = failure
         report = result
@@ -443,7 +446,7 @@ struct Tile: View {
         }
         .font(.ui(size: 11, weight: .bold))
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(Look.light ? .white.opacity(0.92) : .black.opacity(0.72), in: Pill())
+        .background(Look.bright ? .white.opacity(0.92) : .black.opacity(0.72), in: Pill())
     }
 }
 
@@ -581,7 +584,7 @@ struct Details: View {
                 Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.coral).font(.ui(size: 14))
             }
             ForEach(a.changes, id: \.self) { ChangeRow(c: $0) }
-            SongTags(album: a, library: store.library, store: store, lists: lists).id(a)
+            SongTags(album: a, library: store.library, store: store, lists: lists).id([AnyHashable(a), AnyHashable(store.runs)])
         }.padding(20)
     }
 
@@ -594,7 +597,7 @@ struct Details: View {
             }
         }
         .background {
-            if let i = Covers.image(a.thumb) {
+            if !Look.bright, let i = Covers.image(a.thumb) {
                 Image(nsImage: i).resizable().scaledToFill().blur(radius: 70).opacity(0.35).clipped().allowsHitTesting(false)
             }
         }
@@ -621,6 +624,7 @@ struct Details: View {
             Text(plural(list.count, "album") + " picked").font(.ui(size: 18, weight: .bold))
             Text(work.isEmpty ? "All of them are ready" : "\(work.count) need work").foregroundStyle(.quiet)
             Button("Combine into One Album…") { store.combining = Combine(list) }.disabled(store.phase != .idle)
+            Button("Edit Details…") { store.changing = Editing(songs: list.flatMap(\.songs)) }.disabled(store.phase != .idle)
             Spacer()
             if !work.isEmpty {
                 Button { store.reviewing = Review(work) } label: { Text(Review.label(work.count)).frame(maxWidth: .infinity) }
@@ -632,13 +636,13 @@ struct Details: View {
 
 // MARK: - Player
 
-/// A row of the sidebar. The light and retro themes mark the open one in blue themselves, since the Mac's own grey hardly shows there.
+/// A row of the sidebar. The other themes mark the open one themselves, since the Mac's own grey hardly shows there.
 struct SideRow: ViewModifier {
     let filter: Filter, store: Store
     var count = 0
     func body(content: Content) -> some View {
         let on = Look.now != .dark && store.filter == filter
-        content.font(.ui(size: 16, weight: .medium)).labelStyle(SideLabel()).badge(count > 0 ? Text("\(count)").font(.ui(size: 14, weight: .medium)).foregroundStyle(on ? Color.white : .quiet) : nil).foregroundStyle(on ? Color.white : Look.light ? .rgb(0x16181C) : .primary).padding(.vertical, 1).tag(filter)
+        content.font(.ui(size: 16, weight: .medium)).labelStyle(SideLabel()).badge(count > 0 ? Text("\(count)").font(.ui(size: 14, weight: .medium)).foregroundStyle(on ? Color.onChosen : .quiet) : nil).foregroundStyle(on ? Color.onChosen : .plain).padding(.vertical, 1).tag(filter)
             .listRowBackground(on ? Box(7).fill(chosenRow).padding(.horizontal, 10) : nil)
     }
 }
@@ -799,12 +803,12 @@ struct Main: View {
                 }
                 artistRows
             }
-            .font(.ui(size: 16, weight: .medium)).foregroundStyle(Look.light ? Color.rgb(0x16181C) : .primary)
+            .font(.ui(size: 16, weight: .medium)).foregroundStyle(Color.plain)
             .scrollContentBackground(Look.now == .dark ? .automatic : .hidden)
             .spot("sidebar")
             .clipped()  // the list scrolls below the card, never under it
             }
-            .background { if Look.retro { slate.ignoresSafeArea() } else if Look.light { LinearGradient(colors: [.rgb(0xDDE3EB), .rgb(0xCBD3DE)], startPoint: .top, endPoint: .bottom).ignoresSafeArea() } }
+            .background { if Look.retro { slate.ignoresSafeArea() } else if Look.bright { sideColor.ignoresSafeArea() } }
             .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } detail: {
             Group {
@@ -850,7 +854,7 @@ struct Main: View {
         .overlay { TourView(store: store) }
         .onAppear { if !UserDefaults.standard.bool(forKey: "guideSeen") { Tour.shared.start(store) } }
         .frame(minWidth: 960, minHeight: 600)
-        .preferredColorScheme(Look.light ? .light : .dark)
+        .preferredColorScheme(Look.bright ? .light : .dark)
         .modifier(TopBar())
         .buttonStyle(PlainPlate())
         .font(.ui(size: 15))
@@ -888,6 +892,7 @@ struct Main: View {
         .sheet(item: $store.reviewing) { ReviewSheet(store: store, review: $0) }
         .sheet(item: $store.covering) { CoverSheet(store: store, cards: cards, album: $0) }
         .sheet(item: $store.combining) { CombineSheet(store: store, lists: lists, cards: cards, c: $0) }
+        .sheet(item: $store.changing) { EditSheet(store: store, lists: lists, cards: cards, e: $0) }
         .sheet(item: $store.move) { MoveSheet(store: store, lists: lists, cards: cards, move: $0) }
         .alert("Undo the last run?", isPresented: $confirmUndo) {
             Button("Undo", role: .destructive) { Task { await store.undo() } }

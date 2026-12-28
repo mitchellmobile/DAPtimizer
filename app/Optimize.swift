@@ -257,11 +257,12 @@ struct Choice: View {
     }
 }
 
-/// The two buttons for albums, in the details and on a right-click.
+/// The buttons for albums, in the details and on a right-click.
 struct FixAlbum: View {
     let store: Store, album: Album
     var body: some View {
         Button("Choose Cover…") { store.covering = album }.disabled(store.phase != .idle)
+        Button("Edit Details…") { store.changing = Editing(songs: album.songs) }.disabled(store.phase != .idle)
         if let c = Combine(album, store) { Button("Combine Discs…") { store.combining = c }.disabled(store.phase != .idle) }
     }
 }
@@ -349,7 +350,21 @@ struct ReviewSheet: View {
 struct OptimizePage: View {
     @Bindable var store: Store
     @State private var ask = false
+    @State private var custom: String?   // the DAP a size is being typed for
+    @State private var size = ""
+    @State private var wrong = false
     var own: Int { store.player?.cover ?? 320 }
+    private var typing: Bool { custom == store.dap.id || CoverSize.isCustom(store.coverChoice) }
+
+    private func pick(_ n: Int) {
+        wrong = false
+        if n < 0 { custom = store.dap.id; size = String(store.dap.coverSize) } else { custom = nil; store.coverChoice = n }
+    }
+    /// The size only counts once it's confirmed, so typing 1200 doesn't pass through 120 on the way.
+    private func use() {
+        guard let n = CoverSize.read(size) else { wrong = true; return }
+        wrong = false; custom = store.dap.id; store.coverChoice = n
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -365,6 +380,7 @@ struct OptimizePage: View {
             }
             .padding(.horizontal, 24).frame(height: 66).background(BarBack()).overlay(alignment: .top) { Divider() }
         }
+        .onChange(of: store.dap.id, initial: true) { custom = nil; wrong = false; size = String(store.dap.coverSize) }
         .alert("Measure every song again?", isPresented: $ask) {
             Button("Measure Again") { Task { await store.measureAgain() } }
             Button("Cancel", role: .cancel) {}
@@ -382,11 +398,21 @@ struct OptimizePage: View {
                 HStack(alignment: .top) {
                     words("Cover size", store.dap.coverSize > own ? "Larger than the \(store.player?.name ?? "player") needs. Files grow, and very large covers can restart some players." : "The longest side. Smaller covers are never enlarged.")
                     Spacer(minLength: 16)
-                    Picker("Cover size", selection: $store.coverChoice) {
+                    Picker("Cover size", selection: Binding(get: { typing ? -1 : store.coverChoice }, set: { pick($0) })) {
                         Text("Fit my DAP (\(own) px)").tag(0)
-                        ForEach(coverSizes, id: \.self) { Text("\(String($0)) px").tag($0) }
+                        ForEach(CoverSize.common, id: \.self) { Text("\(String($0)) px").tag($0) }
+                        Text("Custom size").tag(-1)
                     }.labelsHidden().fixedSize()
                 }.disabled(!store.covers).opacity(store.covers ? 1 : 0.5)
+                if typing && store.covers {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 8) {
+                            CoverSizeBox(text: $size).onSubmit { use() }
+                            Button("Use This Size") { use() }.controlSize(.small)
+                        }
+                        if wrong { Text(CoverSize.wrong).font(.ui(size: 14)).foregroundStyle(Color.coral) }
+                    }
+                }
             }
             card("Artist names", "person.2") {
                 Choice(on: store.names == "main", title: "Main artist only", note: "\"Artist feat. Guest\" shows as \"Artist\", so your DAP's artist list stays short.") { store.names = "main" }

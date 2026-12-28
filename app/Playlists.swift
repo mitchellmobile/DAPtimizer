@@ -271,9 +271,9 @@ struct Choices: View {
                         Picker("Order", selection: $p.recipe.inOrder) { Text("Mixed").tag(false); Text("Oldest first").tag(true) }.labelsHidden().controlSize(.small).fixedSize()
                     }
                     Divider()
-                    Toggle("Skip live versions and remixes", isOn: $p.recipe.skipVersions)
-                    Toggle("Skip intros, skits and full-album tracks", isOn: $p.recipe.skipShort)
-                }.toggleStyle(Tick()).font(.ui(size: 14)).padding(20)
+                    option("Skip live versions and remixes", $p.recipe.skipVersions)
+                    option("Skip intros, skits and full-album tracks", $p.recipe.skipShort)
+                }.font(.ui(size: 14)).padding(20)
             }
             VStack(spacing: 8) {
                 Text(fits == 0 ? "No songs fit these choices" : "\(plural(fits, "song")) to choose from").font(.ui(size: 14)).foregroundStyle(fits == 0 ? Color.coral : .quiet)
@@ -282,6 +282,9 @@ struct Choices: View {
             }.padding(16)
         }
         .onChange(of: format) { if let m = format?.max, m > 0 { p.recipe.count = min(p.recipe.count, m) } }
+    }
+    func option(_ title: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) { Text(title).fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
     }
 }
 

@@ -211,7 +211,22 @@ final class Daps {
     }
 }
 
-let coverSizes = [170, 240, 320, 500, 720, 1000]
+/// How large covers are: the sizes most players need, or any other.
+enum CoverSize {
+    static let least = 100, most = 3000  // what the engine takes
+    static let common = [170, 240, 320, 500, 720, 1000]
+    static let wrong = "Type a size from \(least) to \(most.formatted()) pixels."
+    static func read(_ t: String) -> Int? { Int(t.trimmingCharacters(in: .whitespaces)).flatMap { (least...most).contains($0) ? $0 : nil } }
+    static func isCustom(_ n: Int) -> Bool { n > 0 && !common.contains(n) }
+}
+
+struct CoverSizeBox: View {
+    @Binding var text: String
+    var body: some View {
+        TextField("Cover size in pixels", text: $text).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 80)
+        Text("px, from \(String(CoverSize.least)) to \(String(CoverSize.most))").font(.ui(size: 14)).foregroundStyle(.quiet)
+    }
+}
 
 // MARK: - The menu at the top left
 
@@ -236,12 +251,15 @@ struct DapSheet: View {
     @State var d: Dap
     @State private var ask = false
     @State private var typed = false
+    @State private var size: String?   // what is typed as a custom cover size
     @FocusState private var naming: Bool
     @Environment(\.dismiss) private var dismiss
     private var all: Daps { Daps.shared }
     private var new: Bool { !all.list.contains { $0.id == d.id } }
     private var name: String { d.name.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
     private var taken: Bool { all.list.contains { $0.id != d.id && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame } }
+    private var custom: Bool { d.covers && (size != nil || CoverSize.isCustom(d.coverChoice)) }
+    private var badSize: Bool { custom && size.map { CoverSize.read($0) == nil } == true }
     private var after: [Dap] { new ? all.list + [d] : all.list.map { $0.id == d.id ? d : $0 } }
 
     var body: some View {
@@ -256,11 +274,21 @@ struct DapSheet: View {
                     ForEach(Player.makers, id: \.self) { m in Section(m) { ForEach(Player.all.filter { $0.maker == m }) { Text($0.name).tag($0.id) } } }
                 }.labelsHidden() }
                 GridRow { Text("Firmware"); Picker("Firmware", selection: Binding(get: { d.format?.id ?? "" }, set: { d.firmware = $0 })) { ForEach(d.player?.playlists ?? []) { Text($0.name).tag($0.id) } }.labelsHidden() }
-                GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { d.covers ? d.coverChoice : -1 }, set: { d.covers = $0 >= 0; d.coverChoice = max(0, $0) })) {
+                GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { !d.covers ? -1 : custom ? -2 : d.coverChoice }, set: { covers($0) })) {
                     Text("Fit the player (\(d.player?.cover ?? 320) px)").tag(0)
-                    ForEach(coverSizes, id: \.self) { Text("\(String($0)) px").tag($0) }
+                    ForEach(CoverSize.common, id: \.self) { Text("\(String($0)) px").tag($0) }
+                    Text("Custom size").tag(-2)
                     Text("Same as in my library").tag(-1)
                 }.labelsHidden() }
+                if custom {
+                    GridRow(alignment: .top) {
+                        Text("")
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 8) { CoverSizeBox(text: Binding(get: { size ?? String(d.coverSize) }, set: { size = $0; if let n = CoverSize.read($0) { d.coverChoice = n } })) }
+                            if badSize { Text(CoverSize.wrong).font(.ui(size: 14)).foregroundStyle(Color.coral) }
+                        }
+                    }
+                }
                 GridRow { Text("Artist names"); Picker("Artist names", selection: $d.names) { Text("Main artist only").tag("main"); Text("Show featured artists").tag("guests"); Text("Leave as they are").tag("leave") }.labelsHidden() }
                 if !d.cards.isEmpty {
                     GridRow(alignment: .top) {
@@ -285,7 +313,7 @@ struct DapSheet: View {
                 if !new && all.list.count > 1 { Button("Remove…") { ask = true } }
                 Spacer()
                 Button("Cancel", role: .cancel) { cards.pending = nil; dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Save") { save() }.buttonStyle(WarmButton()).keyboardShortcut(.defaultAction).disabled(name.isEmpty || taken || cards.copying || store.phase == .working)
+                Button("Save") { save() }.buttonStyle(WarmButton()).keyboardShortcut(.defaultAction).disabled(name.isEmpty || taken || badSize || cards.copying || store.phase == .working)
             }
         }
         .font(.ui(size: 15)).buttonStyle(PlainPlate()).padding(24).frame(width: 500)
@@ -294,6 +322,11 @@ struct DapSheet: View {
             Button("Remove", role: .destructive) { let id = d.id; dismiss(); all.remove(id); cards.follow() }
             Button("Cancel", role: .cancel) {}
         } message: { Text("This removes its name and settings from the app. The music on it and in your library stays.") }
+    }
+
+    /// Takes a choice from the Covers menu: 0 fits the player, -1 leaves covers alone, -2 is a size to type.
+    func covers(_ n: Int) {
+        if n == -2 { d.covers = true; d.coverChoice = d.coverSize; size = String(d.coverSize) } else { size = nil; d.covers = n >= 0; d.coverChoice = max(0, n) }
     }
 
     /// Picking a model also names a new DAP after it, until the person types a name.

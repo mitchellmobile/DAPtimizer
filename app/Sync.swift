@@ -21,6 +21,7 @@ struct SyncPlan {
     struct Row: Identifiable { let id = UUID(); let name: String; let new, updated: Int; let bytes: Int64 }
     var layout = "", new = 0, updated = 0, same = 0, other = 0, extras = 0, remove = 0, total = 0, over = 0, theirs = 0, kept = 0
     var removed: [String] = [], replaced: [String] = [], playlists: [(name: String, short: Int)] = [], albums: [Row] = [], skipped: [(String, String)] = []
+    var cant: [(String, String)] = [], doubt: [(String, String)] = []   // left out because the player can't play them, and copied though it may not
     var bytes: Int64 = 0, short: Int64 = 0, free: Int64 = 0, grow: Int64 = 0, fits = true, approved = false
     var work: Bool { new + updated + extras + remove + playlists.count > 0 }
 }
@@ -316,7 +317,8 @@ final class SyncStore {
             p.removed = e["removed"] as? [String] ?? []
             p.playlists = (e["playlists"] as? [[Any]] ?? []).compactMap { x in (x.first as? String).map { ($0, x.last as? Int ?? 0) } }
             p.albums = (e["albums"] as? [[Any]] ?? []).filter { $0.count == 4 }.map { SyncPlan.Row(name: $0[0] as? String ?? "", new: $0[1] as? Int ?? 0, updated: $0[2] as? Int ?? 0, bytes: ($0[3] as? NSNumber)?.int64Value ?? 0) }
-            p.skipped = (e["skipped"] as? [[String]] ?? []).filter { $0.count == 2 }.map { ($0[0], $0[1]) }
+            let why = { (k: String) in (e[k] as? [[String]] ?? []).filter { $0.count == 2 }.map { ($0[0], $0[1]) } }
+            p.skipped = why("skipped"); p.cant = why("cant"); p.doubt = why("doubt")
             p.bytes = b("bytes"); p.short = b("short"); p.free = b("free"); p.grow = b("grow"); p.fits = e["fits"] as? Bool ?? false; p.approved = e["approved"] as? Bool ?? false
             got = p
         }
@@ -516,15 +518,15 @@ struct SyncPage: View {
                         Text(s.layout == "clean" ? "Music, Artist, Album, 01 Title" : s.layout == "same" ? "The folders you have in \(store.libraryName)" : "Matches the card if it already has your music") .font(.ui(size: 13.5)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
                     }
                     Divider()
-                    Toggle("Copy my playlists", isOn: $s.playlists).disabled(!(firmware?.works ?? false))
+                    option("Copy my playlists", $s.playlists).disabled(!(firmware?.works ?? false))
                     if !(firmware?.works ?? false) { Text("This firmware can't read playlists.").font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-                    Toggle("Update songs already on the card", isOn: $s.update).help("Off leaves songs you copied yourself as they are.")
-                    Toggle("Check each copy", isOn: $s.verify).help("Reads every song back from the card. Slower, but finds failing cards.")
-                    Toggle("Remove what I no longer sync", isOn: $s.remove).help("Only removes files DAPtimizer copied to this card.")
+                    option("Update songs already on the card", $s.update).help("Off leaves songs you copied yourself as they are.")
+                    option("Check each copy", $s.verify).help("Reads every song back from the card. Slower, but finds failing cards.")
+                    option("Remove what I no longer sync", $s.remove).help("Only removes files DAPtimizer copied to this card.")
                     Divider()
                     switches.disabled(s.card == nil).spot("switches").id("switches")
                     if s.card?.seen ?? 0 > 0 { Button("Forget This Player") { s.forget() }.controlSize(.small).help("Deletes the log and choices kept on this Mac. Nothing on the player changes.") }
-                }.toggleStyle(Tick()).font(.ui(size: 14)).padding(20).disabled(s.busy != nil)
+                }.font(.ui(size: 14)).padding(20).disabled(s.busy != nil)
             }
             .onChange(of: Tour.shared.at, initial: true) { _, n in if let n, Tour.shared.steps[n].spot == "switches" { reader.scrollTo("switches", anchor: .bottom) } }
             }
@@ -552,6 +554,10 @@ struct SyncPage: View {
                 if s.bring { Button("Find New Music") { Task { await s.look(store.library) } }.controlSize(.small).disabled(s.card?.connected != true || s.busy != nil || store.phase == .working) }
             }
         }.toggleStyle(Flip()).controlSize(.small)
+    }
+
+    func option(_ title: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) { Text(title).fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
     }
 
     func bringing(_ f: Found) -> some View {
@@ -752,12 +758,22 @@ struct SyncPage: View {
         }.scrollContentBackground(.hidden).font(.ui(size: 14))
     }
 
+    func reasons(_ l: [(String, String)]) -> some View {
+        ForEach(Array(l.enumerated()), id: \.offset) { x in VStack(alignment: .leading) { Text(x.element.0).font(.ui(size: 14)); Text(x.element.1).font(.ui(size: 13.5)).foregroundStyle(.quiet) } }
+    }
+
     func preview(_ p: SyncPlan) -> some View {
         List {
             Section {
                 if let l = s.only { line("music.note.list", .amber, "Only \(l.name) and its songs", "Your other choices for this player stay as they are") }
                 if !p.fits { line("exclamationmark.triangle.fill", .coral, "Not enough room", "The card needs \(size(p.short)) more. " + (s.only == nil ? "Choose fewer albums." : "Free some space on it, or make the playlist shorter.")) }
                 if p.over > 0 { line("exclamationmark.triangle.fill", .amber, "More songs than this firmware lists", "It lists up to \(p.over.formatted()) songs, and the card would have \(p.total.formatted()).") }
+                if !p.cant.isEmpty {
+                    DisclosureGroup { reasons(p.cant) } label: { line("exclamationmark.triangle.fill", .coral, "\(plural(p.cant.count, "song")) \(store.dap.name) can't play", "Left out of this sync. Open to see which.") }
+                }
+                if !p.doubt.isEmpty {
+                    DisclosureGroup { reasons(p.doubt) } label: { line("exclamationmark.triangle.fill", .amber, "\(plural(p.doubt.count, "song")) may not play on \(store.dap.name)", "Past the quality its maker lists. They're still copied. Open to see which.") }
+                }
                 if !store.needs.isEmpty { line("wand.and.stars", .amber, "\(plural(store.needs.count, "album")) not optimized yet", "Covers and names are fitted to \(store.dap.name) while copying. Optimize first for missing covers and even volume.") }
                 if p.new > 0 { line("plus.circle.fill", .mint2, plural(p.new, "new song"), "Copied to the card") }
                 if p.updated > 0 { line("arrow.triangle.2.circlepath", .amber, "\(plural(p.updated, "song")) to update", "The library's version replaces the one on the card") }
@@ -773,7 +789,7 @@ struct SyncPage: View {
                 if p.same > 0 { line("checkmark.circle.fill", .quiet, "\(plural(p.same, "song")) already up to date", "Left as they are") }
                 if p.other > 0 { line("lock.fill", .quiet, "\(plural(p.other, "other song")) on the card", "Not part of this sync, so they're left alone") }
                 if !p.skipped.isEmpty {
-                    DisclosureGroup { ForEach(Array(p.skipped.enumerated()), id: \.offset) { x in VStack(alignment: .leading) { Text(x.element.0).font(.ui(size: 14)); Text(x.element.1).font(.ui(size: 13.5)).foregroundStyle(.quiet) } } } label: { line("minus.circle", .quiet, "\(p.skipped.count) skipped", "Open to see why") }
+                    DisclosureGroup { reasons(p.skipped) } label: { line("minus.circle", .quiet, "\(p.skipped.count) skipped", "Open to see why") }
                 }
             }.listRowSeparator(.hidden)
             if !p.albums.isEmpty {

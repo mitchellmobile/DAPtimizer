@@ -18,7 +18,7 @@ import AppKit
         n.contentViewController = NSHostingController(rootView: v); n.setContentSize(NSSize(width: w, height: h)); n.orderBack(nil); return n
     }
     @MainActor static func shot(_ n: NSWindow, _ name: String) async {
-        n.appearance = NSAppearance(named: Look.light ? .aqua : .darkAqua)
+        n.appearance = NSAppearance(named: Look.bright ? .aqua : .darkAqua)
         try? await Task.sleep(for: .milliseconds(900))
         guard let v = n.contentView?.superview, let layer = v.layer else { return }
         let url = URL(fileURLWithPath: CommandLine.arguments[2] + "/" + name + ".png")
@@ -31,14 +31,14 @@ import AppKit
     /// The sidebar's own look. The Mac's list view can't be drawn without a screen, so this stacks its rows by hand.
     @MainActor static func side(_ store: Store, _ cards: SyncStore, _ name: String) {
         let row = { (text: String, icon: String, on: Bool) in
-            Label(text, systemImage: icon).font(.ui(size: 16, weight: .medium)).labelStyle(SideLabel()).foregroundStyle(on ? Color.white : Look.light ? .rgb(0x16181C) : .primary)
+            Label(text, systemImage: icon).font(.ui(size: 16, weight: .medium)).labelStyle(SideLabel()).foregroundStyle(on ? Color.onChosen : .plain)
                 .frame(maxWidth: .infinity, alignment: .leading).padding(6).background { if on { Box(7).fill(chosenRow) } }
         }
         let v = VStack(alignment: .leading, spacing: 4) {
             PlayerCard(store: store, cards: cards).padding(.bottom, 8)
             SideTitle("Library"); row("Needs work", "wand.and.stars", false); row("All albums", "square.grid.2x2", true); row("Gather music", "tray.and.arrow.down", false)
             Button("Change") {}.buttonStyle(PlainPlate()); Button("Apply to This Album") {}.buttonStyle(WarmButton())
-        }.padding(10).frame(width: 260).background { if Look.retro { slate } else { Color.rgb(Look.light ? 0xD5DCE5 : 0x26242B) } }.environment(\.colorScheme, Look.light ? .light : .dark)
+        }.padding(10).frame(width: 260).background { if Look.retro { slate } else { Look.bright ? sideColor : Color.rgb(0x26242B) } }.environment(\.colorScheme, Look.bright ? .light : .dark)
         let r = ImageRenderer(content: v); r.scale = 2
         if let i = r.nsImage, let t = i.tiffRepresentation { try? NSBitmapImageRep(data: t)?.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments[2] + "/" + name + ".png")) }
     }
@@ -47,14 +47,14 @@ import AppKit
         UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps")
         let store = Store(), lists = PlaylistStore(), cards = SyncStore(), g = GatherStore()
         store.library = lib
-        let w = window(Main(store: store, lists: lists, cards: cards, gather: g), 1240, 800), s = window(SettingsPage(), 594, 270)
+        let w = window(Main(store: store, lists: lists, cards: cards, gather: g), 1240, 800), s = window(SettingsPage(), 774, 290)
         for _ in 0..<200 where !(store.hasLoaded && store.phase == .idle && lists.loaded) { try? await Task.sleep(for: .milliseconds(100)) }
         check("the library loads", !store.albums.isEmpty)
         store.filter = .all; if let a = store.albums.first { store.selection = [a.id] }
         try? await Task.sleep(for: .seconds(1))
         let sheet = ReviewSheet(store: store, review: Review(store.needs))
         check("the review lists every album that needs work", !sheet.albums.isEmpty && sheet.albums == store.needs)
-        for t in [Theme.dark, .light, .retro] { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t) review") }
+        for t in Theme.allCases { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t) review") }
         Look.shared.theme = .dark
         g.target = dest
         store.filter = .gather; try? await Task.sleep(for: .seconds(1))
@@ -95,6 +95,7 @@ import AppKit
                 let n = window(CombineSheet(store: store, lists: lists, cards: cards, c: c).background(Backdrop()), 500, 560); await shot(n, "\(t.rawValue) combine"); n.close()
                 let m = window(CoverSheet(store: store, cards: cards, album: a).background(Backdrop()), 780, 570); try? await Task.sleep(for: .seconds(5)); await shot(m, "\(t.rawValue) cover"); m.close()
             }
+            if let a = store.albums.first { let n = window(EditSheet(store: store, lists: lists, cards: cards, e: Editing(songs: a.songs)).background(Backdrop()), 560, 480); try? await Task.sleep(for: .seconds(1)); await shot(n, "\(t.rawValue) edit"); n.close() }
             side(store, cards, "\(t.rawValue) sidebar")
             var gym = store.newDap(); gym.name = "Living room"; gym.model = "android-poweramp"
             let e = window(DapSheet(store: store, cards: cards, d: gym).background(Backdrop()), 500, 520); await shot(e, "\(t.rawValue) add dap"); e.close()

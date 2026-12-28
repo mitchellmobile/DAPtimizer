@@ -65,7 +65,7 @@ Open **Optimization settings** in the sidebar. The top part is for the DAP that'
 
 For each DAP:
 
-- **Covers:** turn fitting on or off, and pick a size. **Fit my DAP** is the usual choice. Larger covers make files bigger, and very large ones can restart some players.
+- **Covers:** turn fitting on or off, and pick a size. **Fit my DAP** is the usual choice. For a size that isn't listed, pick **Custom size**, type a number from 100 to 3000 and click **Use This Size**. Larger covers make files bigger, and very large ones can restart some players.
 - **Artist names:** **Main artist only**, **Show featured artists**, or **Leave names as they are**.
 - **Tags:** **Make tags simple to read** makes the Echo Mini's tag fixes for other players too. It's always on for the Echo Mini.
 
@@ -83,6 +83,22 @@ Click an album, then **Choose Cover**. You can also right-click the album.
 
 Click **Use This Cover** to put it in every song of the album. Each DAP gets it in its own size. The full-size picture is kept in the album's `Artwork` folder. Undo puts the old cover back.
 
+## Editing song details
+
+You can change the title, artist, album, album artist, track, disc, year and genre of one song or many.
+
+1. Open the details:
+   - **One song:** click its album, open the song in the panel on the right and click **Edit**.
+   - **An album:** click **Edit Details** in the panel, or right-click the album.
+   - **Several albums:** pick them, then click **Edit Details**.
+2. Type what you want to change. With several songs, a field that says **Different in these songs** keeps each song's own text unless you type in it. The title can only be changed for one song at a time.
+3. Click **Preview Changes**. You see the old and new text for each song, and nothing has changed yet.
+4. Click **Save to Songs**, which also shows how many songs change.
+
+To take a tag out, empty its field. A song always keeps a title, artist and album. Type a year as four digits, such as 1999, or as a full date, such as 1999-05-31.
+
+Only the tags change. The files keep their names and folders. **Undo Last Run** puts the old text back. If the songs join an album that was leveled at a different volume, the app suggests measuring that album again. Songs already on a player are updated at the next sync.
+
 ## Combining discs into one album
 
 Some albums come as separate discs, such as "Skull & Bones (1)" and "Skull & Bones (2)", and players show those as two albums. When the app thinks an album is one of several discs, it says so in the panel on the right. Click **Combine Discs** there, or pick several albums yourself and click **Combine into One Album**.
@@ -98,7 +114,7 @@ An album that already shows as one but has several discs can also be numbered st
 
 ## Choosing how the app looks
 
-Click the gear at the top right, or choose **Settings** in the DAPtimizer menu, and pick a theme: **Dark**, **Light** or **Retro**. Light has a white page, brushed silver bars and blue highlights, like the iTunes of old. Retro looks like Winamp on Windows XP: blue title bars, a green and black display, beveled grey buttons, LED meters and the Tahoma typeface. The change is immediate and the app remembers it.
+Click the gear at the top right, or choose **Settings** in the DAPtimizer menu, and pick a theme: **Dark**, **Light**, **Material You** or **Retro**. Light has a white page, silver bars and blue highlights, like the iTunes of old. Material You has soft violet colors, bold words and round shapes, like Android. Retro looks like Winamp on Windows XP: blue title bars, a green and black display, beveled grey buttons, LED meters and the Tahoma typeface. The change is immediate and the app remembers it.
 
 ## Bringing your music together
 
@@ -129,7 +145,7 @@ If you clicked Don't Allow, open System Settings, then Privacy & Security, then 
 
 ## Checking an album's tags
 
-Click an album to see its songs in the panel on the right, each with the tags that are in the file now: title, artist, album, album artist, track, disc, year, genre, volume and cover size. **Hide All** folds them away, and clicking a song opens just that one. A yellow triangle marks a missing title, artist, album or track number, a track number used twice, or an album name that differs from the other songs. The app shows tags but doesn't edit them here.
+Click an album to see its songs in the panel on the right, each with the tags that are in the file now: title, artist, album, album artist, track, disc, year, genre, volume and cover size. **Hide All** folds them away, and clicking a song opens just that one. A yellow triangle marks a missing title, artist, album or track number, a track number used twice, or an album name that differs from the other songs. To change them, see **Editing song details**.
 
 ## Moving music to another artist
 
@@ -196,6 +212,7 @@ The playlist goes in the folder that the selected player and firmware read, list
 5. Click **Sync**, then **Eject**. The app tells you which update to run on the player.
 
 - **Songs already on the card** stay in the folders they're in, so nothing is copied twice. If your library's version is different, it replaces the card's, unless you turn off **Update songs already on the card**. The app asks first if it didn't copy those files itself. Replaced files can't be brought back.
+- **Songs your player can't play** are named before anything is copied. A kind of file the player doesn't support, such as Opus on an Echo Mini, is left out. A song past the quality its maker lists, such as 384 kHz on a player that goes up to 192, is still copied, because some play anyway. The quality check covers the Echo Mini, Q2, M0, M0 Pro and M0 Pura with the maker's own firmware. The app doesn't know the limits of other players, so it doesn't warn about them.
 - **Folders:** new songs go in `Music`, either in the same folders as your library or as Artist, Album, `01 Title` (`2-01 Title` on a second disc).
 - **Playlists** are rewritten to match where the songs are on the card. A working playlist you put on the card yourself is kept. One that finds none of its songs is replaced.
 - **Nothing is removed** unless you turn on **Remove what I no longer sync**, and then only files the app copied and that haven't changed since.

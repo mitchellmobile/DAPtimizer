@@ -81,7 +81,7 @@ struct SongTags: View {
                     Image(systemName: "chevron.right").font(.ui(size: 10, weight: .bold)).foregroundStyle(.faint).rotationEffect(.degrees(isOpen ? 90 : 0))
                 }.font(.ui(size: 14)).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel("\(s.title.isEmpty ? s.file : s.title), \(isOpen ? "hide" : "show") tags")
-            .contextMenu { AddToPlaylist(store: store, lists: lists, songs: [s.path]) }
+            .contextMenu { AddToPlaylist(store: store, lists: lists, songs: [s.path]); Button("Edit Details…") { edit(s) }.disabled(store.phase != .idle) }
             .draggable(one(s).text) { MoveLabel(name: s.title.isEmpty ? s.file : s.title, icon: "music.note") }
             if isOpen {
                 ForEach(s.notes, id: \.self) { Text($0).font(.ui(size: 13.5, weight: .medium)).foregroundStyle(Color.amber) }
@@ -91,6 +91,7 @@ struct SongTags: View {
                     if more.contains(s.id) { ForEach(Array(s.more.enumerated()), id: \.offset) { line($0.element) } }
                 }.font(.ui(size: 13.5))
                 HStack(spacing: 14) {
+                    Button("Edit") { edit(s) }.disabled(store.phase != .idle).accessibilityLabel("Edit \(s.title.isEmpty ? s.file : s.title)")
                     if !s.more.isEmpty { Button(more.contains(s.id) ? "Fewer tags" : "\(plural(s.more.count, "more tag"))") { if more.contains(s.id) { more.remove(s.id) } else { more.insert(s.id) } } }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: s.path)]) }
                 }.buttonStyle(.plain).font(.ui(size: 13.5)).foregroundStyle(Color.amber)
@@ -98,6 +99,8 @@ struct SongTags: View {
         }
         .padding(8).background(Color.veil(isOpen ? 0.05 : 0), in: Box(8))
     }
+
+    func edit(_ s: SongInfo) { store.changing = Editing(songs: [s.path]) }
 
     func name(_ t: String) -> some View { Text(t).foregroundStyle(.quiet).frame(maxWidth: 90, alignment: .leading) }
 
