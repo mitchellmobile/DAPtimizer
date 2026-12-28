@@ -480,7 +480,7 @@ struct SyncPage: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Card").font(.ui(size: 14, weight: .medium))
+                        Text("Card").font(.ui(size: 14))
                         if s.usable.isEmpty {
                             Text("Connect \(store.dap.name) or its memory card. It has to be formatted as exFAT or FAT32.").font(.ui(size: 13.5)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
                             Button("Look Again") { Task { await s.watch(store.library) } }.controlSize(.small).disabled(s.busy != nil)
@@ -496,7 +496,7 @@ struct SyncPage: View {
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Music").font(.ui(size: 14, weight: .medium))
+                        Text("Music").font(.ui(size: 14))
                         Picker("Music", selection: Binding(get: { s.everything }, set: { v in
                             if !v && s.picks.isEmpty { s.picks = Set(lists.songs.map { $0.by + "\u{1}" + $0.album }) }  // start with all of them ticked
                             s.everything = v
@@ -504,13 +504,13 @@ struct SyncPage: View {
                         if s.plan != nil { Button("Back to the List") { s.plan = nil }.controlSize(.small) }
                     }
                     Divider()
-                    HStack { Text("Firmware").font(.ui(size: 14, weight: .medium)); Spacer()
+                    HStack { Text("Firmware").font(.ui(size: 14)); Spacer()
                         Picker("Firmware", selection: Binding(get: { firmware?.id ?? "" }, set: { id in
                             store.dap.firmware = id; s.follow()
                         })) { ForEach(firmwares) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize()
                     }
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack { Text("Folders").font(.ui(size: 14, weight: .medium)); Spacer()
+                        HStack { Text("Folders").font(.ui(size: 14)); Spacer()
                             Picker("Folders", selection: $s.layout) {
                                 Text("Automatic").tag(""); Text("Artist, Album").tag("clean"); Text("Same as library").tag("same")
                             }.labelsHidden().fixedSize()
@@ -541,15 +541,15 @@ struct SyncPage: View {
     var switches: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $s.keepLog) { Text("Track what's synced").fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading) }
+                Toggle(isOn: $s.keepLog) { Text("Track what's synced").frame(maxWidth: .infinity, alignment: .leading) }
                 note("Remembers which artists and songs are on this player and which aren't. Turn it off for a friend's player.")
             }
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $s.auto) { Text("Sync automatically").fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading) }
+                Toggle(isOn: $s.auto) { Text("Sync automatically").frame(maxWidth: .infinity, alignment: .leading) }
                 note("Starts when you connect this player. It adds songs and updates its own copies, and never replaces or removes anything else.")
             }
             VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $s.bring) { Text("Bring music in from this player").fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading) }
+                Toggle(isOn: $s.bring) { Text("Bring music in from this player").frame(maxWidth: .infinity, alignment: .leading) }
                 note("Finds songs on it that aren't in your library, so you can copy and optimize them. The player isn't changed.")
                 if s.bring { Button("Find New Music") { Task { await s.look(store.library) } }.controlSize(.small).disabled(s.card?.connected != true || s.busy != nil || store.phase == .working) }
             }
@@ -557,7 +557,7 @@ struct SyncPage: View {
     }
 
     func option(_ title: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) { Text(title).fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
+        Toggle(isOn: on) { Text(title).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
     }
 
     func bringing(_ f: Found) -> some View {
@@ -565,7 +565,7 @@ struct SyncPage: View {
             Section {
                 if f.albums.isEmpty { line("checkmark.circle.fill", .mint2, "Nothing new here", "Every song this app can read on \(s.card?.name ?? "the player") is already in your library") }
                 else {
-                    Toggle(isOn: Binding(get: { s.wanted.count == f.albums.count }, set: { s.wanted = $0 ? Set(f.albums.map(\.id)) : [] })) { Text("All \(plural(f.albums.count, "album"))").fontWeight(.medium) }.toggleStyle(Tick())
+                    Toggle(isOn: Binding(get: { s.wanted.count == f.albums.count }, set: { s.wanted = $0 ? Set(f.albums.map(\.id)) : [] })) { Text("All \(plural(f.albums.count, "album"))") }.toggleStyle(Tick())
                 }
                 if f.have > 0 { line("checkmark.circle", .quiet, "\(plural(f.have, "song")) you already have", "Matched by title, artist and length") }
                 if f.unreadable > 0 { line("minus.circle", .quiet, "\(plural(f.unreadable, "file")) couldn't be read", "Left out") }
@@ -576,7 +576,7 @@ struct SyncPage: View {
                 } label: {
                     Toggle(isOn: Binding(get: { s.wanted.contains(a.id) }, set: { if $0 { s.wanted.insert(a.id) } else { s.wanted.remove(a.id) } })) {
                         HStack {
-                            VStack(alignment: .leading, spacing: 1) { Text(a.name.isEmpty ? "Unknown Album" : a.name).fontWeight(.medium); Text(a.by).font(.ui(size: 13.5)).foregroundStyle(.quiet) }.lineLimit(1)
+                            VStack(alignment: .leading, spacing: 1) { Text(a.name.isEmpty ? "Unknown Album" : a.name); Text(a.by).font(.ui(size: 13.5)).foregroundStyle(.quiet) }.lineLimit(1)
                             Spacer(); Text("\(plural(a.paths.count, "song")), \(size(a.bytes))").foregroundStyle(.quiet).monospacedDigit()
                         }
                     }.toggleStyle(Tick())
@@ -613,7 +613,7 @@ struct SyncPage: View {
         let all = lists.songs.count, on = lists.songs.reduce(0) { $0 + (l.has($1.path) ? 1 : 0) }
         return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("\(on.formatted()) of your \(plural(all, "song")) \(on == 1 ? "is" : "are") on \(store.dap.name)").font(.ui(size: 16, weight: .semibold))
+                Text("\(on.formatted()) of your \(plural(all, "song")) \(on == 1 ? "is" : "are") on \(store.dap.name)").font(.ui(size: 16))
                 Text(artistsOn + "As of \(l.seen.formatted(date: .abbreviated, time: .shortened))").font(.ui(size: 13.5)).foregroundStyle(.quiet)
             }
             DapTiles(show: $show, all: all, on: on, waiting: l.new + l.changed + l.leaving + l.lists.count)
@@ -683,7 +683,7 @@ struct SyncPage: View {
         let t = total
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(t.songs == 0 ? "Nothing ticked" : "\(plural(t.songs, "song")), \(size(t.bytes))").font(.ui(size: 14, weight: .medium)) + Text("  \(on) of \(plural(keys.count, "album")) ticked" + (part ? " in this list" : "")).font(.ui(size: 14)).foregroundStyle(.quiet)
+                Text(t.songs == 0 ? "Nothing ticked" : "\(plural(t.songs, "song")), \(size(t.bytes))").font(.ui(size: 14)) + Text("  \(on) of \(plural(keys.count, "album")) ticked" + (part ? " in this list" : "")).font(.ui(size: 14)).foregroundStyle(.quiet)
                 if let c = s.card {
                     let tight = t.copy > c.free
                     Text((s.log == nil || t.songs == 0 ? "" : t.copy == 0 ? "All of it is on your DAP. " : "About \(size(t.copy)) to copy. ") + "\(size(c.free)) free" + (tight ? ", so it may not fit" : "")).font(.ui(size: 13.5)).foregroundStyle(tight ? Color.coral : .quiet)
@@ -720,7 +720,7 @@ struct SyncPage: View {
                 } label: {
                     let how = standing(shelf.albums.flatMap(\.songs)), m = move(shelf.albums.flatMap(\.songs), shelf.by, shelf.by)
                     pick(keys) {
-                        HStack { Text(shelf.by).fontWeight(.medium).lineLimit(1); Spacer()
+                        HStack { Text(shelf.by).lineLimit(1); Spacer()
                             Text(how?.0 ?? (on > 0 && on < keys.count ? "\(on) of \(plural(keys.count, "album"))" : plural(keys.count, "album"))).foregroundStyle(how?.1 ?? (on > 0 ? Color.amber : .quiet)) }
                             .contentShape(Rectangle()).takesArtist(shelf.by, store).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
                     }
@@ -807,7 +807,7 @@ struct SyncPage: View {
     func line(_ icon: String, _ color: Color, _ title: String, _ detail: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon).foregroundStyle(color).frame(width: 20)
-            VStack(alignment: .leading, spacing: 1) { Text(title).font(.ui(size: 15, weight: .medium)); Text(detail).font(.ui(size: 13.5)).foregroundStyle(.quiet) }
+            VStack(alignment: .leading, spacing: 1) { Text(title).font(.ui(size: 15)); Text(detail).font(.ui(size: 13.5)).foregroundStyle(.quiet) }
         }.padding(.vertical, 3)
     }
 
@@ -815,14 +815,14 @@ struct SyncPage: View {
         HStack(spacing: 16) {
             if let b = s.busy {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(s.stopping ? "Stopping" : b).font(.ui(size: 15, weight: .medium)).lineLimit(1).monospacedDigit()
+                    Text(s.stopping ? "Stopping" : b).font(.ui(size: 15)).lineLimit(1).monospacedDigit()
                     Meter(value: s.progress ?? 0.02)
                 }
                 Button("Stop") { s.stop() }.disabled(s.stopping).controlSize(.large)
             } else if let f = s.found {
                 let picked = f.albums.filter { s.wanted.contains($0.id) }, n = picked.reduce(0) { $0 + $1.paths.count }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(n > 0 ? "\(plural(n, "song")) to bring in, \(size(picked.reduce(0) { $0 + $1.bytes }))" : "Tick the albums you want").font(.ui(size: 16, weight: .semibold))
+                    Text(n > 0 ? "\(plural(n, "song")) to bring in, \(size(picked.reduce(0) { $0 + $1.bytes }))" : "Tick the albums you want").font(.ui(size: 16))
                     Text("Into \(store.libraryName), with \(size(f.free)) free").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
@@ -830,7 +830,7 @@ struct SyncPage: View {
                 Button("Bring In") { bringIn() }.buttonStyle(WarmButton()).disabled(n == 0 || store.phase == .working)
             } else if s.plan == nil, let c = s.card, c.connected, let u = c.unfinished {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("The last sync stopped with \(plural(u.left, "file")) left").font(.ui(size: 16, weight: .semibold))
+                    Text("The last sync stopped with \(plural(u.left, "file")) left").font(.ui(size: 16))
                     Text("Resume to pick up where it left off").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
@@ -838,7 +838,7 @@ struct SyncPage: View {
                 Button("Resume") { Task { await s.resume(store.library, lists) } }.buttonStyle(WarmButton()).disabled(store.phase == .working)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.text ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16, weight: .semibold))
+                    Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.text ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16))
                     Text(s.card?.connected == false ? "Connect \(store.dap.name) to sync" : "For \(store.dap.name)").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
@@ -912,9 +912,9 @@ struct DapTiles: View {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
                     DapMark(kind: id).stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)).frame(width: 24, height: 24)
-                    Text(n.formatted()).font(.ui(size: 19, weight: .semibold)).monospacedDigit()
+                    Text(n.formatted()).font(.ui(size: 19)).monospacedDigit()
                 }
-                Text(name).font(.ui(size: 14, weight: .medium)).fixedSize()
+                Text(name).font(.ui(size: 14)).fixedSize()
             }
             .padding(.horizontal, 11).padding(.vertical, 9).frame(minWidth: 128, maxWidth: .infinity, alignment: .leading)
             .background(chosen ? Color.amber.opacity(0.16) : Color.veil(0.05), in: Box(10))

@@ -29,7 +29,7 @@ struct EditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(e.songs.count == 1 ? "Edit song details" : "Edit details of \(plural(e.songs.count, "song"))").font(.ui(size: 19, weight: .bold))
+            Text(e.songs.count == 1 ? "Edit song details" : "Edit details of \(plural(e.songs.count, "song"))").font(.ui(size: 19))
             if let rows { preview(rows) } else if was.isEmpty { if working { Text("Reading the tags").foregroundStyle(.quiet) } } else { form }
             if let problem { Text(problem).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
             if cards.busy != nil { Text("Wait for the sync page to finish first.").foregroundStyle(Color.amber) }
@@ -70,13 +70,13 @@ struct EditSheet: View {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows) { r in
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(r.file).fontWeight(.medium)
+                            Text(r.file)
                             ForEach(r.changes, id: \.first) { c in
                                 HStack(alignment: .firstTextBaseline, spacing: 10) {
                                     Text(c[0]).foregroundStyle(.quiet).frame(width: 100, alignment: .leading)
                                     VStack(alignment: .leading, spacing: 1) {
                                         if !c[1].isEmpty { Text(c[1]).strikethrough().foregroundStyle(.quiet) }
-                                        Text(c[2].isEmpty ? "Empty" : c[2]).fontWeight(.medium).foregroundStyle(c[2].isEmpty ? Color.quiet : .primary)
+                                        Text(c[2].isEmpty ? "Empty" : c[2]).foregroundStyle(c[2].isEmpty ? Color.quiet : .primary)
                                     }
                                 }.font(.ui(size: 14))
                             }
@@ -144,8 +144,8 @@ struct EditSheet: View {
             let add = picks.filter { cards.picks.contains($0[0]) }.map { $0[1] }
             if !cards.everything && !add.isEmpty { cards.picks.formUnion(add) } else { cards.plan = nil; cards.refresh() }
             guard let a = store.albums.first(where: { !paths.isDisjoint(with: $0.songs) }) else { return }
-            store.selection = [a.id]
             if !store.visible.contains(where: { $0.id == a.id }) { store.search = ""; store.filter = .artist(a.artist) }
+            store.selection = [a.id]
         }
     }
 }

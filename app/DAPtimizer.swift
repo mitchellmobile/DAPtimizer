@@ -50,6 +50,7 @@ struct Report { let changed, covers: Int; let problems: [String]; let stopped: B
 
 enum Filter: Hashable { case all, needs, ready, attention, skipped, artist(String), newPlaylist, importList, playlist(String), sync, gather, options
     var isPlaylist: Bool { switch self { case .newPlaylist, .importList, .playlist: true; default: false } }
+    var artist: String? { if case .artist(let a) = self { a } else { nil } }
 }
 
 enum Phase { case scanning, idle, working }
@@ -61,8 +62,8 @@ final class Store {
     var library = UserDefaults.standard.string(forKey: "library") { didSet { UserDefaults.standard.set(library, forKey: "library") } }
     var libraryName: String { library.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "" }
     var unavailable: String?  // why the chosen folder can't be used
-    var filter: Filter = .needs
-    var search = ""
+    var filter: Filter = .needs { didSet { if filter != oldValue { keepVisible() } } }
+    var search = "" { didSet { if search != oldValue { keepVisible() } } }
     var selection: Set<String> = []
     var phase: Phase = .scanning
     var progressText = "Opening your library"
@@ -123,6 +124,13 @@ final class Store {
         return base.filter { $0.title.localizedStandardContains(q) || $0.artist.localizedStandardContains(q) }
     }
 
+    /// Lets go of albums that aren't on the page anymore, so the details on the right are never about another artist's album.
+    private func keepVisible() {
+        guard !selection.isEmpty else { return }
+        let shown = Set(visible.map(\.id))
+        if !selection.isSubset(of: shown) { selection.formIntersection(shown) }
+    }
+
     /// Lets the person pick their music folder.
     func chooseLibrary() {
         guard phase != .working else { return }
@@ -174,6 +182,7 @@ final class Store {
                 self.undoFiles = u?["files"] as? Int ?? 0
                 self.undoOlder = u?["older"] as? Bool ?? false
                 self.selection = self.selection.filter { id in found.contains { $0.id == id } }
+                if self.filter.artist != nil { self.keepVisible() }  // an album may have moved to another artist
                 if !self.hasLoaded && self.needs.isEmpty { self.filter = .all }
                 self.hasLoaded = true
             }
@@ -326,7 +335,7 @@ struct WaitingView: View {
             HStack(alignment: .top, spacing: 10) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(Color.amber)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("macOS may be asking for permission").font(.ui(size: 15, weight: .semibold))
+                    Text("macOS may be asking for permission").font(.ui(size: 15))
                     Text("Look for a small window, maybe behind this one. If it asks to let DAPtimizer use your files or a card, click Allow. If there isn't one, a drive or card is just slow to answer.")
                         .font(.ui(size: 14)).foregroundStyle(Color.veil(0.78)).fixedSize(horizontal: false, vertical: true)
                 }
@@ -435,7 +444,7 @@ struct Tile: View {
                 .shadow(color: .shade(hover ? 0.55 : 0.35), radius: hover ? 14 : 7, y: hover ? 8 : 4)
                 .scaleEffect(hover ? 1.02 : 1)
             VStack(alignment: .leading, spacing: 2) {
-                Text(album.title).font(.ui(size: 15, weight: .semibold)).lineLimit(1)
+                Text(album.title).font(.ui(size: 15)).lineLimit(1)
                 Text(album.artist).font(.ui(size: 14)).foregroundStyle(.quiet).lineLimit(1)
             }
         }
@@ -504,7 +513,7 @@ struct Grid: View {
     var welcome: some View {
         VStack(spacing: 16) {
             Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 96, height: 96)
-            Text("Get your music ready for your player").font(.ui(size: 22, weight: .bold))
+            Text("Get your music ready for your player").font(.ui(size: 22))
             Text("Choose the folder that holds your music. DAPtimizer checks it and shows what each album needs. Nothing changes until you optimize.")
                 .foregroundStyle(.quiet).multilineTextAlignment(.center).frame(maxWidth: 380)
             Button("Choose Music Folder") { store.chooseLibrary() }.buttonStyle(WarmButton()).keyboardShortcut(Tour.shared.at == nil ? .defaultAction : nil)
@@ -542,7 +551,7 @@ struct SkippedList: View {
                 Text("These were left as they are.").foregroundStyle(.quiet)
                 ForEach(store.skipped, id: \.self) { s in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(s.path).font(.ui(size: 15, weight: .medium)).textSelection(.enabled)
+                        Text(s.path).font(.ui(size: 15)).textSelection(.enabled)
                         Text(s.reason).font(.ui(size: 14)).foregroundStyle(.quiet)
                     }
                     .padding(12).frame(maxWidth: .infinity, alignment: .leading)
@@ -578,7 +587,7 @@ struct Details: View {
         VStack(alignment: .leading, spacing: 16) {
             Cover(album: a, radius: 14).shadow(color: .shade(0.5), radius: 18, y: 10)
             VStack(alignment: .leading, spacing: 4) {
-                Text(a.title).font(.ui(size: 20, weight: .bold)).textSelection(.enabled)
+                Text(a.title).font(.ui(size: 20)).textSelection(.enabled)
                 Text(a.artist).font(.ui(size: 16)).foregroundStyle(.quiet)
                 Text(plural(a.tracks, "song") + (a.discs > 1 ? ", \(a.discs) discs" : "")).font(.ui(size: 14)).foregroundStyle(.faint)
             }
@@ -588,10 +597,10 @@ struct Details: View {
                 VStack(alignment: .leading, spacing: 8) { FixAlbum(store: store, album: a) }
             }
             if a.changes.isEmpty && a.warnings.isEmpty {
-                Label("Ready for your player", systemImage: "checkmark.circle.fill").foregroundStyle(Color.mint2).font(.ui(size: 15, weight: .medium))
+                Label("Ready for your player", systemImage: "checkmark.circle.fill").foregroundStyle(Color.mint2).font(.ui(size: 15))
             }
             ForEach(a.warnings, id: \.self) { w in
-                Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.coral).font(.ui(size: 14))
+                Label(w, systemImage: "exclamationmark.triangle.fill").foregroundStyle(Color.coral).font(.ui(size: 14, weight: .semibold))
             }
             ForEach(a.changes, id: \.self) { ChangeRow(c: $0) }
             SongTags(album: a, library: store.library, store: store, lists: lists).id([AnyHashable(a), AnyHashable(store.runs)])
@@ -631,7 +640,7 @@ struct Details: View {
                     Cover(album: a).frame(width: 150).rotationEffect(.degrees(Double(i) * 7 - 5)).offset(x: CGFloat(i) * 16 - 14).shadow(radius: 8)
                 }
             }
-            Text(plural(list.count, "album") + " picked").font(.ui(size: 18, weight: .bold))
+            Text(plural(list.count, "album") + " picked").font(.ui(size: 18))
             Text(work.isEmpty ? "All of them are ready" : "\(work.count) need work").foregroundStyle(.quiet)
             Button("Combine into One Album…") { store.combining = Combine(list) }.disabled(store.phase != .idle)
             Button("Edit Details…") { store.changing = Editing(songs: list.flatMap(\.songs)) }.disabled(store.phase != .idle)
@@ -644,66 +653,6 @@ struct Details: View {
     }
 }
 
-// MARK: - Player
-
-/// A row of the sidebar. The other themes mark the open one themselves, since the Mac's own grey hardly shows there.
-struct SideRow: ViewModifier {
-    let filter: Filter, store: Store
-    var count = 0
-    func body(content: Content) -> some View {
-        let on = Look.now != .dark && store.filter == filter
-        content.font(.ui(size: 16, weight: .medium)).labelStyle(SideLabel()).badge(count > 0 ? Text("\(count)").font(.ui(size: 14, weight: .medium)).foregroundStyle(on ? Color.onChosen : .quiet) : nil).foregroundStyle(on ? Color.onChosen : .plain).padding(.vertical, 1).tag(filter)
-            .listRowBackground(on ? Box(7).fill(chosenRow).padding(.horizontal, 10) : nil)
-    }
-}
-struct SideLabel: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 8) { configuration.icon.frame(width: 24); configuration.title } }
-}
-struct SideTitle: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.ui(size: 14, weight: .bold)).foregroundStyle(.quiet) }
-}
-struct PlayerCard: View {
-    @Bindable var store: Store
-    let cards: SyncStore
-    @State private var info = false
-    var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Your DAP").font(.ui(size: 14, weight: .semibold)).foregroundStyle(.quiet)
-                Spacer()
-                Button { info.toggle() } label: { Image(systemName: "info.circle") }.buttonStyle(.plain).foregroundStyle(.quiet).focusEffectDisabled()
-                    .accessibilityLabel("About this DAP's settings")
-                    .popover(isPresented: $info, arrowEdge: .trailing) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(store.player?.name ?? "").font(.headline)
-                            Text(store.player?.note ?? "").fixedSize(horizontal: false, vertical: true)
-                        }.font(.ui(size: 15)).padding(16).frame(width: 270, alignment: .leading)
-                    }
-            }
-            DapMenu(store: store).disabled(cards.copying).spot("player")
-            VStack(alignment: .leading, spacing: 3) {
-                Text(store.covers ? "Covers up to \(store.dap.coverSize) px" : "Covers as in your library").font(.ui(size: 15, weight: .semibold))
-                Text(store.dap.name.contains(store.player?.name ?? "-") ? "\(store.player?.screen ?? "") screen" : store.player?.name ?? "").font(.ui(size: 14)).foregroundStyle(.quiet)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-            Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Music folder").font(.ui(size: 15, weight: .semibold))
-                    Text(store.library == nil ? "None yet" : store.libraryName).font(.ui(size: 14)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                Button("Change") { store.chooseLibrary() }.accessibilityLabel("Change music folder")
-            }.help(store.library ?? "").spot("folder")
-        }
-        .padding(14)
-        .modifier(Panel())
-        .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 8)
-        .disabled(store.phase == .working)
-    }
-}
-
 // MARK: - Window
 
 struct BottomBar: View {
@@ -711,18 +660,18 @@ struct BottomBar: View {
     var body: some View {
         HStack(spacing: 16) {
             if store.phase == .idle && store.albums.isEmpty {
-                Text(store.library == nil ? "Choose a music folder to start" : "No albums to show").font(.ui(size: 16, weight: .semibold))
+                Text(store.library == nil ? "Choose a music folder to start" : "No albums to show").font(.ui(size: 16))
                 Spacer()
             } else if store.phase == .idle {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.needs.isEmpty ? (store.attention.isEmpty ? "Your library is ready" : "\(plural(store.attention.count, "album")) still \(store.attention.count == 1 ? "needs" : "need") attention") : "\(plural(store.needs.count, "album")) to optimize").font(.ui(size: 16, weight: .semibold))
+                    Text(store.needs.isEmpty ? (store.attention.isEmpty ? "Your library is ready" : "\(plural(store.attention.count, "album")) still \(store.attention.count == 1 ? "needs" : "need") attention") : "\(plural(store.needs.count, "album")) to optimize").font(.ui(size: 16))
                     Text("\(store.albums.count - store.needs.count) of \(store.albums.count) done").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
                 if !store.needs.isEmpty { Button(Review.label(store.needs.count)) { store.reviewing = Review(store.needs) }.buttonStyle(WarmButton()) }
             } else {
                 VStack(alignment: .leading, spacing: 7) {
-                    Text(store.stopping ? "Stopping after this song" : store.progressText).font(.ui(size: 15, weight: .medium)).lineLimit(1).monospacedDigit()
+                    Text(store.stopping ? "Stopping after this song" : store.progressText).font(.ui(size: 15)).lineLimit(1).monospacedDigit()
                     Meter(value: store.progress ?? 0.02)
                 }
                 if store.phase == .working {
@@ -743,7 +692,7 @@ struct ReportView: View {
         VStack(spacing: 14) {
             Image(systemName: report.problems.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
                 .font(.ui(size: 46)).foregroundStyle(report.problems.isEmpty ? AnyShapeStyle(Color.mint2) : AnyShapeStyle(Color.amber))
-            Text(report.stopped ? "Stopped" : report.undone ? "Changes undone" : "All done").font(.ui(size: 20, weight: .bold))
+            Text(report.stopped ? "Stopped" : report.undone ? "Changes undone" : "All done").font(.ui(size: 20))
             Text(summary).foregroundStyle(.quiet).multilineTextAlignment(.center)
             if !report.problems.isEmpty {
                 ScrollView {
@@ -764,16 +713,6 @@ struct ReportView: View {
     }
 }
 
-struct ArtistRow: View {
-    let store: Store, lists: PlaylistStore, artist: String
-    var body: some View {
-        let m = Move(songs: store.albums.filter { $0.artist == artist }.flatMap(\.songs), name: artist, from: artist)
-        Text(artist).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            .takesArtist(artist, store).draggable(m.text) { MoveLabel(name: artist) }
-            .contextMenu { AddToPlaylist(store: store, lists: lists, songs: m.songs); ChangeArtist(store: store, move: m) }
-    }
-}
-
 struct Main: View {
     @Bindable var store: Store
     @Bindable var lists: PlaylistStore
@@ -784,41 +723,7 @@ struct Main: View {
 
     var split: some View {
         NavigationSplitView {
-            VStack(spacing: 0) {
-            PlayerCard(store: store, cards: cards)
-            List(selection: Binding(get: { store.filter }, set: { if let f = $0 { store.filter = f } })) {
-                Section(header: SideTitle("Library")) {
-                    Label("Needs work", systemImage: "wand.and.stars").modifier(SideRow(filter: Filter.needs, store: store, count: store.needs.count))
-                    Label("Ready", systemImage: "checkmark.circle").modifier(SideRow(filter: Filter.ready, store: store, count: store.ready.count))
-                    if !store.attention.isEmpty { Label("Needs attention", systemImage: "exclamationmark.triangle").modifier(SideRow(filter: Filter.attention, store: store, count: store.attention.count)) }
-                    if !store.skipped.isEmpty { Label("Not included", systemImage: "minus.circle").modifier(SideRow(filter: Filter.skipped, store: store, count: store.skipped.count)) }
-                    Label("All albums", systemImage: "square.grid.2x2").modifier(SideRow(filter: Filter.all, store: store, count: store.albums.count))
-                    Label("Gather music", systemImage: "tray.and.arrow.down").modifier(SideRow(filter: Filter.gather, store: store)).help("Find music in different places and copy it into one folder")
-                    Label("Optimization settings", systemImage: "slider.horizontal.3").modifier(SideRow(filter: Filter.options, store: store)).help("What optimizing does to covers, artist names, volume and tags")
-                }
-                if store.library != nil {
-                    Section(header: SideTitle("Player")) { Label("Sync", systemImage: "arrow.triangle.2.circlepath").modifier(SideRow(filter: Filter.sync, store: store)) }
-                    Section(header: SideTitle("Playlists")) {
-                        Label("New playlist", systemImage: "plus.square").modifier(TakesSongs(filter: .newPlaylist, store: store, lists: lists)).modifier(SideRow(filter: Filter.newPlaylist, store: store, count: lists.drafts[.newPlaylist]?.entries.count ?? 0))
-                        Label("Import a list", systemImage: "square.and.arrow.down").modifier(SideRow(filter: Filter.importList, store: store))
-                        ForEach(lists.saved) { l in
-                            Label(l.name, systemImage: "music.note.list").modifier(TakesSongs(filter: .playlist(l.file), store: store, lists: lists)).modifier(SideRow(filter: Filter.playlist(l.file), store: store, count: l.paths.count)).help(l.file)
-                                .contextMenu {
-                                    Button("Sync to Player") { sendToPlayer(l, store, lists, cards) }
-                                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (store.library ?? "") + "/" + l.file)]) }
-                                    Button("Move to Trash") { if store.filter == .playlist(l.file) { store.filter = .newPlaylist }; lists.trash(l) }
-                                }
-                        }
-                    }
-                }
-                artistRows
-            }
-            .font(.ui(size: 16, weight: .medium)).foregroundStyle(Color.plain)
-            .scrollContentBackground(Look.now == .dark ? .automatic : .hidden)
-            .spot("sidebar")
-            .clipped()  // the list scrolls below the card, never under it
-            }
-            .background { if Look.retro { slate.ignoresSafeArea() } else if Look.bright { sideColor.ignoresSafeArea() } }
+            Sidebar(store: store, lists: lists, cards: cards)
             .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } detail: {
             Group {
@@ -831,10 +736,14 @@ struct Main: View {
                 } else if store.filter.isPlaylist {
                     PlaylistPage(store: store, p: lists, cards: cards).spot("page")
                 } else {
+                    let artist = store.filter.artist.flatMap { store.artists.contains($0) ? $0 : nil }
                     HStack(spacing: 0) {
-                        Grid(store: store, lists: lists).frame(minWidth: 380, maxWidth: .infinity).spot("albums")
-                        Divider()
-                        Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)
+                        if let artist { ArtistPage(store: store, lists: lists, name: artist).id(artist).frame(minWidth: 340, maxWidth: .infinity) }
+                        else { Grid(store: store, lists: lists).frame(minWidth: 380, maxWidth: .infinity).spot("albums") }
+                        if artist == nil || !store.selected.isEmpty {
+                            Divider()
+                            Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)
+                        }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(store: store).spot("bar") }
                 }
@@ -915,10 +824,6 @@ struct Main: View {
         } message: { Text(store.error ?? "") }
     }
 
-    var artistRows: some View {
-        Section(header: SideTitle("Artists")) { ForEach(store.artists, id: \.self) { ArtistRow(store: store, lists: lists, artist: $0).modifier(SideRow(filter: .artist($0), store: store)) } }
-    }
-
     var when: String {
         let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH.mm.ss"
         guard let d = store.undoDate.flatMap(f.date(from:)) else { return "the last run" }
@@ -926,7 +831,7 @@ struct Main: View {
     }
     var title: String {
         switch store.filter {
-        case .all: "All albums"; case .needs: "Needs work"; case .ready: "Ready"; case .attention: "Needs attention"; case .skipped: "Not included"; case .artist(let a): a
+        case .all: "All albums"; case .needs: "Needs work"; case .ready: "Ready"; case .attention: "Needs attention"; case .skipped: "Not included"; case .artist: "Artist"
         case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync"; case .gather: "Gather music"; case .options: "Optimization settings"
         case .playlist(let f): lists.saved.first { $0.file == f }?.name ?? "Playlist"
         }

@@ -228,22 +228,6 @@ struct CoverSizeBox: View {
     }
 }
 
-// MARK: - The menu at the top left
-
-struct DapMenu: View {
-    let store: Store
-    var body: some View {
-        let all = Daps.shared
-        Menu {
-            Picker("Your DAPs", selection: Binding(get: { all.current }, set: { all.load($0) })) { ForEach(all.list) { Text($0.name).tag($0.id) } }.pickerStyle(.inline)
-            Divider()
-            Button("Add a DAP…") { store.editing = store.newDap() }
-            Button("Edit \(all.dap.name)…") { store.editing = all.dap }
-        } label: { Text(all.dap.name).frame(maxWidth: .infinity, alignment: .leading) }
-            .controlSize(.large).accessibilityLabel("Your DAP, \(all.dap.name)")
-    }
-}
-
 // MARK: - Adding and changing one
 
 struct DapSheet: View {
@@ -266,7 +250,7 @@ struct DapSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(new ? "Add a DAP" : "Edit your DAP").font(.ui(size: 19, weight: .bold))
+                Text(new ? "Add a DAP" : "Edit your DAP").font(.ui(size: 19))
                 Text("Songs are fitted to each DAP as they're copied to it. Your library stays the same when you load another one.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             SwiftUI.Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
@@ -356,7 +340,7 @@ struct WhoseCard: View {
         let all = Daps.shared, (likely, why) = all.guess(card)
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Which DAP is \(card.name) for?").font(.ui(size: 19, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+                Text("Which DAP is \(card.name) for?").font(.ui(size: 19)).fixedSize(horizontal: false, vertical: true)
                 Text("The app remembers it, and loads that DAP whenever you connect this card. It also puts a small file on the card, DAPtimizer.txt, that says whose it is. No music is copied yet.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             if let why {
@@ -367,9 +351,9 @@ struct WhoseCard: View {
                     Button { cards.claim(card, for: d.id); dismiss() } label: {
                         HStack(spacing: 12) {
                             Image(systemName: "headphones").foregroundStyle(Color.amber)
-                            VStack(alignment: .leading, spacing: 1) { Text(d.name).font(.ui(size: 15, weight: .medium)); Text(d.player?.name ?? "").font(.ui(size: 14)).foregroundStyle(.quiet) }
+                            VStack(alignment: .leading, spacing: 1) { Text(d.name).font(.ui(size: 15)); Text(d.player?.name ?? "").font(.ui(size: 14)).foregroundStyle(.quiet) }
                             Spacer()
-                            if d.id == likely?.id { Text("Most likely").font(.ui(size: 13.5, weight: .medium)).foregroundStyle(Color.amber) }
+                            if d.id == likely?.id { Text("Most likely").font(.ui(size: 13.5)).foregroundStyle(Color.amber) }
                             Image(systemName: "chevron.right").foregroundStyle(.quiet)
                         }.padding(12).background(Color.veil(0.06), in: Box(10)).contentShape(Rectangle())
                     }.buttonStyle(.plain)

@@ -26,14 +26,14 @@ struct CoverSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
-                Text("Choose a cover").font(.ui(size: 19, weight: .bold))
+                Text("Choose a cover").font(.ui(size: 19))
                 Text("\(album.title) by \(album.artist)").foregroundStyle(.quiet).lineLimit(1)
             }
             HStack(alignment: .top, spacing: 20) {
                 VStack(alignment: .leading, spacing: 8) {
                     Cover(album: album, picture: preview, radius: 12).frame(width: 190, height: 190)
                         .overlay { if over { Box(12).strokeBorder(Color.amber, lineWidth: 3) } }
-                    Text(preview == nil ? (album.thumb == nil || album.nocover ? "No cover yet" : album.changes.contains { $0.title == "Add this cover" } ? "Found online" : "The cover now") : "Your new cover").font(.ui(size: 15, weight: .semibold))
+                    Text(preview == nil ? (album.thumb == nil || album.nocover ? "No cover yet" : album.changes.contains { $0.title == "Add this cover" } ? "Found online" : "The cover now") : "Your new cover").font(.ui(size: 15))
                     Text(file?.lastPathComponent ?? picked.map { "\($0.album), from \($0.site)" } ?? "Pick one on the right, or use a picture of your own.")
                         .font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
                     Button("Use My Own Picture…") { open() }.padding(.top, 4)
@@ -72,7 +72,7 @@ struct CoverSheet: View {
                 if looking { ProgressView().controlSize(.small); Text("Looking on Apple Music and Deezer").foregroundStyle(.quiet) }
                 else if asked {
                     Image(systemName: "photo.on.rectangle.angled").font(.ui(size: 32, weight: .light)).foregroundStyle(.faint)
-                    Text("No covers found").font(.ui(size: 16, weight: .semibold))
+                    Text("No covers found").font(.ui(size: 16))
                     Text("Try fewer words, or use a picture of your own.").foregroundStyle(.quiet)
                 }
             }
@@ -85,7 +85,7 @@ struct CoverSheet: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Cover(album: album, picture: Covers.image(c.thumb), radius: 8)
                                     .overlay { if on { Box(10).strokeBorder(Color.amber, lineWidth: 3).padding(-3) } }
-                                Text(c.album).font(.ui(size: 13.5, weight: .semibold)).lineLimit(2).multilineTextAlignment(.leading)
+                                Text(c.album).font(.ui(size: 13.5)).lineLimit(2).multilineTextAlignment(.leading)
                                 Text(c.artist).font(.ui(size: 13)).foregroundStyle(.quiet).lineLimit(1)
                             }.frame(maxHeight: .infinity, alignment: .top).contentShape(Rectangle())
                         }
@@ -185,14 +185,14 @@ struct CombineSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text(c.albums.count > 1 ? "Combine \(c.albums.count) discs into one album" : "Make \(c.title) one disc").font(.ui(size: 19, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            Text(c.albums.count > 1 ? "Combine \(c.albums.count) discs into one album" : "Make \(c.title) one disc").font(.ui(size: 19)).fixedSize(horizontal: false, vertical: true)
             if c.albums.count > 1 {
                 VStack(spacing: 0) {
                     ForEach(Array(c.albums.enumerated()), id: \.element.id) { i, a in
                         HStack(spacing: 12) {
-                            Text("\(i + 1)").font(.ui(size: 16, weight: .bold)).monospacedDigit().foregroundStyle(Color.amber).frame(width: 20)
+                            Text("\(i + 1)").font(.ui(size: 16)).monospacedDigit().foregroundStyle(Color.amber).frame(width: 20)
                             Cover(album: a, radius: 5).frame(width: 40, height: 40)
-                            VStack(alignment: .leading, spacing: 1) { Text(a.title).font(.ui(size: 15, weight: .medium)).lineLimit(1); Text(plural(a.tracks, "song")).font(.ui(size: 14)).foregroundStyle(.quiet) }
+                            VStack(alignment: .leading, spacing: 1) { Text(a.title).font(.ui(size: 15)).lineLimit(1); Text(plural(a.tracks, "song")).font(.ui(size: 14)).foregroundStyle(.quiet) }
                             Spacer()
                             Button { c.albums.swapAt(i, i - 1) } label: { Image(systemName: "chevron.up") }.disabled(i == 0).accessibilityLabel("Move \(a.title) up")
                             Button { c.albums.swapAt(i, i + 1) } label: { Image(systemName: "chevron.down") }.disabled(i == c.albums.count - 1).accessibilityLabel("Move \(a.title) down")
@@ -233,8 +233,8 @@ struct CombineSheet: View {
             await lists.load(store.library)
             if !cards.everything && !cards.picks.isDisjoint(with: old) { cards.picks.insert(new) } else { cards.plan = nil; cards.refresh() }
             guard let a = store.albums.first(where: { !paths.isDisjoint(with: $0.songs) }) else { return }
-            store.selection = [a.id]
             if !store.visible.contains(where: { $0.id == a.id }) { store.search = ""; store.filter = .artist(a.artist) }
+            store.selection = [a.id]
         }
     }
 }
@@ -248,7 +248,7 @@ struct Choice: View {
             HStack(alignment: .firstTextBaseline, spacing: 9) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").foregroundStyle(on ? Color.amber : .quiet)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(.ui(size: 15, weight: .medium))
+                    Text(title).font(.ui(size: 15))
                     Text(note).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
@@ -281,14 +281,14 @@ struct ChangeRow: View {
     let c: Change
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: icon(c.kind)).font(.ui(size: 14, weight: .semibold)).foregroundStyle(Color.amber)
+            Image(systemName: icon(c.kind)).font(.ui(size: 14)).foregroundStyle(Color.amber)
                 .frame(width: 28, height: 28).background(Color.amber.opacity(0.14), in: Box(8))
             VStack(alignment: .leading, spacing: 2) {
                 if c.kind == "artist" {
                     Text(c.title).font(.ui(size: 14)).strikethrough().foregroundStyle(.quiet)
-                    Text(c.detail).font(.ui(size: 15, weight: .medium))
+                    Text(c.detail).font(.ui(size: 15))
                 } else {
-                    Text(c.title).font(.ui(size: 15, weight: .medium))
+                    Text(c.title).font(.ui(size: 15))
                     Text(c.detail).font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
             }
@@ -308,7 +308,7 @@ struct ReviewSheet: View {
     var body: some View {
         let l = albums
         VStack(alignment: .leading, spacing: 16) {
-            Text("Changes for \(plural(l.count, "album"))").font(.ui(size: 19, weight: .bold))
+            Text("Changes for \(plural(l.count, "album"))").font(.ui(size: 19))
             VStack(alignment: .leading, spacing: 6) {
                 ForEach(Self.kinds, id: \.0) { kind, name in
                     let n = l.filter { $0.changes.contains { $0.kind == kind } }.count
@@ -322,7 +322,7 @@ struct ReviewSheet: View {
                             Cover(album: a, radius: 6).frame(width: 56, height: 56)
                             VStack(alignment: .leading, spacing: 10) {
                                 VStack(alignment: .leading, spacing: 1) {
-                                    Text(a.title).font(.ui(size: 16, weight: .semibold))
+                                    Text(a.title).font(.ui(size: 16))
                                     Text(a.artist).font(.ui(size: 14)).foregroundStyle(.quiet)
                                 }
                                 ForEach(a.changes, id: \.self) { ChangeRow(c: $0) }
@@ -371,7 +371,7 @@ struct OptimizePage: View {
             ScrollView { form }
             HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(store.phase == .idle ? (store.needs.isEmpty ? "Nothing to optimize with these settings" : "\(plural(store.needs.count, "album")) to optimize with these settings") : store.progressText).font(.ui(size: 16, weight: .semibold)).lineLimit(1)
+                    Text(store.phase == .idle ? (store.needs.isEmpty ? "Nothing to optimize with these settings" : "\(plural(store.needs.count, "album")) to optimize with these settings") : store.progressText).font(.ui(size: 16)).lineLimit(1)
                     Text(store.daps.list.count > 1 ? "For your \(store.daps.list.count) DAPs" : "For \(store.dap.name)").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
@@ -441,14 +441,14 @@ struct OptimizePage: View {
 
     func part(_ title: String, _ note: String, @ViewBuilder _ more: () -> some View) -> some View {
         HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) { Text(title).font(.ui(size: 20, weight: .bold)); Text(note).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true) }
+            VStack(alignment: .leading, spacing: 2) { Text(title).font(.ui(size: 20)); Text(note).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true) }
             Spacer(minLength: 16)
             more()
         }
     }
     func words(_ title: String, _ note: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(.ui(size: 15, weight: .medium))
+            Text(title).font(.ui(size: 15))
             Text(note).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -457,7 +457,7 @@ struct OptimizePage: View {
     }
     func card(_ title: String, _ symbol: String, @ViewBuilder _ content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(title, systemImage: symbol).font(.ui(size: 17, weight: .bold))
+            Label(title, systemImage: symbol).font(.ui(size: 17))
             VStack(alignment: .leading, spacing: 12, content: content).padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Color.veil(0.05), in: Box(12)).overlay(Box(12).strokeBorder(Color.veil(0.08)))
         }.disabled(store.phase == .working)
     }

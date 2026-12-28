@@ -23,7 +23,7 @@ struct Move: Codable, Identifiable {
 struct MoveLabel: View {
     let name: String
     var icon = "music.mic"
-    var body: some View { Label(name, systemImage: icon).font(.ui(size: 14, weight: .medium)).padding(.horizontal, 10).padding(.vertical, 6).background(Color.amber.opacity(0.9), in: Pill()).foregroundStyle(Color.onWarm) }
+    var body: some View { Label(name, systemImage: icon).font(.ui(size: 14)).padding(.horizontal, 10).padding(.vertical, 6).background(Color.amber.opacity(0.9), in: Pill()).foregroundStyle(Color.onWarm) }
 }
 
 struct ChangeArtist: View {
@@ -56,7 +56,7 @@ struct MoveSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(move.to.map { "Move \(move.name) to \($0)?" } ?? "Change the artist of \(move.name)").font(.ui(size: 17, weight: .bold)).fixedSize(horizontal: false, vertical: true)
+            Text(move.to.map { "Move \(move.name) to \($0)?" } ?? "Change the artist of \(move.name)").font(.ui(size: 17)).fixedSize(horizontal: false, vertical: true)
             if move.to == nil {
                 TextField("Artist", text: $name).textFieldStyle(.roundedBorder)
                 ForEach(known, id: \.self) { a in Button(a) { name = a }.buttonStyle(.link) }

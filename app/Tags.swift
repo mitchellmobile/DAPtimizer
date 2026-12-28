@@ -27,7 +27,7 @@ struct SongTags: View {
         VStack(alignment: .leading, spacing: 10) {
             Divider()
             HStack {
-                Text("Songs and tags").font(.ui(size: 15, weight: .semibold))
+                Text("Songs and tags").font(.ui(size: 15))
                 Spacer()
                 if !songs.isEmpty {
                     Button(open.isEmpty ? "Show All" : "Hide All") { showAll = open.isEmpty; open = showAll ? Set(songs.map(\.id)) : [] }.controlSize(.small)
@@ -37,7 +37,7 @@ struct SongTags: View {
             else if let error { Text(error).font(.ui(size: 14)).foregroundStyle(.quiet) }
             else {
                 let odd = songs.filter { !$0.notes.isEmpty }.count
-                if odd > 0 { Label("\(plural(odd, "song")) to look at", systemImage: "exclamationmark.triangle.fill").font(.ui(size: 14, weight: .medium)).foregroundStyle(Color.amber) }
+                if odd > 0 { Label("\(plural(odd, "song")) to look at", systemImage: "exclamationmark.triangle.fill").font(.ui(size: 14)).foregroundStyle(Color.amber) }
                 LazyVStack(alignment: .leading, spacing: 2) { ForEach(songs) { song($0) } }
             }
         }
@@ -72,7 +72,7 @@ struct SongTags: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(s.track > 0 ? (s.disc > 1 || album.discs > 1 ? "\(max(1, s.disc))-\(s.track)" : "\(s.track)") : "–").foregroundStyle(.quiet).monospacedDigit().frame(minWidth: 18, alignment: .trailing)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(s.title.isEmpty ? s.file : s.title).fontWeight(.medium).multilineTextAlignment(.leading)
+                        Text(s.title.isEmpty ? s.file : s.title).multilineTextAlignment(.leading)
                         if !isOpen { Text(s.value("Artist")).font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(1) }
                     }
                     Spacer(minLength: 4)
@@ -84,7 +84,7 @@ struct SongTags: View {
             .contextMenu { AddToPlaylist(store: store, lists: lists, songs: [s.path]); Button("Edit Details…") { edit(s) }.disabled(store.phase != .idle) }
             .draggable(one(s).text) { MoveLabel(name: s.title.isEmpty ? s.file : s.title, icon: "music.note") }
             if isOpen {
-                ForEach(s.notes, id: \.self) { Text($0).font(.ui(size: 13.5, weight: .medium)).foregroundStyle(Color.amber) }
+                ForEach(s.notes, id: \.self) { Text($0).font(.ui(size: 13.5, weight: .semibold)).foregroundStyle(Color.amber) }
                 SwiftUI.Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
                     ForEach(s.tags, id: \.first) { line($0) }
                     GridRow { name("File"); Text(s.file).textSelection(.enabled) }
