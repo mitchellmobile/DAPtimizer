@@ -389,7 +389,7 @@ def put(library, req):
             shutil.rmtree(helper, ignore_errors=True)
             itself = None
     host.flush()
-    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["itself" if itself else "steps"], itself=bool(itself), buttons=bool(parts))
+    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["itself" if itself else "steps"], menu=way["steps"], itself=bool(itself), buttons=bool(parts))
 
 
 def main():

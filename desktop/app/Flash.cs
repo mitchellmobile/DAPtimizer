@@ -34,7 +34,7 @@ public static class Flash
         var player = dap.Player; var now = dap.Format?.Id ?? "";
         var choice = all.Choices.FirstOrDefault(c => c.Id != now) ?? all.Choices[0];
         FirmwareFile? file = null; FirmwareDrive[] drives = []; string? drive = null, busy = null, wrong = null, steps = null, installed = null;
-        double? part = null; bool mine = false, open = true, looking = false; string[] replace = []; bool confirm = false, itself = false, ejected = false; FirmwarePage[] pages = [], others = []; int? page = null;  // the picture guide, the one for the buttons when the player should do it by itself, and the page that's open
+        double? part = null; bool mine = false, open = true, looking = false; string[] replace = []; bool confirm = false, itself = false, ejected = false; string menu = ""; FirmwarePage[] pages = [], others = []; int? page = null;  // the picture guide, the one for the buttons when the player should do it by itself, and the page that's open
         var body = new StackPanel { Spacing = 14 }; var foot = new Border(); Action done = () => { };
 
         FirmwareWay? Way() => choice.Way(now);
@@ -73,7 +73,7 @@ public static class Flash
                 wrong = await Run("put", new { model = player.Id, choice = choice.Id, now, file = file.Path, sha = file.Sha, card = to.Path, id = to.Id, replace }, e =>
                 {
                     if (e.Str("type") == "there") there = e.Strs("files");
-                    if (e.Str("type") == "copied") { steps = e.Str("steps"); itself = e.TryGetProperty("itself", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.True; others = e.TryGetProperty("buttons", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.True ? all.Buttons ?? [] : []; pages = itself ? all.Alone ?? [] : others; if (!itself) others = []; page = pages.Length == 0 ? null : 0; }
+                    if (e.Str("type") == "copied") { steps = e.Str("steps"); menu = e.Str("menu"); itself = e.TryGetProperty("itself", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.True; others = e.TryGetProperty("buttons", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.True ? all.Buttons ?? [] : []; pages = itself ? all.Alone ?? [] : others; if (!itself) others = []; page = pages.Length == 0 ? null : 0; }
                 });
             }
             finally { Copying = false; Computer.StayAwake(false); busy = null; stop = null; }
@@ -99,7 +99,7 @@ public static class Flash
                 body.Children.Add(new Border { Background = Fill, CornerRadius = R(12), Padding = new(18), MinHeight = 362, Child = new Grid { ColumnDefinitions = new("180,*"), ColumnSpacing = 24 }.With(Picture(p.Picture),
                     Col(10, Text($"Step {n + 1} of {pages.Length}", 12, Soft), Text(p.Title, 18, wrap: true), Text(p.Text, 13.5, wrap: true),
                         Row(10, n > 0 ? Button("Back", () => { page = n - 1; Fresh(); }) : null, n < pages.Length - 1 ? Button("Next", () => { page = n + 1; Fresh(); }, "warm") : null)).Middle_().In(1)) });
-                body.Children.Add(Row(10, others.Length == 0 ? Button("Use the Menu Instead", () => { page = null; Fresh(); }, "small") : Button("Use the Buttons", () => { pages = others; others = []; page = 0; Fresh(); }, "small"), Button("If something goes wrong", () => Web(all.Help), "small")));
+                body.Children.Add(Row(10, others.Length == 0 ? Button("Use the Menu Instead", () => { page = null; Fresh(); }, "small") : Button("Use the Buttons", () => { pages = others; others = []; page = 0; itself = false; steps = menu; Fresh(); }, "small"), Button("If something goes wrong", () => Web(all.Help), "small")));
                 if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
                 foot.Child = Wide(new Panel(), ejected ? null : Button("Eject", Eject).If(free), Button("Not Yet", () => done()), Button("It's Installed", () => { installed = choice.Id; done(); }, "warm"));
                 return;

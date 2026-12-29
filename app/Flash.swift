@@ -44,7 +44,8 @@ final class Flasher {
     private(set) var ejected = false
     private(set) var pages: [Firmwares.Page] = []  // the picture guide that's shown
     private(set) var others: [Firmwares.Page] = []  // the one for the buttons, when the player should install it by itself
-    func useButtons() { pages = others; others = []; page = 0 }
+    private var menu: String?          // how to start it from the player's menu
+    func useButtons() { pages = others; others = []; page = 0; itself = false; steps = menu ?? steps }
     var page: Int?                     // the page of the picture guide that's open
     var wrong: String?
     @ObservationIgnored private var stdin: FileHandle?
@@ -118,7 +119,7 @@ final class Flasher {
         var there: [String]?, said: String?, alone = false, buttons = false
         wrong = await run("put", ["file": file.path, "sha": file.sha, "card": to.path, "id": to.id, "replace": replace]) { e in
             if e["type"] as? String == "there" { there = e["files"] as? [String] }
-            if e["type"] as? String == "copied" { said = e["steps"] as? String; alone = e["itself"] as? Bool ?? false; buttons = e["buttons"] as? Bool ?? false }
+            if e["type"] as? String == "copied" { said = e["steps"] as? String; menu = e["menu"] as? String; alone = e["itself"] as? Bool ?? false; buttons = e["buttons"] as? Bool ?? false }
         }
         ProcessInfo.processInfo.endActivity(awake)
         if said != nil {

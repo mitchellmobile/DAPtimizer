@@ -21,7 +21,11 @@ async Task Click(Control? c, string name, RawInputModifiers m = 0, MouseButton b
     if (c == null) { Ok(false, "no control " + name); return; }
     if (!c.IsEffectivelyEnabled) Ok(false, name + " is disabled");
     c.BringIntoView(); await Task.Delay(60);
-    var p = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), w)!.Value;
+    if (c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), w) is not { } p)  // the page was made again meanwhile
+    {
+        if (Find(name) is not { } again || again.TranslatePoint(new(again.Bounds.Width / 2, again.Bounds.Height / 2), w) is not { } q) { Ok(false, name + " is gone"); return; }
+        p = q;
+    }
     w.MouseMove(p, m); w.MouseDown(p, b, m); w.MouseUp(p, b, m); await Task.Delay(250);
 }
 async Task Main_()
@@ -133,7 +137,7 @@ async Task FirmwarePart(string card)
     await Press("Install It"); await Wait(() => Says("already a firmware file"), "the other file"); await Press("Install It"); await Wait(() => Find("It's Installed") != null, "copying", 60); await Wait(() => Find("Eject") is null or { IsEffectivelyEnabled: true }, "ejecting");
     Ok(Says("The player does the rest") && File.Exists(Path.Combine(card, ".daptimizer", "q2app")), "the helper is on the card");
     for (var i = 1; i <= 4; i++) { Ok(Says($"Step {i} of 4"), $"by itself, page {i}"); await Shot($"firmware by itself {i}"); if (i < 4) await Press("Next"); }
-    await Press("Use the Buttons"); Ok(Says("Step 1 of 5") && Find("Use the Menu Instead") != null, "the buttons are there if it doesn't start"); await Press("Not Yet"); await Task.Delay(300);
+    await Press("Use the Buttons"); Ok(Says("Step 1 of 5") && Find("Use the Menu Instead") != null, "the buttons are there if it doesn't start"); await Press("Use the Menu Instead"); Ok(Says("TF card update") && Says("Now install it on the player"), "and so is the menu"); await Press("Not Yet"); await Task.Delay(300);
     await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Shanling's own", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
     Daps.Now = Daps.Now with { Model = "echo-mini", Firmware = "" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Task.Delay(200); Ok(Find("Firmware") == null, "players without a firmware to install don't offer it");
 }
