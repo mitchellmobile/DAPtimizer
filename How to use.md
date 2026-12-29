@@ -61,7 +61,7 @@ Sizes come from each player's screen, because Shanling doesn't publish a cover l
 
 ## Installing another firmware
 
-You can put custom firmware on some players, and go back to the maker's own. The app downloads the firmware, checks it, copies it over and ejects the drive. A Q2 that already runs Q2 Pod then installs it by itself. On other players, you start the update on the player.
+You can put custom firmware on some players, and go back to the maker's own. Click **Flash**, and the app downloads the firmware, checks it, copies it over and ejects the drive. Then you start the update on the player.
 
 | Player | Custom firmware | The maker's own |
 |---|---|---|
@@ -71,38 +71,32 @@ You can put custom firmware on some players, and go back to the maker's own. The
 
 **Before you start:** charge the player and back up its card. If an update is interrupted, the player may not start any more. The player's maker doesn't support custom firmware.
 
-1. Open the menu at the top left and choose **Install firmware**. You can also choose **Edit**, then **Install Firmware**.
-2. Under **On it now**, pick what the player runs today. On the DAP Neo, this decides where the file goes.
-3. Under **Install**, pick the firmware you want.
-4. Click **Download**. For the maker's own firmware, click **Open Its Page**, download it there, then click **Choose the File**. You don't have to unzip it.
-5. Connect the player or its card. On a DAP Neo with Fosi's firmware, connect the player itself: it shows up as a drive named DAP Sys.
-6. Click **Copy to the Drive**, read the question and click **Copy It**. On a Q2 with Q2 Pod, the buttons say **Install** and **Install It**.
-7. Follow the steps the app shows. On a Q2 with Q2 Pod, unplug the player and wait.
-8. When the player has started again, click **It's Installed**. The app then saves playlists the way that firmware reads them.
+**On a Q2**
 
-- **How the Q2 does it by itself:** along with the firmware, the app puts a small helper in a hidden folder on the card, `.daptimizer`. Q2 Pod 2.0.0 or later starts it when the player is unplugged, or when it's turned on with the card in it, as long as it's awake and connected to Wi-Fi. The helper removes itself, checks the firmware again, notes each step in `.daptimizer-log` on the card, and runs the same commands as Q2 Pod's own developer tool. It doesn't open the player to your network. It needs at least 16% battery.
-- **What to do on the Q2:** the app shows each step with a picture. Unplug the Q2, wake it, connect it to a Wi-Fi network, and wait. Turning Wi-Fi on isn't enough, because Q2 Pod starts the helper when the connection is made. The network doesn't need internet: the firmware is already on the card. Without a Wi-Fi network, use the buttons. It restarts by itself, updates, and restarts again.
-- **If the Q2 does nothing,** wake it first, because it can't start with its screen dark. If it still does nothing, it may not be connected to Wi-Fi, its battery may be low, or its Q2 Pod older than 2.0.0. A new `q2-crash.log` on the card isn't a fault: Q2 Pod writes it when something else restarts the player. Click **Use the Buttons** for the steps below.
-- **A Q2 with Shanling's own firmware** can't start an update by itself. The app shows you which buttons to press, with a picture for each step.
+1. Plug in the Q2 with its memory card in it.
+2. Open the menu at the top left and choose **Install firmware**.
+3. Click **Flash**. Wait until the app says that the card is ejected.
+4. Unplug the Q2 and turn it off. Then hold « (the left side of the wheel) and the centre button together until the screen lights up. The app shows a picture of the two buttons.
+5. The Q2 installs the firmware by itself and restarts. Leave the card in, and don't turn it off until it's done.
+6. Click **It's Installed**. The app then saves playlists the way that firmware reads them.
 
-**Installing with the Q2's buttons**
+If the Q2 starts as usual instead, turn it off and try again, pressing « first. This works with either firmware, and also if the Q2 doesn't start any more. You can also start the update from the player's menu, under **System settings**, **System Update**, **TF card update**.
 
-This works with either firmware, and also if the Q2 doesn't start any more. The app puts the unpacked firmware on the card, in a folder named `recovery-update`.
+**On other players**
 
-1. Unplug the Q2 and leave the card in.
-2. Turn it off: hold the centre button until it asks to shut down, then confirm.
-3. Press the left side of the wheel, marked «, and keep holding it.
-4. Still holding it, hold the centre button too. When the screen lights up, let go of both.
-5. Wait. The update starts by itself, and the Q2 restarts when it's done.
+**Flash** works the same way. On an M1 Plus, you then start the update from the player's menu. On a DAP Neo, pick what it runs today under **On it now**, because that decides where the file goes and how the update starts. With Fosi's firmware, connect the player itself: it shows up as a drive named DAP Sys. The app shows the steps for your player.
 
-If you'd rather use the player's menu, choose **System settings**, **System Update**, **TF card update**. The app puts the file for that on the card too.
+**Going back to the maker's own firmware**
 
+Under **Install**, pick the maker's own. Click **Open Its Page**, download the firmware there, and click **Choose the File**. You don't have to unzip it. Then click **Flash**.
+
+- **If a sync is running,** Flash waits until it's done.
 - **Wrong files are refused.** Shanling's updates say which player they're for, so the app won't copy an M1 Plus update to a Q2. It also won't use a damaged file, or a card that belongs to another DAP. If a file doesn't say which player it's for, the app tells you and asks you to confirm where you got it.
-- **Your music isn't touched.** If there's already a firmware file on the card, the app asks before it replaces it.
+- **Your music isn't touched.** An older firmware file on the card is replaced, so the player can't take the wrong one. On a DAP Neo, the app asks first, because an `.img` file may be something else.
 - **kanofw on a DAP Neo** can't be replaced from here. Go back to Fosi's own firmware first, with the steps on kanofw's page.
 - **If the player doesn't start,** click **If something goes wrong** for its recovery steps.
 
-Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons, and both were installed over Q2 Pod by the player itself. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
+Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
 
 ## Optimization settings
 

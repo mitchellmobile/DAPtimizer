@@ -116,29 +116,20 @@ async Task FirmwarePart(string card)
     bool Says(string t) => All().OfType<TextBlock>().Any(x => (x.Text ?? "").Contains(t)); ComboBox? Box(string n) => All().OfType<ComboBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == n);
     async Task Choose(string box, string what) { var b = Box(box)!; b.SelectedItem = b.Items.Cast<object>().First(x => x.ToString() == what); await Task.Delay(400); }
     if (Find("Not Now") != null) await Press("Not Now");
+    var gone = card + " away"; Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", gone);
     Daps.Now = Daps.Now with { Firmware = "q2-stock" }; App.Changed(); await Task.Delay(300);
     await Press("Your DAP"); await Shot("firmware in the menu"); await Press("Firmware"); await Task.Delay(400);
-    Ok(Box("On it now")?.SelectedItem?.ToString() == "Shanling's own" && Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it suggests the other firmware"); await Shot("firmware");
-    await Choose("Install", "Shanling's own"); Ok(Find("Download") == null, "Shanling's own comes from its page"); await Shot("firmware from a page"); await Choose("Install", "Q2 Pod");
-    var gone = card + " away"; Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", gone);
-    await Press("Download"); await Task.Delay(500); await Shot("firmware downloading"); await Wait(() => Says("is ready and checked"), "the download", 90); await Wait(() => Find("Look Again") != null, "the drives");
-    Ok(Says("Connect your Q2") && Find("Copy to the Drive\u2026")?.IsEffectivelyEnabled == false, "without a card it asks for one"); await Shot("firmware ready");
-    Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", card); await Press("Look Again"); await Wait(() => Box("Copy it to") != null, "the card"); File.WriteAllText(Path.Combine(card, "update.bin"), "old");
-    await Press("Copy to the Drive\u2026"); Ok(Says("nothing is installed until") && !File.Exists(Path.Combine(card, "update.tar")), "it asks before it copies"); await Shot("firmware question");
-    await Press("Copy It"); await Wait(() => Says("already a firmware file"), "the other file"); Ok(Says("update.bin") && !File.Exists(Path.Combine(card, "update.tar")), "another firmware on the card is asked about"); await Shot("firmware replace");
-    await Press("Copy It"); await Wait(() => Find("It's Installed") != null, "copying", 60); Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")), "it's on the card"); Ok(Directory.Exists(Path.Combine(card, "recovery-update")) && Says("Step 1 of 5"), "the picture guide opens");
-    for (var i = 1; i <= 5; i++) { Ok(Says($"Step {i} of 5"), $"page {i}"); await Shot($"firmware buttons {i}"); if (i < 5) await Press("Next"); }
-    await Press("Use the Menu Instead"); Ok(Says("TF card update"), "the menu is still there"); await Shot("firmware steps"); await Press("Show the Pictures"); await Press("Next"); await Press("Next"); await Press("Next");
-    foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware " + look); }
+    Ok(Box("On it now") == null && Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it suggests Q2 Pod"); await Wait(() => Says("Plug in your Q2"), "the drives"); Ok(Find("Flash")?.IsEffectivelyEnabled == false, "without a card it asks for one"); await Shot("firmware without a card");
+    await Choose("Install", "Shanling's own"); Ok(Find("Choose the File\u2026") != null && Find("Flash")?.IsEffectivelyEnabled == false, "Shanling's own comes from its page"); await Shot("firmware from a page"); await Choose("Install", "Q2 Pod");
+    Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", card); await Wait(() => Find("Look Again") != null, "the drives"); await Press("Look Again"); await Wait(() => Find("Flash")?.IsEffectivelyEnabled == true, "the card"); File.WriteAllText(Path.Combine(card, "update.bin"), "old");
+    Ok(Says("is connected") && Says("music isn't touched") && !File.Exists(Path.Combine(card, "update.tar")), "it says what Flash does, and nothing is copied before"); await Shot("firmware");
+    await Press("Flash"); await Task.Delay(500); await Shot("firmware downloading"); await Wait(() => Find("It's Installed") != null, "one click to do it all", 120); await Wait(() => Find("Eject") is null or { IsEffectivelyEnabled: true }, "ejecting");
+    Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")) && Directory.Exists(Path.Combine(card, "recovery-update")), "it's on the card, and the old one is gone"); Ok(Says("Restart it holding these two buttons") && !Says("Wi-Fi"), "the picture shows the two buttons");
+    foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware buttons " + look); }
     await Press("It's Installed"); await Task.Delay(400); Ok(Daps.Now.Format?.Id == "q2-pod", "the DAP has the new firmware: " + Daps.Now.Format?.Id);
-    // Q2 Pod on it already: it installs by itself
-    await Press("Your DAP"); await Press("Firmware"); await Task.Delay(400); await Choose("Install", "Q2 Pod"); await Press("Download"); await Wait(() => Find("Install\u2026")?.IsEffectivelyEnabled == true, "the download and the card", 90);
-    await Press("Install\u2026"); Ok(Says("installs it by itself once") && !Directory.Exists(Path.Combine(card, ".daptimizer")), "it asks before it installs"); await Shot("firmware by itself question");
-    await Press("Install It"); await Wait(() => Says("already a firmware file"), "the other file"); await Press("Install It"); await Wait(() => Find("It's Installed") != null, "copying", 60); await Wait(() => Find("Eject") is null or { IsEffectivelyEnabled: true }, "ejecting");
-    Ok(Says("The player does the rest") && File.Exists(Path.Combine(card, ".daptimizer", "q2app")), "the helper is on the card");
-    for (var i = 1; i <= 4; i++) { Ok(Says($"Step {i} of 4"), $"by itself, page {i}"); await Shot($"firmware by itself {i}"); if (i < 4) await Press("Next"); }
-    await Press("Use the Buttons"); Ok(Says("Step 1 of 5") && Find("Use the Menu Instead") != null, "the buttons are there if it doesn't start"); await Press("Use the Menu Instead"); Ok(Says("TF card update") && Says("Now install it on the player"), "and so is the menu"); await Press("Not Yet"); await Task.Delay(300);
-    await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Shanling's own", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
+    Daps.Now = Daps.Now with { Model = "fosi-dap-neo", Firmware = "neo-stock" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Press("Firmware"); await Wait(() => Says("DAP Sys"), "the drives"); Ok(Box("On it now")?.SelectedItem?.ToString() == "Fosi's own" && Box("Install")?.SelectedItem?.ToString() == "Hydos", "a DAP Neo has the same button"); await Shot("firmware dap neo"); await Press("Close"); await Task.Delay(300);
+    Daps.Now = Daps.Now with { Model = "shanling-q2", Firmware = "q2-pod" }; App.Changed(); await Task.Delay(300);
+    await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
     Daps.Now = Daps.Now with { Model = "echo-mini", Firmware = "" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Task.Delay(200); Ok(Find("Firmware") == null, "players without a firmware to install don't offer it");
 }
 async Task DetailsPart()

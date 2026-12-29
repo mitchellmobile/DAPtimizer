@@ -5,9 +5,8 @@ The app runs it as: firmware.py FOLDER get | check | drives | put  --list REQUES
 "get" downloads a firmware from its maker, and "check" takes a file the person downloaded. Both make sure it's whole and for this player.
 "drives" lists where it can go. "put" copies it there, after the person agreed, and reads it back.
 What there is for each player is in players.json, under "firmware". A firmware can be installed in different "ways", depending on what the player runs now.
-"put" is the only part that writes to a player or card, and only firmware files at the top of it. It removes other firmware files there when agreed.
+"put" is the only part that writes to a player or card, and only firmware files at the top of it. It replaces the firmware files there.
 For a Q2 it also puts the unpacked update there (UNPACKED), which the player's recovery system installs when it's turned on with Previous held.
-On a Q2 that runs Q2 Pod it also adds a small helper (HELPER), so the player installs the firmware by itself once it has its card back.
 """
 import argparse, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, threading, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
@@ -23,62 +22,8 @@ BIGGEST = 400_000_000
 FILES = {"shanling": r"update\.(tar|bin)", "rockchip": r"[\w .-]+\.img"}  # how firmware files are called on these players
 SPARE = 100_000_000  # what the players want free to unpack an update
 
-# Q2 Pod starts a card app with wifi=1 by itself once the card is back from the computer (addon_wifi_reread in its source, since 2.0.0).
-# This one installs the update.tar it was made for, one time, and then it's gone. The steps in "install" are those of `flash` in Q2 Pod's own
-# tools/q2remote.py (GPL-3.0, github.com/DiamondBond/q2-pod), which does the same as TF card update in the player's menu.
-HELPER, LOG = ".daptimizer", ".daptimizer-log"
 # The Q2's recovery system writes these two to the player when it finds them in this folder. It doesn't check them, so "put" does.
 UNPACKED, PARTS = "recovery-update", {"rootfs.squashfs": 75 << 20, "xImage": 6 << 20}  # with the room the player has for each
-SCRIPTS = {
-    # Q2 Pod waits for this one, so it only starts the other, from memory: the card must be free to go again.
-    "run": """#!/bin/sh
-[ -e /tmp/q2-daptimizer ] && exit 0
-d=${Q2_APP_DIR:-/mnt/mmc/.daptimizer}
-w=/tmp/daptimizer-install
-mkdir -m 700 $w || exit 0
-cp "$d/q2-daptimizer" $w/install && cp "$d/request" $w/request || { rm -rf $w; exit 0; }
-setsid /bin/sh $w/install </dev/null >$w/log 2>&1 &
-""",
-    # "request" holds the update's SHA-256, then the MD5 of its two parts
-    "q2-daptimizer": """#!/bin/sh
-w=/tmp/daptimizer-install
-card=/mnt/mmc
-echo $$ >/tmp/q2-daptimizer
-c=
-# long steps wait in the background, so the script can stop at once when the computer takes the card
-long() { "$@" & c=$!; wait $c; }
-# each step is noted on the card, so it can be read there how far this came. The player's restart clears everything else
-say() { echo "$(date '+%F %T') $*" >>$card/.daptimizer-log; sync; }
-end() { [ "$c" ] && kill $c 2>/dev/null; [ "$1" ] && say "stopped: $1"; rm -rf $w /tmp/q2-daptimizer; exit 1; }
-undo() { [ "$c" ] && kill $c 2>/dev/null && wait $c; cd /; rm -rf $card/recovery-update $card/firmware_v20.info; sync; end "$1"; }
-trap end TERM INT HUP
-rm -rf $card/.daptimizer
-sync
-[ -e $card/.daptimizer ] && end
-b=$(tr -dc 0-9 </sys/devices/i2c-0/0-0062/cw2015_capacity)
-say "started, battery $b"
-[ "$b" -ge 16 ] || end "the battery is too low"
-[ -c /dev/mtd6 ] || end "this player is different"
-long sha256sum $card/update.tar >$w/sum
-[ "$(cut -d ' ' -f 1 $w/sum)" = "$(head -n 1 $w/request)" ] || end "update.tar is damaged"
-say "unpacking"
-trap undo TERM INT HUP
-cd $card && rm -rf recovery-update firmware_v20.info && long tar xf update.tar && sync || undo "update.tar does not unpack"
-echo 3 >/proc/sys/vm/drop_caches
-long md5sum recovery-update/xImage recovery-update/rootfs.squashfs >$w/sum
-[ "$(cat $w/sum)" = "$(tail -n +2 $w/request)" ] || undo "the unpacked update is damaged"
-rm -f firmware_v20.info
-sync
-trap '' TERM INT HUP
-flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - || undo "the player could not be told to install"
-say "restarting to install, flag $(dd if=/dev/mtd6 bs=2048 count=1 2>/dev/null | head -c 11)"
-cd /
-sync
-sleep 1
-reboot
-""",
-    "q2app": "name=Install firmware\nrow=library\nwifi=1\nroot=1\n",  # last: without it the others do nothing
-}
 
 
 def choice_of(req):
@@ -284,11 +229,6 @@ def unpacked(data):
     return parts if whole and all(len(d) <= PARTS[p] for p, d in parts.items()) else None
 
 
-def request(data, parts):
-    """What the helper compares the update with."""
-    return f"{hashlib.sha256(data).hexdigest()}\n" + "".join(f"{hashlib.md5(parts[p]).hexdigest()}  {UNPACKED}/{p}\n" for p in ("xImage", "rootfs.squashfs"))
-
-
 def clear(folder):
     """Takes an unpacked update away again, and nothing else that may be in its folder."""
     for p in PARTS:
@@ -319,8 +259,19 @@ def lay_out(top, parts):
         raise
 
 
+def turn():
+    """Waits until the app is done with the library and the card. Plugging a player in can start a sync."""
+    while True:
+        try:
+            return q.only_one()
+        except q.Halt:
+            q.progress("Waiting for DAPtimizer to finish syncing")
+            if q.STOP.wait(1):
+                raise q.Halt("Stopped. No firmware was copied.")
+
+
 def put(library, req):
-    q.only_one()
+    turn()
     player, fw, way = choice_of(req)
     source, kind = Path(req["file"]), player["firmware"]["kind"]
     if source.parent != KEEP / fw["id"] or not source.is_file():
@@ -342,8 +293,9 @@ def put(library, req):
     buttons = bool(player["firmware"].get("buttons"))  # this player can also be updated with its buttons
     if buttons and (top / UNPACKED).exists():
         there = sorted([*there, UNPACKED])
-    if there and sorted(req.get("replace") or []) != there:
-        q.emit(type="there", files=there)  # the player might take the wrong one, so the person is asked first
+    # The player might take the wrong one, so they're replaced. An update.tar can only be a firmware, but an .img may be something else, so then the person is asked.
+    if there and kind != "shanling" and sorted(req.get("replace") or []) != there:
+        q.emit(type="there", files=there)
         return
     if UNPACKED in there and any(n not in PARTS and not n.startswith("._") and n != ".DS_Store" for n in os.listdir(top / UNPACKED)):
         raise q.Halt(f"The {UNPACKED} folder on {d['name']} holds other files too. Move it off the card, then try again.")
@@ -359,11 +311,7 @@ def put(library, req):
             yield data[i:i + size]
         q.progress("Reading it back to make sure it's right")
 
-    dest, helper = top / source.name, top / HELPER
-    (top / LOG).unlink(missing_ok=True)
-    shutil.rmtree(helper, ignore_errors=True)  # one left from an earlier update was made for another file
-    if helper.exists():
-        raise q.Halt(f"{d['name']} still holds a part of an earlier update that can't be removed. Nothing was copied. {host.REPAIR}")
+    dest = top / source.name
     if UNPACKED in there:
         (top / UNPACKED / ".DS_Store").unlink(missing_ok=True)
         clear(top / UNPACKED)
@@ -380,16 +328,8 @@ def put(library, req):
             lay_out(top, parts)
         except (OSError, RuntimeError, sync.Stopped):  # the player's menu still works
             parts = None
-    itself = request(data, parts) if parts and way.get("itself") and source.name == "update.tar" else None
-    if itself:
-        try:
-            for n, text in {"request": itself, **SCRIPTS}.items():
-                sync.put(helper / n, [text.encode()], time.time(), True)
-        except (OSError, RuntimeError, sync.Stopped):  # the firmware is there, so it can still be started on the player
-            shutil.rmtree(helper, ignore_errors=True)
-            itself = None
     host.flush()
-    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["itself" if itself else "steps"], menu=way["steps"], itself=bool(itself), buttons=bool(parts))
+    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["steps"], buttons=bool(parts))
 
 
 def main():
