@@ -1316,18 +1316,20 @@ def firmware_on_a_card():
     w = World()
     w.card = image("fat32", "300m")
     (w.card / "song.flac").write_bytes(b"music")
+    names = lambda: {p.name for p in w.card.iterdir()}
+    had = names()  # macOS may have put a hidden file beside the song
     q2 = {"model": "shanling-q2", "choice": "q2-stock", "now": "q2-pod"}
     f = w.dir / "update.tar"
     f.write_bytes(update())
     got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
-    check("getting it ready writes nothing to the card", [p.name for p in w.card.glob("*.*")] == ["song.flac"])
+    check("getting it ready writes nothing to the card", names() == had, names() ^ had)
     d = w.run("firmware.py", "drives", req=q2)["drives"]["drives"]
     check("the card is offered", [x["path"] for x in d] == [str(w.card)], d)
     ask = {**q2, "file": got["path"], "sha": got["sha"], "card": str(w.card), "id": d[0]["id"]}
     put = lambda **more: w.run("firmware.py", "put", req={**ask, **more})
     r = put()
     check("it's copied whole, with the steps to install it", (w.card / "update.tar").read_bytes() == f.read_bytes() and "TF card update" in r["copied"]["steps"], r)
-    check("nothing is left behind", not [p for p in w.card.iterdir() if p.name.startswith((".daptmp", "._"))])
+    check("nothing is left behind", names() == had | {"update.tar"}, names() ^ had)
     (w.card / "update.tar").rename(w.card / "update.bin")
     r = put()
     check("another update on the card is asked about", r.get("there", {}).get("files") == ["update.bin"] and not (w.card / "update.tar").exists(), r)
