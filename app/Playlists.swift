@@ -108,6 +108,7 @@ final class PlaylistStore {
             pool = pool.filter { n[$0.artist, default: 0] < recipe.perArtist }
         }
         var g = SystemRandomNumberGenerator()
+        if recipe.onlyHits { pool = Array(biggest(pool).prefix(10)); one.depth = 0.5 }  // any of the next biggest, or two swaps would only trade back
         guard let s = pick(pool, one, maxSongs: 0, maxFolders: 0, using: &g).first else { NSSound.beep(); return }
         d.entries[i] = Entry(song: s); drafts[f] = d
     }

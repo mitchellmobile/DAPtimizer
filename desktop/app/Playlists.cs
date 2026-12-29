@@ -103,6 +103,7 @@ public class PlaylistStore
             var n = d.Entries.Where(x => x != e).GroupBy(x => x.Song.Artist).ToDictionary(g => g.Key, g => g.Count());
             pool = pool.Where(s => n.GetValueOrDefault(s.Artist) < Recipe.PerArtist);
         }
+        if (Recipe.OnlyHits) { pool = Mix.Biggest(pool).Take(10); one.Depth = 0.5; }  // any of the next biggest, or two swaps would only trade back
         if (Mix.Pick(pool, one, 0, 0, Random.Shared).FirstOrDefault() is { } s) Edit(f).Entries = [.. d.Entries.Select((x, k) => k == i ? new Entry(s) : x)];
         else Say("No other song fits these choices.");
     }

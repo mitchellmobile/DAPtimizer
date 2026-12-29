@@ -39,7 +39,7 @@ public record Filter(Page Page, string Name = "")
     public static readonly Filter All = new(Page.All), Needs = new(Page.Needs), New = new(Page.NewPlaylist), Import = new(Page.ImportList), Sync = new(Page.Sync), Gather = new(Page.Gather), Options = new(Page.Options);
 }
 
-public record Song(string Path, string Title, string Artist, string Album, string By, string[] Genres, int Year, int Secs, int Disc, int Track, string Key, double? Depth, int Prefer, long Bytes = 0)
+public record Song(string Path, string Title, string Artist, string Album, string By, string[] Genres, int Year, int Secs, int Disc, int Track, string Key, double? Depth, int Prefer, long Bytes = 0, double? Hit = null)
 {
     public string Folder => Path.Contains('/') ? Path[..Path.LastIndexOf('/')] : "";
     public string AlbumKey => By + "\u0001" + Album;

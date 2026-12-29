@@ -1232,6 +1232,35 @@ def import_a_list_without_csv():
 
 
 @test
+def hits_playlists_know_the_hits():
+    w = World()
+    out = inside(w, """
+import urllib.parse, daptimizer as q, playlists as p
+T = lambda *rows: [{"title": t, "rank": r, "artist": {"id": 1, "name": "Fifty"}} for t, r in rows]
+def fetch(url):
+    u = urllib.parse.unquote(url).split("deezer.com/")[1]
+    if u.startswith("artist/1/top"): d = T(("Club", 500), ("Pimp", 400), ("Shop", 700), ("Window", 800), ("Baby", 750), ("Money", 600))
+    elif u.startswith("search/artist"): d = [{"id": 1, "name": "Fifty"}]
+    elif u.startswith("search/playlist"): d = [{"id": 8, "title": "100% Fifty", "user": {"name": "somebody"}}, {"id": 7, "title": "100% Fifty Men", "user": {"name": "Deezer Artist Editor"}}, {"id": 9, "title": "100% Fifty", "user": {"name": "Deezer Artist Editor"}}]
+    elif u.startswith("playlist/9/"): d = T(("Shop", 1), ("Club", 1))
+    elif u.startswith("search/track"): d = T(("Rare", 900)) if "Rare" in u else []
+    else: d = []
+    return json.dumps({"data": d}).encode()
+q.fetch = fetch
+S = lambda t: {"path": t, "title": t, "artist": "Fifty", "by": "Fifty", "album": "", "year": 2003}
+songs = [S(t) for t in ("Rare", "Window", "Pimp", "Shop", "Club", "Unheard")]
+pop = p.Popularity(); pop.update(songs); d = pop.depths(songs)
+old = {k: {x: y for x, y in v.items() if x != "editor"} for k, v in pop.data.items()}
+left = pop.missing(songs); pop.data = old
+print(json.dumps({"order": sorted((s for s in d if d[s][0] is not None), key=lambda s: d[s][0]), "hits": sorted((s for s in d if d[s][1] is not None), key=lambda s: -d[s][1]), "none": d["Unheard"], "editor": pop.missing(songs) - left}))
+""")
+    r = json.loads(out.splitlines()[-1]) if out.strip().endswith("}") else {}
+    check("Deezer's own order counts, not the rank number", r.get("order") == ["Club", "Shop", "Pimp", "Window", "Rare"] == r.get("hits"), out)
+    check("a song Deezer doesn't have gets no place", r.get("none") == [None, None], out)
+    check("popularity from an older version is looked up again", r.get("editor", 0) == 6, out)
+
+
+@test
 def songs_a_player_cannot_play():
     w = World()
     w.card = image("exfat")

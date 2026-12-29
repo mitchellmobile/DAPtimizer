@@ -10,6 +10,17 @@ if (args.Length > 1 && args[1] == "daps") File.WriteAllText(Settings.Path, Json.
 AppBuilder.Configure<TheApp>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
 int bad = 0, n = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
 void Ok(bool ok, string what) { Console.WriteLine($"{(ok ? "ok  " : "BAD ")} {what}"); if (!ok) bad++; }
+if (args.Length > 1 && args[1] == "mix")  // choosing songs, without the window
+{
+    Song Made(string artist, int i, double size) => new($"{artist}/{i:00}", $"{i}", artist, "", artist, [], 2000, 200, 1, i, $"{artist}|{i}", i / 40.0, 0, 0, (1 - i / 40.0) * size);
+    Song[] band = [.. Enumerable.Range(0, 40).Select(i => Made("Band", i, .8))], both = [.. band, .. Enumerable.Range(0, 40).Select(i => Made("Small", i, .3))];
+    string Picked(Song[] from, Recipe r) => string.Join(" ", Mix.Pick(Mix.Eligible(from, r), r, 0, 0, Random.Shared).Select(s => s.Path).Order(StringComparer.Ordinal));
+    string Top(string artist, int count) => string.Join(" ", Enumerable.Range(0, count).Select(i => $"{artist}/{i:00}"));
+    Ok(Enumerable.Range(0, 20).All(_ => Picked(band, new() { Depth = 0, Count = 10, Artists = ["Band"] }) == Top("Band", 10)), "all the way at Hits picks the ten biggest, every time");
+    Ok(Picked(both, new() { Depth = 0, Count = 4 }) == Top("Band", 3) + " " + Top("Small", 1), "bigger artists come first, up to the most per artist");
+    Ok(Enumerable.Range(0, 20).Select(_ => Picked(band, new() { Depth = .25, Count = 10, Artists = ["Band"] })).Distinct().Count() > 1, "nearer the middle there's still some chance");
+    Console.WriteLine($"{bad} bad"); return bad > 0 ? 1 : 0;
+}
 var w = new MainWindow(); w.Show();
 IEnumerable<Control> All() => w.GetVisualDescendants().OfType<Control>().Where(c => c.IsEffectivelyVisible);
 async Task Wait(Func<bool> until, string what, int secs = 40) { var t = DateTime.Now; while (!until() && (DateTime.Now - t).TotalSeconds < secs) await Task.Delay(50); if (!until()) Ok(false, "waiting for " + what); await Task.Delay(350); }

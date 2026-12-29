@@ -34,6 +34,22 @@ import Foundation
         check("every line arrives whole and in order", words.count == 3001 && words[0].count == 300_000 && words[1] == "é\u{2028}0" && words.last == "é\u{2028}2999", words.count)
         check("what went wrong is passed on", why?.contains("it broke") == true, why ?? "nothing")
 
+        print("\nhits all the way at Hits")
+        func made(_ artist: String, _ i: Int, _ size: Double) -> Song {
+            Song(path: "\(artist)/\(i)", title: "\(i)", artist: artist, album: "", by: artist, genres: [], year: 2000, secs: 200, disc: 1, track: i, key: "\(artist)|\(i)", depth: Double(i) / 40, prefer: 0, hit: (1 - Double(i) / 40) * size)
+        }
+        func picked(_ from: [Song], _ r: Recipe) -> Set<String> {
+            var g = SystemRandomNumberGenerator()
+            return Set(pick(eligible(from, r), r, maxSongs: 0, maxFolders: 0, using: &g).map(\.path))
+        }
+        let band = (0..<40).map { made("Band", $0, 0.8) }, small = (0..<40).map { made("Small", $0, 0.3) }
+        var hits = Recipe(); hits.depth = 0; hits.count = 10; hits.artists = ["Band"]
+        check("the ten biggest are picked every time", (0..<20).allSatisfy { _ in picked(band, hits) == Set((0..<10).map { "Band/\($0)" }) })
+        var mixed = Recipe(); mixed.depth = 0; mixed.count = 4
+        check("bigger artists come first, up to the most per artist", picked(band + small, mixed) == ["Band/0", "Band/1", "Band/2", "Small/0"], picked(band + small, mixed))
+        hits.depth = 0.25
+        check("nearer the middle there's still some chance", Set((0..<20).map { _ in picked(band, hits) }).count > 1)
+
         print("\nbug9 switching library while songs are loading")
         let p = PlaylistStore()
         var first = Task { await p.load(a) }

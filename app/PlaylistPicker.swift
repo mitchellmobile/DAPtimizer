@@ -9,6 +9,7 @@ struct Song: Decodable, Identifiable, Hashable {
     let key: String      // the same for every copy of a song
     let depth: Double?   // 0 is the artist's biggest hit, 1 the least played
     let prefer: Int      // lower is the better copy
+    var hit: Double? = nil  // how big a hit it is next to other artists' songs, up to 1
     var bytes: Int64? = nil
     var id: String { path }
     var folder: String { (path as NSString).deletingLastPathComponent }
@@ -28,6 +29,8 @@ struct Recipe: Equatable {
     /// How far the slider is from the middle, 0 to 1. Near the middle popularity is ignored.
     var pull: Double { max(0, abs(depth - 0.5) * 2 - 0.1) / 0.9 }
     var usesDepth: Bool { pull > 0 }
+    /// All the way at Hits the biggest songs are taken in order. Anywhere else there's some chance in it.
+    var onlyHits: Bool { depth <= 0.05 }
 }
 
 private func has(_ s: String, _ pattern: String) -> Bool { s.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil }
@@ -61,14 +64,17 @@ func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
     return best.values.sorted { $0.path < $1.path }
 }
 
+/// The biggest hits first.
+func biggest(_ songs: [Song]) -> [Song] { songs.sorted { ($1.hit ?? 0, $0.depth ?? 1, $0.path) < ($0.hit ?? 0, $1.depth ?? 1, $1.path) } }
+
 func pick<G: RandomNumberGenerator>(_ pool: [Song], _ r: Recipe, maxSongs: Int, maxFolders: Int, using g: inout G) -> [Song] {
-    let scored = pool.map { s -> (Song, Double) in
+    let drawn = r.onlyHits ? biggest(pool) : pool.map { s -> (Song, Double) in
         let d = s.depth ?? 0.5, w = r.usesDepth ? pow(max(0.02, r.depth > 0.5 ? d : 1 - d), r.pull * 5) : 1
         return (s, -log(Double.random(in: 1e-9..<1, using: &g)) / w)
-    }.sorted { $0.1 < $1.1 }
+    }.sorted { $0.1 < $1.1 }.map { $0.0 }
     let limit = maxSongs > 0 ? maxSongs : Int.max, goal = r.minutes * 60
     var out: [Song] = [], total = 0, artists: [String: Int] = [:], folders: Set<String> = []
-    for (s, _) in scored {
+    for s in drawn {
         if out.count >= limit || (r.byTime ? total >= goal - 60 : out.count >= r.count) { break }
         if r.byTime && total + s.secs > goal + 60 { continue }
         if r.perArtist > 0 && r.artists.count != 1 && artists[s.artist, default: 0] >= r.perArtist { continue }
