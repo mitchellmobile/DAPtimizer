@@ -67,7 +67,7 @@ You can put custom firmware on some players, and go back to the maker's own. The
 |---|---|---|
 | Shanling Q2 | Q2 Pod | From Shanling's page |
 | Shanling M1 Plus | M1+ Music | From Shanling's page |
-| Fosi Audio DAP Neo | HydOS | From Fosi's page |
+| Fosi Audio DAP Neo | Hydos | From Fosi's page |
 
 **Before you start:** charge the player and back up its card. If an update is interrupted, the player may not start any more. The player's maker doesn't support custom firmware.
 
@@ -85,7 +85,7 @@ You can put custom firmware on some players, and go back to the maker's own. The
 - **kanofw on a DAP Neo** can't be replaced from here. Go back to Fosi's own firmware first, with the steps on kanofw's page.
 - **If the player doesn't start,** click **If something goes wrong** for its recovery steps.
 
-HydOS doesn't run on the Q2. The Q2 Pod and M1+ Music downloads have been checked with this app, but no firmware has been installed on a real player with it yet.
+Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app, but no firmware has been installed on a real player with it yet.
 
 ## Optimization settings
 
@@ -231,7 +231,7 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 | Echo Mini | Snowsky's own, 4.0.0 or later | `Playlists`, full paths from the top of the card (folder not confirmed by FiiO) |
 | Echo Mini | EchoPod | `Playlists`, relative paths |
 | DAP Neo | Fosi's own | No playlist support listed by Fosi |
-| DAP Neo | HydOS | No playlist support listed |
+| DAP Neo | Hydos | No playlist support listed |
 | Android | Poweramp | `Playlists`, relative paths, M3U8 |
 
 Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the Sync page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on.

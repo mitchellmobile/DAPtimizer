@@ -1356,7 +1356,7 @@ def firmware_inside_the_player():
         check("the player's own drive is offered", [x["path"] for x in d] == [str(player)], d)
         r = w.run("firmware.py", "put", req={**neo, "file": got["path"], "sha": got["sha"], "card": str(player), "id": d[0]["id"]})
         check("the firmware goes there", (player / "DP3_V161.IMG").read_bytes() == f.read_bytes() and "memory card out" in r["copied"]["steps"], r)
-        check("over HydOS it goes on the card instead", w.run("firmware.py", "drives", req={**neo, "now": "neo-hydos"})["drives"]["drives"] == [])
+        check("over Hydos it goes on the card instead", w.run("firmware.py", "drives", req={**neo, "now": "neo-hydos"})["drives"]["drives"] == [])
     finally:
         del os.environ["DAPTIMIZER_TEST_PLAYER"]
 

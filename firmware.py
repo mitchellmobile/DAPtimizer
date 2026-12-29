@@ -51,6 +51,8 @@ def download(url, name):
     ask = urllib.request.Request(url, headers={"User-Agent": "daptimizer/1.0"})
     with urllib.request.build_opener(follow).open(ask, timeout=30) as r:
         total = int(r.headers.get("Content-Length") or 0)
+        if not follow.version and (m := re.search(r"filename=\S*?-v?(\d[\d.]*\d)\.\w+", r.headers.get("Content-Disposition") or "")):
+            follow.version = m[1]
         while c := r.read(1 << 18):
             if q.STOP.is_set():
                 raise q.Halt("Stopped. Nothing was changed.")
@@ -175,8 +177,7 @@ def ready(player, fw, way, data, name, version, listed):
     if kind == "shanling":
         found, sure = shanling(data, player)
     else:
-        # what a custom firmware's own updater takes can look different, and then its maker's checksum has to do
-        found, sure = ("", True) if listed and way["to"] == "card" else rockchip(data)
+        found, sure = rockchip(data)
         sure = sure or listed
         if m := re.fullmatch(r"DP3_V(\d+)\.img", name, re.I):
             found = ".".join(m[1])
