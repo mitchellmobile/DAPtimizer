@@ -102,7 +102,7 @@ If you'd rather use the player's menu, choose **System settings**, **System Upda
 - **kanofw on a DAP Neo** can't be replaced from here. Go back to Fosi's own firmware first, with the steps on kanofw's page.
 - **If the player doesn't start,** click **If something goes wrong** for its recovery steps.
 
-Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Shanling's V1.39 was installed from the player's menu, and Q2 Pod 2.1.4 with the buttons and by itself. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
+Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons, and both were installed over Q2 Pod by the player itself. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
 
 ## Optimization settings
 
