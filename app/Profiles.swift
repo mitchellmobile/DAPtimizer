@@ -234,6 +234,7 @@ struct DapSheet: View {
     let store: Store, cards: SyncStore
     @State var d: Dap
     @State private var ask = false
+    @State private var flashing: Dap?
     @State private var typed = false
     @State private var size: String?   // what is typed as a custom cover size
     @FocusState private var naming: Bool
@@ -262,6 +263,16 @@ struct DapSheet: View {
                     ForEach(Player.by(company)) { Text($0.short).tag($0.id) }
                 }.labelsHidden() }
                 GridRow { Text("Firmware"); Picker("Firmware", selection: Binding(get: { d.format?.id ?? "" }, set: { d.firmware = $0 })) { ForEach(d.player?.playlists ?? []) { Text($0.name).tag($0.id) } }.labelsHidden() }
+                if d.player?.firmware != nil {
+                    GridRow {
+                        Text("")
+                        HStack {
+                            Text("Choose what's on the player now, or install another one.").font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 12)
+                            Button("Install Firmware…") { flashing = d }.controlSize(.small)
+                        }
+                    }
+                }
                 GridRow { Text("Covers"); Picker("Covers", selection: Binding(get: { !d.covers ? -1 : custom ? -2 : d.coverChoice }, set: { covers($0) })) {
                     Text("Fit the player (\(d.player?.cover ?? 320) px)").tag(0)
                     ForEach(CoverSize.common, id: \.self) { Text("\(String($0)) px").tag($0) }
@@ -306,6 +317,7 @@ struct DapSheet: View {
         }
         .font(.ui(size: 15)).buttonStyle(PlainPlate()).padding(24).frame(width: 500)
         .onAppear { naming = new }
+        .sheet(item: $flashing) { x in if let f = Flasher(x, library: store.library) { FlashSheet(f: f) { d.firmware = $0 } } }
         .alert("Remove \(d.name)?", isPresented: $ask) {
             Button("Remove", role: .destructive) { let id = d.id; dismiss(); all.remove(id); cards.follow() }
             Button("Cancel", role: .cancel) {}

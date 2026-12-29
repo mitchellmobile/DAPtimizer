@@ -28,6 +28,8 @@ public static class App
 
     /// Opens the panel for a new or saved DAP, maybe for a card that was just connected.
     public static Func<Dap, Card?, Task> EditDap = (_, _) => Task.CompletedTask;
+    /// Opens the panel that installs a firmware, and returns the one that's installed afterwards.
+    public static Func<Dap, Task<string?>> OpenFirmware = _ => Task.FromResult<string?>(null);
     public static Func<Card, Task> AskWhose = _ => Task.CompletedTask;
 
     public static Action<Album> ShowCovers = _ => { };

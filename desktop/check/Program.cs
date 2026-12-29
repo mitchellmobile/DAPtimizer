@@ -31,6 +31,7 @@ async Task Main_()
     if (args.Length > 1 && args[1] == "fixes") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FixesPart(); return; }
     if (args.Length > 1 && args[1] == "daps") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DapsPart(args[2], args[3]); return; }
     if (args.Length > 1 && args[1] == "details") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DetailsPart(); return; }
+    if (args.Length > 1 && args[1] == "firmware") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FirmwarePart(args[2]); return; }
     if (args.Length > 1 && args[1] == "browse") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await BrowsePart(); return; }
     if (args.Length > 1 && args[1] == "looks") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await Looks(); return; }
     var steps = new[] { "welcome", "player", "folder", "gather", "optimize", "albums", "bar", "sidebar", "playlists", "sync", "switches", "settings", "ready" };
@@ -105,6 +106,28 @@ async Task FixesPart()
     await Press("Use This Cover"); await Finished("the cover"); bare = Of("Vblorp Nnt")!; Ok(!bare.NoCover && bare.Thumb != null, "the chosen cover is in the album"); await Shot("covered");
 }
 /// Changing song details, a cover size of one's own, switches, and songs a player can't play.
+/// Downloads Q2 Pod for real and copies it to an empty test card, so it needs the internet.
+async Task FirmwarePart(string card)
+{
+    bool Says(string t) => All().OfType<TextBlock>().Any(x => (x.Text ?? "").Contains(t)); ComboBox? Box(string n) => All().OfType<ComboBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == n);
+    async Task Choose(string box, string what) { var b = Box(box)!; b.SelectedItem = b.Items.Cast<object>().First(x => x.ToString() == what); await Task.Delay(400); }
+    if (Find("Not Now") != null) await Press("Not Now");
+    Daps.Now = Daps.Now with { Firmware = "q2-stock" }; App.Changed(); await Task.Delay(300);
+    await Press("Your DAP"); await Shot("firmware in the menu"); await Press("Firmware"); await Task.Delay(400);
+    Ok(Box("On it now")?.SelectedItem?.ToString() == "Shanling's own" && Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it suggests the other firmware"); await Shot("firmware");
+    await Choose("Install", "Shanling's own"); Ok(Find("Download") == null, "Shanling's own comes from its page"); await Shot("firmware from a page"); await Choose("Install", "Q2 Pod");
+    var gone = card + " away"; Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", gone);
+    await Press("Download"); await Task.Delay(500); await Shot("firmware downloading"); await Wait(() => Says("is ready and checked"), "the download", 90); await Wait(() => Find("Look Again") != null, "the drives");
+    Ok(Says("Connect your Q2") && Find("Copy to the Drive\u2026")?.IsEffectivelyEnabled == false, "without a card it asks for one"); await Shot("firmware ready");
+    Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", card); await Press("Look Again"); await Wait(() => Box("Copy it to") != null, "the card"); File.WriteAllText(Path.Combine(card, "update.bin"), "old");
+    await Press("Copy to the Drive\u2026"); Ok(Says("nothing is installed until") && !File.Exists(Path.Combine(card, "update.tar")), "it asks before it copies"); await Shot("firmware question");
+    await Press("Copy It"); await Wait(() => Says("already a firmware file"), "the other file"); Ok(Says("update.bin") && !File.Exists(Path.Combine(card, "update.tar")), "another firmware on the card is asked about"); await Shot("firmware replace");
+    await Press("Copy It"); await Wait(() => Find("It's Installed") != null, "copying", 60); Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")), "it's on the card"); await Shot("firmware steps");
+    foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware " + look); }
+    await Press("It's Installed"); await Task.Delay(400); Ok(Daps.Now.Format?.Id == "q2-pod", "the DAP has the new firmware: " + Daps.Now.Format?.Id);
+    await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Shanling's own", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
+    Daps.Now = Daps.Now with { Model = "echo-mini", Firmware = "" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Task.Delay(200); Ok(Find("Firmware") == null, "players without a firmware to install don't offer it");
+}
 async Task DetailsPart()
 {
     var S = App.Store; bool Says(string t) => All().OfType<TextBlock>().Any(x => x.Text?.Contains(t) == true); TextBox? Box(string n) => All().OfType<TextBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == n);

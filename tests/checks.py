@@ -1248,6 +1248,119 @@ def songs_a_player_cannot_play():
     check("nothing is claimed about firmware without known limits", p["doubt"] == [], p)
 
 
+def update(model="Shanling Q2", version="V139", damage=False, info=True):
+    """A made-up Shanling update: a list of checksums and two parts."""
+    import hashlib, tarfile
+    parts = {"recovery-update/xImage": os.urandom(300_000), "recovery-update/rootfs.squashfs": os.urandom(900_000)}
+    says = "\n".join([model, version, *(f"{hashlib.md5(d).hexdigest()}  {n}" for n, d in parts.items())]) + "\n"
+    if damage:
+        parts["recovery-update/xImage"] = b"?" + parts["recovery-update/xImage"][1:]
+    b = io.BytesIO()
+    with tarfile.open(fileobj=b, mode="w") as t:
+        for n, d in ({"firmware_v20.info": says.encode()} if info else {}).items() | parts.items():
+            m = tarfile.TarInfo(n)
+            m.size = len(d)
+            t.addfile(m, io.BytesIO(d))
+    return b.getvalue()
+
+
+def rockchip(maker="Fosi Audio DAP Neo"):
+    d = bytearray(os.urandom(200_000))
+    d[16:24], d[504:512] = b"Rockchip", b"RKnanoFW"
+    d[1000:1000 + 2 * len(maker)] = maker.encode("utf-16-le")
+    c = 0
+    for b in d:
+        c ^= b << 24
+        for _ in range(8):
+            c = (c << 1 ^ 0x04C10DB7 if c & 0x80000000 else c << 1) & 0xFFFFFFFF
+    return bytes(d) + c.to_bytes(4, "little")
+
+
+@test
+def firmware_files():
+    import zipfile
+    w = World()
+    def look(data, name="update.tar", model="shanling-q2", choice="q2-stock", now="q2-pod"):
+        f = w.dir / name
+        f.write_bytes(data)
+        return w.run("firmware.py", "check", req={"model": model, "choice": choice, "now": now, "file": str(f)})
+    why = lambda r: r.get("error", {}).get("text", "")
+    r = look(update())
+    check("a Q2 update is taken", r["ready"]["sure"] and r["ready"]["version"] == "V139" and r["ready"]["name"] == "update.tar", r)
+    check("an older one keeps its name", look(update(), "update.bin")["ready"]["name"] == "update.bin")
+    r = look(update("Shanling M1 Plus"))
+    check("one for another player is refused", "ready" not in r and "M1 Plus" in why(r), r)
+    r = look(update(damage=True))
+    check("so is a damaged one", "ready" not in r and "damaged" in why(r), r)
+    check("one that doesn't say its player isn't called sure", look(update(info=False))["ready"]["sure"] is False)
+    check("other files are refused", all("ready" not in look(x) for x in (b"hello", b"", os.urandom(5000), update()[:700])))
+    z = io.BytesIO()
+    with zipfile.ZipFile(z, "w") as t:
+        t.writestr("Q2 V1.39/update.tar", update())
+        t.writestr("__MACOSX/Q2 V1.39/update.tar", b"x")
+    check("a zip is opened", look(z.getvalue(), "Q2.zip")["ready"]["name"] == "update.tar")
+    neo = dict(model="fosi-dap-neo", choice="neo-stock", now="neo-stock")
+    r = look(rockchip(), "DP3_V161.IMG", **neo)
+    check("Fosi's own keeps its name", r["ready"]["name"] == "DP3_V161.IMG" and r["ready"]["version"] == "1.6.1" and r["ready"]["sure"], r)
+    r = look(rockchip("Another player   "), "x.img", **neo)
+    check("a file for the same chip isn't called sure, and gets the name the player looks for", r["ready"]["sure"] is False and r["ready"]["name"] == "RKNANOFW.IMG", r)
+    bad = bytearray(rockchip())
+    bad[5000] ^= 1
+    check("a damaged one is refused", "damaged" in why(look(bytes(bad), "x.img", **neo)))
+    check("a Q2 update is refused for the DAP Neo", "ready" not in look(update(), "x.img", **neo))
+    check("a firmware that can't be replaced this way says so", "kanofw" in why(look(rockchip(), "x.img", **{**neo, "now": "neo-kano"})))
+
+
+@test
+def firmware_on_a_card():
+    w = World()
+    w.card = image("fat32", "300m")
+    (w.card / "song.flac").write_bytes(b"music")
+    q2 = {"model": "shanling-q2", "choice": "q2-stock", "now": "q2-pod"}
+    f = w.dir / "update.tar"
+    f.write_bytes(update())
+    got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
+    check("getting it ready writes nothing to the card", [p.name for p in w.card.glob("*.*")] == ["song.flac"])
+    d = w.run("firmware.py", "drives", req=q2)["drives"]["drives"]
+    check("the card is offered", [x["path"] for x in d] == [str(w.card)], d)
+    ask = {**q2, "file": got["path"], "sha": got["sha"], "card": str(w.card), "id": d[0]["id"]}
+    put = lambda **more: w.run("firmware.py", "put", req={**ask, **more})
+    r = put()
+    check("it's copied whole, with the steps to install it", (w.card / "update.tar").read_bytes() == f.read_bytes() and "TF card update" in r["copied"]["steps"], r)
+    check("nothing is left behind", not [p for p in w.card.iterdir() if p.name.startswith((".daptmp", "._"))])
+    (w.card / "update.tar").rename(w.card / "update.bin")
+    r = put()
+    check("another update on the card is asked about", r.get("there", {}).get("files") == ["update.bin"] and not (w.card / "update.tar").exists(), r)
+    r = put(replace=["update.bin"])
+    check("and replaced after a yes", "copied" in r and not (w.card / "update.bin").exists() and (w.card / "update.tar").exists() and (w.card / "song.flac").read_bytes() == b"music", r)
+    check("a different card in its place isn't written to", "copied" not in put(id="another", replace=["update.tar"]))
+    check("a file that changed isn't copied", "copied" not in put(sha="0" * 64, replace=["update.tar"]))
+    check("only a checked file is copied", "copied" not in put(file=str(f), replace=["update.tar"]))
+    (w.card / "update.tar").unlink()
+    w.run("sync.py", "tag", req={"card": str(w.card), "id": d[0]["id"], "dap": "8BD002FE-1111", "name": "Gym", "model": "echo-mini", "firmware": "echo-stock"})
+    r = put()
+    check("another player's card is refused", "Echo Mini" in r.get("error", {}).get("text", "") and not (w.card / "update.tar").exists(), r)
+
+
+@test
+def firmware_inside_the_player():
+    w = World()
+    player = image("fat32")
+    os.environ["DAPTIMIZER_TEST_PLAYER"] = str(player)
+    try:
+        neo = {"model": "fosi-dap-neo", "choice": "neo-stock", "now": "neo-stock"}
+        f = w.dir / "DP3_V161.IMG"
+        f.write_bytes(rockchip())
+        got = w.run("firmware.py", "check", req={**neo, "file": str(f)})["ready"]
+        d = w.run("firmware.py", "drives", req=neo)["drives"]["drives"]
+        check("the player's own drive is offered", [x["path"] for x in d] == [str(player)], d)
+        r = w.run("firmware.py", "put", req={**neo, "file": got["path"], "sha": got["sha"], "card": str(player), "id": d[0]["id"]})
+        check("the firmware goes there", (player / "DP3_V161.IMG").read_bytes() == f.read_bytes() and "memory card out" in r["copied"]["steps"], r)
+        check("over HydOS it goes on the card instead", w.run("firmware.py", "drives", req={**neo, "now": "neo-hydos"})["drives"]["drives"] == [])
+    finally:
+        del os.environ["DAPTIMIZER_TEST_PLAYER"]
+
+
 def main():
     print("Engine:", ENGINE)
     try:
