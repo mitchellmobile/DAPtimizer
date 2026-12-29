@@ -13,6 +13,8 @@ public class Recipe
     /// How far the slider is from the middle, 0 to 1. Near the middle popularity is ignored.
     public double Pull => Math.Max(0, Math.Abs(Depth - 0.5) * 2 - 0.1) / 0.9;
     public bool UsesDepth => Pull > 0;
+    /// All the way at Hits the biggest songs are taken in order. Anywhere else there's some chance in it.
+    public bool OnlyHits => Depth <= 0.05;
     public Recipe Copy() => (Recipe)MemberwiseClone();
 }
 
@@ -30,7 +32,6 @@ public static partial class Mix
     public static List<Song> Eligible(IEnumerable<Song> songs, Recipe r)
     {
         int from = int.TryParse(r.From, out var a) ? a : 0, to = int.TryParse(r.To, out var b) ? b : 0;
-        var reach = r.Pull * 0.6;
         var best = new Dictionary<string, Song>();
         foreach (var s in songs)
         {
@@ -38,25 +39,56 @@ public static partial class Mix
             if (r.Genres.Count > 0 && !s.Genres.Any(r.Genres.Contains)) continue;
             if (from > 0 && s.Year < from) continue;
             if (to > 0 && (s.Year == 0 || s.Year > to)) continue;
-            if (r.UsesDepth && (s.Depth is not { } d || (r.Depth > 0.5 ? d < reach : d > 1 - reach))) continue;
             if (r.SkipShort && IsFiller(s) || r.SkipVersions && IsVersion(s)) continue;
             if (best.TryGetValue(s.Key, out var other) && other.Prefer < s.Prefer) continue;
             best[s.Key] = s;
         }
-        return [.. best.Values.OrderBy(s => s.Path, StringComparer.Ordinal)];
+        return [.. (r.UsesDepth ? RightDepth([.. best.Values], r) : best.Values).OrderBy(s => s.Path, StringComparer.Ordinal)];
+    }
+
+    /// The songs near the slider's end. An artist who was chosen always keeps some, even without a song that fits.
+    static IEnumerable<Song> RightDepth(Song[] songs, Recipe r)
+    {
+        var reach = r.Pull * 0.6; var deep = r.Depth > 0.5;
+        bool Fits(Song s) => s.Depth is { } d && (deep ? d >= reach : d <= 1 - reach);
+        if (r.Artists.Count == 0 || songs.All(s => s.Depth == null)) return songs.Where(Fits);
+        return songs.GroupBy(s => s.Artist).SelectMany(own =>
+        {
+            Song[] ranked = [.. own.Where(s => s.Depth != null)], good = [.. own.Where(Fits)];
+            if (ranked.Length == 0) return own;  // Deezer has none of these
+            if (r.OnlyHits) return ranked;  // taken in order, so the lesser ones only fill up
+            return good.Length > 0 ? good : (IEnumerable<Song>)ranked.OrderBy(s => deep ? -s.Depth : s.Depth).Take(3);
+        });
+    }
+
+    /// Every artist's biggest hit, then everyone's second and so on, the best-known artists first each time. Songs that aren't hits come last.
+    public static IEnumerable<Song> Biggest(IEnumerable<Song> songs)
+    {
+        var turn = new Dictionary<string, int>();
+        var rows = songs.OrderByDescending(s => s.Hit ?? 0).ThenBy(s => s.Depth ?? 1).ThenBy(s => s.Path, StringComparer.Ordinal).Select(s =>
+        {
+            var n = turn.GetValueOrDefault(s.Artist); turn[s.Artist] = n + 1;
+            return (s, lesser: n > 0 && (s.Depth ?? 1) > 0.4, n);
+        }).ToList();
+        return rows.OrderBy(x => x.lesser).ThenBy(x => x.n).Select(x => x.s);
     }
 
     public static List<Song> Pick(IEnumerable<Song> pool, Recipe r, int maxSongs, int maxFolders, Random g)
     {
-        var scored = pool.Select(s =>
+        var drawn = r.OnlyHits ? Biggest(pool) : pool.Select(s =>
         {
             var d = s.Depth ?? 0.5;
             var w = r.UsesDepth ? Math.Pow(Math.Max(0.02, r.Depth > 0.5 ? d : 1 - d), r.Pull * 5) : 1;
             return (s, score: -Math.Log(1 - g.NextDouble()) / w);
-        }).OrderBy(x => x.score);
+        }).OrderBy(x => x.score).Select(x => x.s);
+        if (r.Artists.Count > 1)  // everyone who was chosen gets a song before anyone gets a second
+        {
+            var seen = new HashSet<string>();
+            drawn = drawn.ToList().Select(s => (s, again: !seen.Add(s.Artist))).ToList().OrderBy(x => x.again).Select(x => x.s);
+        }
         int limit = maxSongs > 0 ? maxSongs : int.MaxValue, goal = r.Minutes * 60, total = 0;
         var picked = new List<Song>(); var artists = new Dictionary<string, int>(); var folders = new HashSet<string>();
-        foreach (var (s, _) in scored)
+        foreach (var s in drawn)
         {
             if (picked.Count >= limit || (r.ByTime ? total >= goal - 60 : picked.Count >= r.Count)) break;
             if (r.ByTime && total + s.Secs > goal + 60) continue;

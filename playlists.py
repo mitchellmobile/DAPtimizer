@@ -136,7 +136,8 @@ class Popularity:
         raise OSError("Deezer is busy")
 
     def fresh(self, key):
-        return key in self.data and time.time() - self.data[key]["t"] < FRESH
+        e = self.data.get(key)
+        return e is not None and time.time() - e["t"] < FRESH and (not key.startswith("a|") or "editor" in e)  # older versions didn't look for Deezer's playlist
 
     def album(self, artist, album):
         album = re.sub(r"\s*[\(\[]?\b(?:cd|disc|disk)\s*\d+[\)\]]?\s*$", "", album, flags=re.I) or album
@@ -157,7 +158,13 @@ class Popularity:
         for x in self.ask(f"artist/{known}/top?limit=100") if known else []:
             k = title_key(x["title"])
             out[k] = max(out.get(k, 0), x["rank"])
-        return {"ranks": out}
+        return {"ranks": out, "editor": self.editor(name)}  # ranks stays in the order of Deezer's own list, biggest first
+
+    def editor(self, name):
+        """The songs in Deezer's own "100% ARTIST" playlist, in its order. Most well-known artists have one."""
+        same = lambda title: title.startswith("100%") and artist_key(title[4:]) == artist_key(name)
+        found = next((r["id"] for r in self.ask("search/playlist?limit=50&q=" + urllib.parse.quote("100% " + name)) if same(r["title"]) and r["user"]["name"] == "Deezer Artist Editor"), None)
+        return list(dict.fromkeys(title_key(x["title"]) for x in self.ask(f"playlist/{found}/tracks?limit=100"))) if found else []
 
     def song(self, artist, title):
         plain = q.FEAT.sub("", title) or title
@@ -231,7 +238,11 @@ class Popularity:
         return failures <= 12
 
     def depths(self, songs):
-        """0 for an artist's biggest hit up to 1 for the least played, compared with that artist's other songs."""
+        """For each song: 0 for an artist's biggest hit up to 1 for the least played, compared with that artist's other songs,
+        and how big a hit it is next to other artists' songs, 1 being the biggest. None for both if Deezer doesn't have it.
+
+        Deezer's list of an artist's top songs comes first, helped by its own playlist of them. Its rank number follows recent plays
+        of one copy of a song, and puts In Da Club behind a dozen smaller 50 Cent songs, so it only orders what those two leave out."""
         best = collections.defaultdict(dict)
         for s in songs:
             a, l, k = self.keys(s)
@@ -239,17 +250,27 @@ class Popularity:
             r = max((self.data.get(x, {}).get("ranks", {}).get(t, 0) for x in (a, l, k)), default=0)
             if r:
                 best[a][t] = max(best[a].get(t, 0), r)
-        pools = {a: sorted({**self.data.get(a, {}).get("ranks", {}), **own}.values(), reverse=True) for a, own in best.items()}
+        place, size = {}, {}
+        for a, own in best.items():
+            e = self.data.get(a, {})
+            pool = {**e.get("ranks", {}), **own}
+            score = collections.Counter()
+            for songs_in_order, weight in ((e.get("ranks", {}), 1), (e.get("editor", []), 0.5)):
+                for i, t in enumerate(songs_in_order):
+                    score[t] += weight / (10 + i)
+            place[a] = {t: i for i, t in enumerate(sorted(pool, key=lambda t: (-score[t], -pool[t], t)))}
+            top = sorted(pool.values(), reverse=True)[:5]
+            size[a] = min(1, sum(top) / len(top) / 1_000_000)
         out = {}
         for s in songs:
             a = self.keys(s)[0]
-            r, pool = best[a].get(title_key(s["title"])), pools.get(a, [])
+            t = title_key(s["title"])
+            r, pool = best[a].get(t), place.get(a, {})
             if not r:
-                out[s["path"]] = None
-            elif len(pool) < 5:  # too few to compare, so use the score itself
-                out[s["path"]] = round(1 - min(r, 1_000_000) / 1_000_000, 3)
-            else:
-                out[s["path"]] = round(sum(x > r for x in pool) / (len(pool) - 1), 3)
+                out[s["path"]] = None, None
+                continue
+            depth = 1 - min(r, 1_000_000) / 1_000_000 if len(pool) < 5 else pool[t] / (len(pool) - 1)  # with too few to compare, use the rank itself
+            out[s["path"]] = round(depth, 3), round((1 - depth) * size[a], 4)
         return out
 
 
@@ -434,7 +455,7 @@ def send_songs(library, songs, pop, reached=True):
     depth = pop.depths(songs)
     prefer = {s["path"]: i for i, s in enumerate(sorted(songs, key=preference))}
     rows = [{"by": s["by"] or s["artist"], **{k: s[k] for k in ("path", "title", "artist", "album", "genres", "year", "secs", "disc", "track", "bytes")},
-             "key": artist_key(s["artist"]) + "|" + title_key(s["title"]), "depth": depth[s["path"]], "prefer": prefer[s["path"]]} for s in songs]
+             "key": artist_key(s["artist"]) + "|" + title_key(s["title"]), "depth": depth[s["path"]][0], "hit": depth[s["path"]][1], "prefer": prefer[s["path"]]} for s in songs]
     q.emit(type="songs", songs=rows, saved=saved(library, songs), unknown=pop.missing(songs), reached=reached)
 
 
