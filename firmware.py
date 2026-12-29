@@ -5,7 +5,8 @@ The app runs it as: firmware.py FOLDER get | check | drives | put  --list REQUES
 "get" downloads a firmware from its maker, and "check" takes a file the person downloaded. Both make sure it's whole and for this player.
 "drives" lists where it can go. "put" copies it there, after the person agreed, and reads it back.
 What there is for each player is in players.json, under "firmware". A firmware can be installed in different "ways", depending on what the player runs now.
-"put" is the only part that writes to a player or card, and only firmware files at the top of it. It removes other firmware files there when agreed.
+"put" is the only part that writes to a player or card, and only firmware files at the top of it. It replaces the firmware files there.
+For a Q2 it also puts the unpacked update there (UNPACKED), which the player's recovery system installs when it's turned on with Previous held.
 """
 import argparse, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, threading, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
@@ -20,6 +21,9 @@ KEEP = q.CACHE / "firmware"
 BIGGEST = 400_000_000
 FILES = {"shanling": r"update\.(tar|bin)", "rockchip": r"[\w .-]+\.img"}  # how firmware files are called on these players
 SPARE = 100_000_000  # what the players want free to unpack an update
+
+# The Q2's recovery system writes these two to the player when it finds them in this folder. It doesn't check them, so "put" does.
+UNPACKED, PARTS = "recovery-update", {"rootfs.squashfs": 75 << 20, "xImage": 6 << 20}  # with the room the player has for each
 
 
 def choice_of(req):
@@ -210,8 +214,64 @@ def drives(library, to):
     return out
 
 
+def unpacked(data):
+    """The two parts of a Q2 update, or None if it isn't one the player can install without its menu."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as t:
+            inside = {m.name: m for m in t.getmembers() if m.isfile()}
+            if any(n not in inside for n in [*(f"{UNPACKED}/{p}" for p in PARTS), "firmware_v20.info"]):
+                return None
+            parts = {p: t.extractfile(inside[f"{UNPACKED}/{p}"]).read() for p in PARTS}
+    except (tarfile.TarError, EOFError):
+        return None
+    kernel, system = parts["xImage"], parts["rootfs.squashfs"]
+    whole = kernel[:4] == b"\x27\x05\x19\x56" and int.from_bytes(kernel[12:16], "big") + 64 <= len(kernel) and system[:4] == b"hsqs" and int.from_bytes(system[40:48], "little") <= len(system)
+    return parts if whole and all(len(d) <= PARTS[p] for p, d in parts.items()) else None
+
+
+def clear(folder):
+    """Takes an unpacked update away again, and nothing else that may be in its folder."""
+    for p in PARTS:
+        (folder / p).unlink(missing_ok=True)
+        sync.drop_stub(folder / p)
+    if folder.is_dir():
+        folder.rmdir()
+        sync.drop_stub(folder)
+
+
+def lay_out(top, parts):
+    """Puts the unpacked update on the card, under its real name only when it's all there."""
+    made = top / ".daptimizer-unpacked"
+    size = 1 << 20
+    try:
+        clear(made)
+        for p, d in parts.items():
+            def pieces():
+                for i in range(0, len(d), size):
+                    q.progress("Unpacking the firmware on the card", i, len(d))
+                    yield d[i:i + size]
+                q.progress("Reading it back to make sure it's right")
+            sync.put(made / p, pieces(), time.time(), True)
+        os.rename(made, top / UNPACKED)
+        sync.drop_stub(made)
+    except BaseException:
+        clear(made)
+        raise
+
+
+def turn():
+    """Waits until the app is done with the library and the card. Plugging a player in can start a sync."""
+    while True:
+        try:
+            return q.only_one()
+        except q.Halt:
+            q.progress("Waiting for DAPtimizer to finish syncing")
+            if q.STOP.wait(1):
+                raise q.Halt("Stopped. No firmware was copied.")
+
+
 def put(library, req):
-    q.only_one()
+    turn()
     player, fw, way = choice_of(req)
     source, kind = Path(req["file"]), player["firmware"]["kind"]
     if source.parent != KEEP / fw["id"] or not source.is_file():
@@ -229,11 +289,18 @@ def put(library, req):
         name = next((p["name"] for p in pl.players() if p["id"] == other), "another player")
         raise q.Halt(f"This card belongs to a {name}, and this firmware is for the {player['name']}. Nothing was copied. If the card has moved to this player, unlink it from the other DAP first.")
     top = Path(d["path"])
-    there = [n for n in sorted(os.listdir(top)) if re.fullmatch(FILES[kind], n, re.I) and (top / n).is_file()]
-    if there and sorted(req.get("replace") or []) != there:
-        q.emit(type="there", files=there)  # the player might take the wrong one, so the person is asked first
+    there = [n for n in sorted(os.listdir(top)) if re.fullmatch(FILES[kind], n, re.I) and not n.startswith("._") and (top / n).is_file()]  # not the hidden files a Mac adds
+    buttons = bool(player["firmware"].get("buttons"))  # this player can also be updated with its buttons
+    if buttons and (top / UNPACKED).exists():
+        there = sorted([*there, UNPACKED])
+    # The player might take the wrong one, so they're replaced. An update.tar can only be a firmware, but an .img may be something else, so then the person is asked.
+    if there and kind != "shanling" and sorted(req.get("replace") or []) != there:
+        q.emit(type="there", files=there)
         return
-    need = len(data) + (SPARE if way["to"] == "card" else 1_000_000)
+    if UNPACKED in there and any(n not in PARTS and not n.startswith("._") and n != ".DS_Store" for n in os.listdir(top / UNPACKED)):
+        raise q.Halt(f"The {UNPACKED} folder on {d['name']} holds other files too. Move it off the card, then try again.")
+    parts = unpacked(data) if buttons else None
+    need = len(data) * (2 if parts else 1) + (SPARE if way["to"] == "card" else 1_000_000)
     if d["free"] < need:
         raise q.Halt(f"{d['name']} needs about {-(-need // 1_000_000)} MB free for this, and has {d['free'] // 1_000_000} MB. Nothing was copied.")
     size = 1 << 20
@@ -245,16 +312,24 @@ def put(library, req):
         q.progress("Reading it back to make sure it's right")
 
     dest = top / source.name
+    if UNPACKED in there:
+        (top / UNPACKED / ".DS_Store").unlink(missing_ok=True)
+        clear(top / UNPACKED)
     try:
         sync.put(dest, pieces(), time.time(), True)
     except sync.Stopped:
         raise q.Halt("Stopped. No firmware was copied.")
     for n in there:
-        if n.casefold() != source.name.casefold():
+        if n not in (UNPACKED, source.name) and n.casefold() != source.name.casefold():
             (top / n).unlink()
             sync.drop_stub(top / n)
+    if parts:
+        try:
+            lay_out(top, parts)
+        except (OSError, RuntimeError, sync.Stopped):  # the player's menu still works
+            parts = None
     host.flush()
-    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["steps"])
+    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["steps"], buttons=bool(parts))
 
 
 def main():

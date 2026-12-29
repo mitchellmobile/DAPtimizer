@@ -1251,7 +1251,7 @@ def songs_a_player_cannot_play():
 def update(model="Shanling Q2", version="V139", damage=False, info=True):
     """A made-up Shanling update: a list of checksums and two parts."""
     import hashlib, tarfile
-    parts = {"recovery-update/xImage": os.urandom(300_000), "recovery-update/rootfs.squashfs": os.urandom(900_000)}
+    parts = {"recovery-update/xImage": b"\x27\x05\x19\x56" + bytes(8) + (299_936).to_bytes(4, "big") + os.urandom(299_984), "recovery-update/rootfs.squashfs": b"hsqs" + bytes(36) + (899_000).to_bytes(8, "little") + os.urandom(899_952)}
     says = "\n".join([model, version, *(f"{hashlib.md5(d).hexdigest()}  {n}" for n, d in parts.items())]) + "\n"
     if damage:
         parts["recovery-update/xImage"] = b"?" + parts["recovery-update/xImage"][1:]
@@ -1318,7 +1318,7 @@ def firmware_on_a_card():
     (w.card / "song.flac").write_bytes(b"music")
     names = lambda: {p.name for p in w.card.iterdir()}
     had = names()  # macOS may have put a hidden file beside the song
-    q2 = {"model": "shanling-q2", "choice": "q2-stock", "now": "q2-pod"}
+    q2 = {"model": "shanling-q2", "choice": "q2-stock", "now": "q2-stock"}
     f = w.dir / "update.tar"
     f.write_bytes(update())
     got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
@@ -1329,19 +1329,46 @@ def firmware_on_a_card():
     put = lambda **more: w.run("firmware.py", "put", req={**ask, **more})
     r = put()
     check("it's copied whole, with the steps to install it", (w.card / "update.tar").read_bytes() == f.read_bytes() and "TF card update" in r["copied"]["steps"], r)
-    check("nothing is left behind", names() == had | {"update.tar"}, names() ^ had)
+    check("nothing is left behind", names() == had | {"update.tar", "recovery-update"}, names() ^ had)
+    import tarfile
+    with tarfile.open(f) as t:
+        check("the unpacked update is there for the buttons, whole", r["copied"]["buttons"] and all((w.card / n).read_bytes() == t.extractfile(n).read() for n in ("recovery-update/xImage", "recovery-update/rootfs.squashfs")))
     (w.card / "update.tar").rename(w.card / "update.bin")
     r = put()
-    check("another update on the card is asked about", r.get("there", {}).get("files") == ["update.bin"] and not (w.card / "update.tar").exists(), r)
-    r = put(replace=["update.bin"])
-    check("and replaced after a yes", "copied" in r and not (w.card / "update.bin").exists() and (w.card / "update.tar").exists() and (w.card / "song.flac").read_bytes() == b"music", r)
-    check("a different card in its place isn't written to", "copied" not in put(id="another", replace=["update.tar"]))
-    check("a file that changed isn't copied", "copied" not in put(sha="0" * 64, replace=["update.tar"]))
-    check("only a checked file is copied", "copied" not in put(file=str(f), replace=["update.tar"]))
+    check("an older update there is replaced, so the player can't take the wrong one", "copied" in r and names() == had | {"update.tar", "recovery-update"} and (w.card / "song.flac").read_bytes() == b"music", r)
+    (w.card / "update.tar").rename(w.card / "update.bin")
+    (w.card / "recovery-update/mine.txt").write_text("x")
+    r = put()
+    check("a folder with other files in it is left alone", "other files" in r.get("error", {}).get("text", "") and (w.card / "recovery-update/mine.txt").exists() and (w.card / "update.bin").exists(), r)
+    (w.card / "recovery-update/mine.txt").unlink()
+    check("until they're gone", "copied" in put() and not (w.card / "update.bin").exists() and (w.card / "update.tar").exists())
+    check("it goes over Q2 Pod the same way", "copied" in put(choice="q2-stock", now="q2-pod"))
+    check("a different card in its place isn't written to", "copied" not in put(id="another"))
+    check("a file that changed isn't copied", "copied" not in put(sha="0" * 64))
+    check("only a checked file is copied", "copied" not in put(file=str(f)))
     (w.card / "update.tar").unlink()
+    shutil.rmtree(w.card / "recovery-update", ignore_errors=True)
     w.run("sync.py", "tag", req={"card": str(w.card), "id": d[0]["id"], "dap": "8BD002FE-1111", "name": "Gym", "model": "echo-mini", "firmware": "echo-stock"})
     r = put()
     check("another player's card is refused", "Echo Mini" in r.get("error", {}).get("text", "") and not (w.card / "update.tar").exists(), r)
+
+
+@test
+def firmware_waits_its_turn():
+    """Plugging a player in can start a sync, so Flash waits for that one."""
+    w = World()
+    w.card = image("fat32", "300m")
+    f = w.dir / "update.tar"
+    f.write_bytes(update(info=False))
+    q2 = {"model": "shanling-q2", "choice": "q2-pod", "now": "q2-stock"}
+    got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
+    d = w.run("firmware.py", "drives", req=q2)["drives"]["drives"][0]
+    hold = subprocess.Popen([sys.executable, "-c", "import sys, time; sys.path.insert(0, sys.argv[1]); import daptimizer as q; q.only_one(); print('on', flush=True); time.sleep(3)", str(ENGINE)], stdout=subprocess.PIPE, env=w.env())
+    hold.stdout.readline()
+    r = w.run("firmware.py", "put", req={**q2, "file": got["path"], "sha": got["sha"], "card": str(w.card), "id": d["id"]})
+    hold.wait()
+    check("it copies once the sync is done", "copied" in r and (w.card / "update.tar").exists(), r)
+    check("an update without its list is left to the player's menu", r["copied"]["buttons"] is False and not (w.card / "recovery-update").exists() and "TF card update" in r["copied"]["steps"], r)
 
 
 @test
@@ -1358,6 +1385,13 @@ def firmware_inside_the_player():
         check("the player's own drive is offered", [x["path"] for x in d] == [str(player)], d)
         r = w.run("firmware.py", "put", req={**neo, "file": got["path"], "sha": got["sha"], "card": str(player), "id": d[0]["id"]})
         check("the firmware goes there", (player / "DP3_V161.IMG").read_bytes() == f.read_bytes() and "memory card out" in r["copied"]["steps"], r)
+        (player / "my disk.img").write_bytes(b"mine")
+        (player / "._my disk.img").write_bytes(b"what a Mac adds")
+        more = {**neo, "file": got["path"], "sha": got["sha"], "card": str(player), "id": d[0]["id"]}
+        r = w.run("firmware.py", "put", req=more)
+        check("an .img may be something else, so it's asked about", r.get("there", {}).get("files") == ["DP3_V161.IMG", "my disk.img"] and (player / "my disk.img").exists(), r)
+        r = w.run("firmware.py", "put", req={**more, "replace": r["there"]["files"]})
+        check("and replaced after a yes", "copied" in r and not (player / "my disk.img").exists(), r)
         check("over Hydos it goes on the card instead", w.run("firmware.py", "drives", req={**neo, "now": "neo-hydos"})["drives"]["drives"] == [])
     finally:
         del os.environ["DAPTIMIZER_TEST_PLAYER"]

@@ -23,7 +23,7 @@ Skip `app/tools`, `desktop/tools`, `desktop/linux/python`, any `bin` or `obj`, `
 | `sync.py` | Finds cards, plans and copies to them, sync log, brings music in from a player |
 | `fit.py` | Fits a song to one DAP while Sync copies it (cover size, artist names, tag fixes) and keeps the ready-made covers per size |
 | `organize.py` | Gather music: copies songs from several places into one folder, with undo |
-| `firmware.py` | Downloads and checks a firmware for one player, and copies it to the card or the player's own drive |
+| `firmware.py` | Downloads and checks a firmware for one player, and copies it to the card or the player's own drive. For a Q2 it also puts the unpacked update there, which the player installs when it's restarted with two buttons held |
 | `host.py` | Everything that depends on the operating system. Mac, Windows and Linux versions of the same functions |
 | `players.json` | Player profiles: cover size, notes, playlist formats per firmware, and which firmware can be installed (`firmware`) |
 
@@ -75,9 +75,10 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 
 ## Rules
 
-- **Only Sync may write to a player or card.** There are two exceptions. One is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. The other is a firmware file (`put` in `firmware.py`), copied only after the user agreed, and only if it isn't made for another player. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
+- **Only Sync may write to a player or card.** There are two exceptions. One is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. The other is a firmware file (`put` in `firmware.py`), copied only after the user clicked Flash, and only if it isn't made for another player. For a Q2, `put` also adds the unpacked update (`recovery-update`), for installing with the player's buttons. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
 - Sync shows a preview first, asks before replacing files it didn't copy, and removes only its own unchanged files, only when that's turned on.
 - Bringing music in only reads the player. Gather only reads the originals.
+- Installing firmware stays simple: one Flash button that does everything, then one picture or a few steps. No Wi-Fi, no helper on the card.
 - Tracking, auto sync and bringing music in are switches per player, and people must be able to turn them off.
 - Never try things out on the user's real library or card. For tests set `DAPTIMIZER_TEST_STATE` to a temporary folder and `DAPTIMIZER_TEST_CARD` to a test card or `/nowhere`.
 - Players are the ones in `players.json`, grouped by `maker`. Add others only when asked. Every firmware needs its own ID, because cards are matched to a DAP by it. AI playlists are left for later.

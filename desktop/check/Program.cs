@@ -21,7 +21,11 @@ async Task Click(Control? c, string name, RawInputModifiers m = 0, MouseButton b
     if (c == null) { Ok(false, "no control " + name); return; }
     if (!c.IsEffectivelyEnabled) Ok(false, name + " is disabled");
     c.BringIntoView(); await Task.Delay(60);
-    var p = c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), w)!.Value;
+    if (c.TranslatePoint(new(c.Bounds.Width / 2, c.Bounds.Height / 2), w) is not { } p)  // the page was made again meanwhile
+    {
+        if (Find(name) is not { } again || again.TranslatePoint(new(again.Bounds.Width / 2, again.Bounds.Height / 2), w) is not { } q) { Ok(false, name + " is gone"); return; }
+        p = q;
+    }
     w.MouseMove(p, m); w.MouseDown(p, b, m); w.MouseUp(p, b, m); await Task.Delay(250);
 }
 async Task Main_()
@@ -112,20 +116,20 @@ async Task FirmwarePart(string card)
     bool Says(string t) => All().OfType<TextBlock>().Any(x => (x.Text ?? "").Contains(t)); ComboBox? Box(string n) => All().OfType<ComboBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == n);
     async Task Choose(string box, string what) { var b = Box(box)!; b.SelectedItem = b.Items.Cast<object>().First(x => x.ToString() == what); await Task.Delay(400); }
     if (Find("Not Now") != null) await Press("Not Now");
+    var gone = card + " away"; Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", gone);
     Daps.Now = Daps.Now with { Firmware = "q2-stock" }; App.Changed(); await Task.Delay(300);
     await Press("Your DAP"); await Shot("firmware in the menu"); await Press("Firmware"); await Task.Delay(400);
-    Ok(Box("On it now")?.SelectedItem?.ToString() == "Shanling's own" && Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it suggests the other firmware"); await Shot("firmware");
-    await Choose("Install", "Shanling's own"); Ok(Find("Download") == null, "Shanling's own comes from its page"); await Shot("firmware from a page"); await Choose("Install", "Q2 Pod");
-    var gone = card + " away"; Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", gone);
-    await Press("Download"); await Task.Delay(500); await Shot("firmware downloading"); await Wait(() => Says("is ready and checked"), "the download", 90); await Wait(() => Find("Look Again") != null, "the drives");
-    Ok(Says("Connect your Q2") && Find("Copy to the Drive\u2026")?.IsEffectivelyEnabled == false, "without a card it asks for one"); await Shot("firmware ready");
-    Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", card); await Press("Look Again"); await Wait(() => Box("Copy it to") != null, "the card"); File.WriteAllText(Path.Combine(card, "update.bin"), "old");
-    await Press("Copy to the Drive\u2026"); Ok(Says("nothing is installed until") && !File.Exists(Path.Combine(card, "update.tar")), "it asks before it copies"); await Shot("firmware question");
-    await Press("Copy It"); await Wait(() => Says("already a firmware file"), "the other file"); Ok(Says("update.bin") && !File.Exists(Path.Combine(card, "update.tar")), "another firmware on the card is asked about"); await Shot("firmware replace");
-    await Press("Copy It"); await Wait(() => Find("It's Installed") != null, "copying", 60); Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")), "it's on the card"); await Shot("firmware steps");
-    foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware " + look); }
+    Ok(Box("On it now") == null && Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it suggests Q2 Pod"); await Wait(() => Says("Plug in your Q2"), "the drives"); Ok(Find("Flash")?.IsEffectivelyEnabled == false, "without a card it asks for one"); await Shot("firmware without a card");
+    await Choose("Install", "Shanling's own"); Ok(Find("Choose the File\u2026") != null && Find("Flash")?.IsEffectivelyEnabled == false, "Shanling's own comes from its page"); await Shot("firmware from a page"); await Choose("Install", "Q2 Pod");
+    Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", card); await Wait(() => Find("Look Again") != null, "the drives"); await Press("Look Again"); await Wait(() => Find("Flash")?.IsEffectivelyEnabled == true, "the card"); File.WriteAllText(Path.Combine(card, "update.bin"), "old");
+    Ok(Says("is connected") && Says("music isn't touched") && !File.Exists(Path.Combine(card, "update.tar")), "it says what Flash does, and nothing is copied before"); await Shot("firmware");
+    await Press("Flash"); await Task.Delay(500); await Shot("firmware downloading"); await Wait(() => Find("It's Installed") != null, "one click to do it all", 120); await Wait(() => Find("Eject") is null or { IsEffectivelyEnabled: true }, "ejecting");
+    Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")) && Directory.Exists(Path.Combine(card, "recovery-update")), "it's on the card, and the old one is gone"); Ok(Says("Restart it holding these two buttons") && !Says("Wi-Fi"), "the picture shows the two buttons");
+    foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware buttons " + look); }
     await Press("It's Installed"); await Task.Delay(400); Ok(Daps.Now.Format?.Id == "q2-pod", "the DAP has the new firmware: " + Daps.Now.Format?.Id);
-    await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Shanling's own", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
+    Daps.Now = Daps.Now with { Model = "fosi-dap-neo", Firmware = "neo-stock" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Press("Firmware"); await Wait(() => Says("DAP Sys"), "the drives"); Ok(Box("On it now")?.SelectedItem?.ToString() == "Fosi's own" && Box("Install")?.SelectedItem?.ToString() == "Hydos", "a DAP Neo has the same button"); await Shot("firmware dap neo"); await Press("Close"); await Task.Delay(300);
+    Daps.Now = Daps.Now with { Model = "shanling-q2", Firmware = "q2-pod" }; App.Changed(); await Task.Delay(300);
+    await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Q2 Pod", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
     Daps.Now = Daps.Now with { Model = "echo-mini", Firmware = "" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Task.Delay(200); Ok(Find("Firmware") == null, "players without a firmware to install don't offer it");
 }
 async Task DetailsPart()
