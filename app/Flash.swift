@@ -249,7 +249,7 @@ struct FlashSheet: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(18).frame(maxWidth: .infinity, minHeight: 330, alignment: .leading).background(Color.veil(0.06), in: Box(12))
+        .padding(18).frame(maxWidth: .infinity, minHeight: 362, alignment: .leading).background(Color.veil(0.06), in: Box(12))
         HStack {
             if f.others.isEmpty { Button("Use the Menu Instead") { f.page = nil } } else { Button("Use the Buttons") { f.useButtons() } }
             Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }
@@ -287,11 +287,14 @@ struct FlashSheet: View {
     }
 }
 
-/// The Q2 seen from the front, 50 by 80 mm, with the buttons to press lit up. The same drawing is in Flash.cs.
+/// The silver Q2 seen from the front, drawn to its proportions (50 by 80 mm), with the buttons to press lit up. The same drawing is in Flash.cs.
 struct PlayerPicture: View {
     let show: String   // unplug, off, hold, start, wifi or wait
-    private var lit: Set<String> { ["off": ["centre"], "hold": ["previous"], "start": ["previous", "centre"]][show] ?? [] }
+    private var centre: Bool { ["off", "start"].contains(show) }
+    private var previous: Bool { ["hold", "start"].contains(show) }
+    private var dark: Bool { previous }
     private let light = Color(red: 1, green: 0.7, blue: 0.25)
+    private let white = Color.white.opacity(0.85)
     private var says: String {
         switch show {
         case "unplug": "The Q2 with its cable taken out of the bottom"
@@ -305,38 +308,52 @@ struct PlayerPicture: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 26).fill(Color(white: 0.33)).overlay { RoundedRectangle(cornerRadius: 26).stroke(Color(white: 0.52), lineWidth: 1.5) }.frame(width: 170, height: 272)
-            RoundedRectangle(cornerRadius: 15).fill(Color(white: 0.04)).frame(width: 150, height: 128).overlay { screen }.offset(x: 10, y: 10)
-            Circle().fill(Color(white: 0.19)).frame(width: 118, height: 118).offset(x: 26, y: 146)
-            Circle().fill(lit.contains("centre") ? light : Color(white: 0.4)).frame(width: 42, height: 42).offset(x: 64, y: 184)
-            if lit.contains("centre") { Circle().stroke(light.opacity(0.55), lineWidth: 3).frame(width: 52, height: 52).offset(x: 59, y: 179) }
-            mark("arrow.uturn.backward", 85, 161)
-            mark("chevron.left.2", 42, 205, lit: lit.contains("previous"))
-            mark("chevron.right.2", 128, 205)
-            mark("playpause.fill", 85, 249)
             if show == "unplug" {
-                RoundedRectangle(cornerRadius: 3).fill(light).frame(width: 18, height: 12).offset(x: 76, y: 286)
-                RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.5)).frame(width: 26, height: 18).offset(x: 72, y: 297)
+                RoundedRectangle(cornerRadius: 3).fill(light).frame(width: 20, height: 13).offset(x: 80, y: 293)
+                RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.5)).frame(width: 28, height: 20).offset(x: 76, y: 305)
             }
+            RoundedRectangle(cornerRadius: 45).fill(shade(0.985, 0.84)).overlay { RoundedRectangle(cornerRadius: 45).strokeBorder(Color(white: 0.61), lineWidth: 1.5) }.frame(width: 180, height: 288)
+            RoundedRectangle(cornerRadius: 39).fill(Color(white: 0.02)).frame(width: 168, height: 144).offset(x: 6, y: 6)  // the glass
+            RoundedRectangle(cornerRadius: 34).fill(dark ? shade(0.23, 0.02) : shade(0.17, 0.17)).frame(width: 158, height: 134).offset(x: 11, y: 11)  // the display
+            if !dark { display }
+            Circle().fill(Color(white: 0.11)).frame(width: 118, height: 118).offset(x: 31, y: 159)
+            if previous {
+                Circle().fill(light).frame(width: 34, height: 34).offset(x: 26, y: 201)
+                Circle().strokeBorder(light.opacity(0.6), lineWidth: 3).frame(width: 44, height: 44).offset(x: 21, y: 196)
+            }
+            Circle().fill(centre ? LinearGradient(colors: [light], startPoint: .top, endPoint: .bottom) : shade(1, 0.82)).frame(width: 44, height: 44).offset(x: 68, y: 196)
+            if centre { Circle().strokeBorder(light.opacity(0.6), lineWidth: 3).frame(width: 54, height: 54).offset(x: 63, y: 191) }
+            symbol("arrow.uturn.backward", 90, 171, 11)
+            lines([[(11, 5), (4, 12), (11, 19)], [(20, 5), (13, 12), (20, 19)]], 43, 218, 16, previous ? .black : white, previous ? 2 : 1.4)
+            lines([[(4, 5), (11, 12), (4, 19)], [(13, 5), (20, 12), (13, 19)]], 137, 218, 16)
+            lines([[(4, 5), (11, 12), (4, 19)], [(15, 5), (15, 19)], [(20, 5), (20, 19)]], 90, 265, 13)
         }
-        .frame(width: 170, height: 316, alignment: .topLeading)
+        .frame(width: 180, height: 326, alignment: .topLeading)
         .accessibilityElement(children: .ignore).accessibilityLabel(says)
     }
 
-    @ViewBuilder private var screen: some View {
-        switch show {
-        case "unplug": Image(systemName: "eject").font(.system(size: 32)).foregroundStyle(.white.opacity(0.8))
-        case "off": Image(systemName: "power").font(.system(size: 34)).foregroundStyle(.white.opacity(0.8))
-        case "wifi": Image(systemName: "wifi").font(.system(size: 36)).foregroundStyle(light)
-        case "wait": Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 34)).foregroundStyle(light)
-        default: EmptyView()
+    @ViewBuilder private var display: some View {
+        symbol("play.fill", 45, 24, 7)
+        symbol("battery.75percent", 137, 24, 10)
+        if show != "wait" {
+            lines([[(15, 5), (8, 12), (15, 19)]], 26, 78, 13)
+            lines([[(9, 5), (16, 12), (9, 19)]], 154, 78, 13)
         }
+        Circle().strokeBorder(.white.opacity(0.5), lineWidth: 2).frame(width: 52, height: 52).offset(x: 64, y: 52)
+        symbol(["unplug": "eject", "off": "power", "wifi": "wifi"][show] ?? "arrow.triangle.2.circlepath", 90, 78, 22, ["wifi", "wait"].contains(show) ? light : white)
     }
 
-    private func mark(_ icon: String, _ x: CGFloat, _ y: CGFloat, lit: Bool = false) -> some View {
-        ZStack {
-            if lit { Circle().fill(light).frame(width: 30, height: 30); Circle().stroke(light.opacity(0.55), lineWidth: 3).frame(width: 38, height: 38) }
-            Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(lit ? .black : .white.opacity(0.75))
-        }.frame(width: 40, height: 40).offset(x: x - 20, y: y - 20)
+    private func shade(_ a: Double, _ b: Double) -> LinearGradient { LinearGradient(colors: [Color(white: a), Color(white: b)], startPoint: .topLeading, endPoint: .bottomTrailing) }
+
+    private func symbol(_ name: String, _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ color: Color = .white.opacity(0.85)) -> some View {
+        Image(systemName: name).font(.system(size: size, weight: .medium)).foregroundStyle(color).frame(width: 50, height: 50).offset(x: x - 25, y: y - 25)
+    }
+
+    /// Thin lines like the ones printed on the wheel, given on a 24 by 24 grid.
+    private func lines(_ all: [[(CGFloat, CGFloat)]], _ x: CGFloat, _ y: CGFloat, _ size: CGFloat, _ color: Color = .white.opacity(0.85), _ width: CGFloat = 1.4) -> some View {
+        Path { p in
+            for line in all { p.addLines(line.map { CGPoint(x: $0.0 * size / 24, y: $0.1 * size / 24) }) }
+        }
+        .stroke(color, style: StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round)).frame(width: size, height: size).offset(x: x - size / 2, y: y - size / 2)
     }
 }

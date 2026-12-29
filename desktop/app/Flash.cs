@@ -96,7 +96,7 @@ public static class Flash
             {
                 var p = pages[n];
                 body.Children.Add(Text($"{choice.Name} is on {drives.FirstOrDefault(d => d.Id == drive)?.Name ?? "the card"}{(busy != null ? ", and it's being ejected" : ejected ? ", and it's ejected" : ". Eject it first")}. {(others.Length == 0 ? "Start the update with the player's buttons:" : "The player does the rest:")}", 13.5, wrap: true));
-                body.Children.Add(new Border { Background = Fill, CornerRadius = R(12), Padding = new(18), MinHeight = 350, Child = new Grid { ColumnDefinitions = new("170,*"), ColumnSpacing = 24 }.With(Picture(p.Picture),
+                body.Children.Add(new Border { Background = Fill, CornerRadius = R(12), Padding = new(18), MinHeight = 362, Child = new Grid { ColumnDefinitions = new("180,*"), ColumnSpacing = 24 }.With(Picture(p.Picture),
                     Col(10, Text($"Step {n + 1} of {pages.Length}", 12, Soft), Text(p.Title, 18, wrap: true), Text(p.Text, 13.5, wrap: true),
                         Row(10, n > 0 ? Button("Back", () => { page = n - 1; Fresh(); }) : null, n < pages.Length - 1 ? Button("Next", () => { page = n + 1; Fresh(); }, "warm") : null)).Middle_().In(1)) });
                 body.Children.Add(Row(10, others.Length == 0 ? Button("Use the Menu Instead", () => { page = null; Fresh(); }, "small") : Button("Use the Buttons", () => { pages = others; others = []; page = 0; Fresh(); }, "small"), Button("If something goes wrong", () => Web(all.Help), "small")));
@@ -178,34 +178,41 @@ public static class Flash
     }
     enum Kind_ { Plain, Warn }
 
-    /// The Q2 seen from the front, 50 by 80 mm, with the buttons to press lit up. The same drawing is in Flash.swift.
+    /// The silver Q2 seen from the front, drawn to its proportions (50 by 80 mm), with the buttons to press lit up. The same drawing is in Flash.swift.
     static Control Picture(string show)
     {
-        static IBrush C(uint c) => new SolidColorBrush(Avalonia.Media.Color.FromUInt32(c));
-        IBrush light = C(0xFFFFB340), glow = C(0x8CFFB340), white = C(0xBFFFFFFF), none = Brushes.Transparent;
-        bool centre = show is "off" or "start", previous = show is "hold" or "start";
-        var g = new Canvas { Width = 170, Height = 316, VerticalAlignment = VerticalAlignment.Center };
+        static Color C(uint c) => Color.FromUInt32(c);
+        static IBrush B(uint c) => new SolidColorBrush(C(c));
+        static IBrush G(uint a, uint b) => new LinearGradientBrush { StartPoint = new(0, 0, RelativeUnit.Relative), EndPoint = new(1, 1, RelativeUnit.Relative), GradientStops = { new(C(a), 0), new(C(b), 1) } };
+        IBrush light = B(0xFFFFB340), glow = B(0x99FFB340), white = B(0xD9FFFFFF), faint = B(0x80FFFFFF), none = Brushes.Transparent;
+        bool centre = show is "off" or "start", previous = show is "hold" or "start", dark = show is "hold" or "start";
+        var g = new Canvas { Width = 180, Height = 326, VerticalAlignment = VerticalAlignment.Center };
         void Put(double x, double y, double w, double h, double r, IBrush fill, IBrush? edge = null, double line = 0, Control? inside = null)
         {
             var b = new Border { Width = w, Height = h, CornerRadius = new(r), Background = fill, BorderBrush = edge, BorderThickness = new(line), Child = inside };
             Canvas.SetLeft(b, x); Canvas.SetTop(b, y); g.Children.Add(b);
         }
-        void Mark(string path, double x, double y, bool lit = false)
+        void Mark(string path, double x, double y, double size, IBrush color, double line = 2) =>
+            Put(x - size / 2, y - size / 2, size, size, 0, none, inside: new Viewbox { Child = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(path), Width = 24, Height = 24, Stroke = color, StrokeThickness = line, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round } });
+        if (show == "unplug") { Put(80, 293, 20, 13, 3, light); Put(76, 305, 28, 20, 5, B(0xFF808080)); }
+        Put(0, 0, 180, 288, 45, G(0xFFFBFBFB, 0xFFD6D6D8), B(0xFF9A9A9E), 1.5);
+        Put(6, 6, 168, 144, 39, B(0xFF050505));                       // the glass
+        Put(11, 11, 158, 134, 34, dark ? G(0xFF3A3A3C, 0xFF060606) : B(0xFF2A2A2C));  // the display
+        if (!dark)
         {
-            if (lit) { Put(x - 15, y - 15, 30, 30, 15, light); Put(x - 20, y - 20, 40, 40, 20, none, glow, 3); }
-            Put(x - 8, y - 8, 16, 16, 0, none, inside: new Viewbox { Child = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(path), Width = 24, Height = 24, Stroke = lit ? Brushes.Black : white, StrokeThickness = 3, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round } });
+            Mark("M8,5 L18,12 L8,19 Z", 45, 24, 8, white, 3); Mark("M3,8 H19 V16 H3 Z M21.5,11 V13", 137, 24, 13, white);
+            if (show != "wait") { Mark("M15,5 L8,12 L15,19", 26, 78, 13, white); Mark("M9,5 L16,12 L9,19", 154, 78, 13, white); }
+            Put(64, 52, 52, 52, 26, none, faint, 2);
+            Put(74, 62, 32, 32, 0, none, inside: Icon(show switch { "unplug" => "eject", "off" => "power", "wifi" => "wifi", _ => "sync" }, 32, show is "wifi" or "wait" ? light : white));
         }
-        Control? screen = show switch { "unplug" => Icon("eject", 40, white), "off" => Icon("power", 40, white), "wifi" => Icon("wifi", 40, light), "wait" => Icon("sync", 40, light), _ => null };
-        Put(0, 0, 170, 272, 26, C(0xFF545456), C(0xFF858587), 1.5);
-        Put(10, 10, 150, 128, 15, C(0xFF0A0A0A), inside: screen);
-        Put(26, 146, 118, 118, 59, C(0xFF303032));
-        Put(64, 184, 42, 42, 21, centre ? light : C(0xFF666668));
-        if (centre) Put(58, 178, 54, 54, 27, none, glow, 3);
-        Mark("M9,5 L4,10 L9,15 M4,10 H14 A5,5 0 0 1 14,20 H8", 85, 161);
-        Mark("M11,5 L4,12 L11,19 M20,5 L13,12 L20,19", 42, 205, previous);
-        Mark("M4,5 L11,12 L4,19 M13,5 L20,12 L13,19", 128, 205);
-        Mark("M3,5 L12,12 L3,19 Z M16,5 V19 M21,5 V19", 85, 249);
-        if (show == "unplug") { Put(76, 284, 18, 14, 3, light); Put(72, 297, 26, 19, 5, C(0xFF808080)); }
+        Put(31, 159, 118, 118, 59, B(0xFF1C1C1E));
+        if (previous) { Put(26, 201, 34, 34, 17, light); Put(21, 196, 44, 44, 22, none, glow, 3); }
+        Put(68, 196, 44, 44, 22, centre ? light : G(0xFFFFFFFF, 0xFFD2D2D4));
+        if (centre) Put(63, 191, 54, 54, 27, none, glow, 3);
+        Mark("M9,5 L4,10 L9,15 M4,10 H15 A4.5,4.5 0 0 1 15,19 H8", 90, 171, 14, white);
+        Mark("M11,5 L4,12 L11,19 M20,5 L13,12 L20,19", 43, 218, 16, previous ? Brushes.Black : white, previous ? 3 : 2);
+        Mark("M4,5 L11,12 L4,19 M13,5 L20,12 L13,19", 137, 218, 16, white);
+        Mark("M4,5 L11,12 L4,19 M15,5 V19 M20,5 V19", 90, 265, 13, white);
         Avalonia.Automation.AutomationProperties.SetName(g, show switch
         {
             "unplug" => "The Q2 with its cable taken out of the bottom", "off" => "The Q2 with the centre button lit up", "hold" => "The Q2 with the left side of the wheel lit up",
