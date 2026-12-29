@@ -14,7 +14,7 @@ struct Firmwares: Decodable, Hashable {
     /// A page of the picture guide for updating a player with its buttons.
     struct Page: Decodable, Hashable { let picture, title, text: String }
     let kind, help: String
-    let buttons: [Page]?
+    let buttons, alone: [Page]?   // with the player's buttons, and when the player installs it by itself
     let stuck: String?
     let choices: [Choice]
 }
@@ -42,7 +42,9 @@ final class Flasher {
     private(set) var steps: String?
     private(set) var itself = false    // the player installs it without being asked
     private(set) var ejected = false
-    private(set) var pages: [Firmwares.Page] = []  // empty when the player's buttons can't start this update
+    private(set) var pages: [Firmwares.Page] = []  // the picture guide that's shown
+    private(set) var others: [Firmwares.Page] = []  // the one for the buttons, when the player should install it by itself
+    func useButtons() { pages = others; others = []; page = 0 }
     var page: Int?                     // the page of the picture guide that's open
     var wrong: String?
     @ObservationIgnored private var stdin: FileHandle?
@@ -62,7 +64,7 @@ final class Flasher {
     var title: String { choice.name + (file.map { $0.version.isEmpty ? "" : " " + $0.version } ?? "") }
     var canCopy: Bool { file != nil && way != nil && target != nil && (file?.sure == true || mine) }
 
-    private func reset() { file = nil; mine = false; wrong = nil; steps = nil; itself = false; ejected = false; pages = []; page = nil; asks = false; replace = []; drives = []; drive = nil }
+    private func reset() { file = nil; mine = false; wrong = nil; steps = nil; itself = false; ejected = false; pages = []; others = []; page = nil; asks = false; replace = []; drives = []; drive = nil }
 
     func stop() { try? stdin?.write(contentsOf: Data("stop\n".utf8)) }
     static func stop() { last?.stop() }
@@ -128,8 +130,10 @@ final class Flasher {
             }
         }
         Self.copying = false; busy = nil; stdin = nil; itself = alone; steps = said
-        pages = buttons ? player.firmware?.buttons ?? [] : []
-        page = pages.isEmpty || alone ? nil : 0
+        others = buttons ? player.firmware?.buttons ?? [] : []
+        pages = alone ? player.firmware?.alone ?? [] : others
+        if !alone { others = [] }
+        page = pages.isEmpty ? nil : 0
         if let there { replace = there; asks = true }
         if let f = Self.onFinish { Self.onFinish = nil; f() }
     }
@@ -224,7 +228,7 @@ struct FlashSheet: View {
         }
         Text("When the player has started with its new firmware, click It's Installed. The app then saves playlists the way that firmware reads them.").font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
         HStack {
-            if !f.pages.isEmpty { Button("Use the Buttons") { f.page = 0 } }
+            if !f.pages.isEmpty { Button("Show the Pictures") { f.page = 0 } }
             Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }
         }.controlSize(.small)
     }
@@ -232,7 +236,7 @@ struct FlashSheet: View {
     /// The picture guide: one step at a time, with the player's buttons drawn.
     @ViewBuilder func guide(_ n: Int) -> some View {
         let p = f.pages[n]
-        Text("\(f.choice.name) is on \(f.target?.name ?? "the card")\(f.ejected ? ", and it's ejected" : ". Eject it first"). Start the update with the player's buttons:").fixedSize(horizontal: false, vertical: true)
+        Text("\(f.choice.name) is on \(f.target?.name ?? "the card")\(f.ejected ? ", and it's ejected" : ". Eject it first"). \(f.others.isEmpty ? "Start the update with the player's buttons:" : "The player does the rest:")").fixedSize(horizontal: false, vertical: true)
         HStack(alignment: .center, spacing: 24) {
             PlayerPicture(show: p.picture)
             VStack(alignment: .leading, spacing: 10) {
@@ -247,7 +251,7 @@ struct FlashSheet: View {
         }
         .padding(18).frame(maxWidth: .infinity, minHeight: 330, alignment: .leading).background(Color.veil(0.06), in: Box(12))
         HStack {
-            Button(f.itself ? "Back to the Steps" : "Use the Menu Instead") { f.page = nil }
+            if f.others.isEmpty { Button("Use the Menu Instead") { f.page = nil } } else { Button("Use the Buttons") { f.useButtons() } }
             Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }
         }.controlSize(.small)
     }
@@ -285,7 +289,7 @@ struct FlashSheet: View {
 
 /// The Q2 seen from the front, 50 by 80 mm, with the buttons to press lit up. The same drawing is in Flash.cs.
 struct PlayerPicture: View {
-    let show: String   // unplug, off, hold, start or wait
+    let show: String   // unplug, off, hold, start, wifi or wait
     private var lit: Set<String> { ["off": ["centre"], "hold": ["previous"], "start": ["previous", "centre"]][show] ?? [] }
     private let light = Color(red: 1, green: 0.7, blue: 0.25)
     private var says: String {
@@ -294,6 +298,7 @@ struct PlayerPicture: View {
         case "off": "The Q2 with the centre button lit up"
         case "hold": "The Q2 with the left side of the wheel lit up"
         case "start": "The Q2 with the left side of the wheel and the centre button lit up"
+        case "wifi": "The Q2 connected to Wi-Fi"
         default: "The Q2 while it updates"
         }
     }
@@ -322,6 +327,7 @@ struct PlayerPicture: View {
         switch show {
         case "unplug": Image(systemName: "eject").font(.system(size: 32)).foregroundStyle(.white.opacity(0.8))
         case "off": Image(systemName: "power").font(.system(size: 34)).foregroundStyle(.white.opacity(0.8))
+        case "wifi": Image(systemName: "wifi").font(.system(size: 36)).foregroundStyle(light)
         case "wait": Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 34)).foregroundStyle(light)
         default: EmptyView()
         }

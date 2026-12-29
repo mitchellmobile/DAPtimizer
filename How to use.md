@@ -81,6 +81,7 @@ You can put custom firmware on some players, and go back to the maker's own. The
 8. When the player has started again, click **It's Installed**. The app then saves playlists the way that firmware reads them.
 
 - **How the Q2 does it by itself:** along with the firmware, the app puts a small helper in a hidden folder on the card, `.daptimizer`. Q2 Pod 2.0.0 or later starts it when the player is unplugged, or when it's turned on with the card in it, as long as it's awake and connected to Wi-Fi. The helper removes itself, checks the firmware again, notes each step in `.daptimizer-log` on the card, and runs the same commands as Q2 Pod's own developer tool. It doesn't open the player to your network. It needs at least 16% battery.
+- **What to do on the Q2:** the app shows each step with a picture. Unplug the Q2, wake it, check that it's connected to Wi-Fi, and wait. It restarts by itself, updates, and restarts again.
 - **If the Q2 does nothing,** wake it first, because it can't start with its screen dark. If it still does nothing, it may not be connected to Wi-Fi, its battery may be low, or its Q2 Pod older than 2.0.0. A new `q2-crash.log` on the card isn't a fault: Q2 Pod writes it when something else restarts the player. Click **Use the Buttons** for the steps below.
 - **A Q2 with Shanling's own firmware** can't start an update by itself. The app shows you which buttons to press, with a picture for each step.
 

@@ -16,7 +16,7 @@ public record FirmwareChoice(string Id, string Name, string By, string Note, str
     public override string ToString() => Name;
 }
 public record FirmwarePage(string Picture, string Title, string Text);  // of the picture guide for updating a player with its buttons
-public record Firmwares(string Kind, string Help, FirmwareChoice[] Choices, string? Stuck = null, FirmwarePage[]? Buttons = null);
+public record Firmwares(string Kind, string Help, FirmwareChoice[] Choices, string? Stuck = null, FirmwarePage[]? Buttons = null, FirmwarePage[]? Alone = null);
 public record FirmwareFile(string Path, string Name, string Version, long Bytes, string Sha, bool Sure);
 public record FirmwareDrive(string Id, string Name, string Path, long Free, bool Locked) { public override string ToString() => Name; }
 
@@ -34,7 +34,7 @@ public static class Flash
         var player = dap.Player; var now = dap.Format?.Id ?? "";
         var choice = all.Choices.FirstOrDefault(c => c.Id != now) ?? all.Choices[0];
         FirmwareFile? file = null; FirmwareDrive[] drives = []; string? drive = null, busy = null, wrong = null, steps = null, installed = null;
-        double? part = null; bool mine = false, open = true, looking = false; string[] replace = []; bool confirm = false, itself = false, ejected = false; FirmwarePage[] pages = []; int? page = null;  // the page of the picture guide that's open
+        double? part = null; bool mine = false, open = true, looking = false; string[] replace = []; bool confirm = false, itself = false, ejected = false; FirmwarePage[] pages = [], others = []; int? page = null;  // the picture guide, the one for the buttons when the player should do it by itself, and the page that's open
         var body = new StackPanel { Spacing = 14 }; var foot = new Border(); Action done = () => { };
 
         FirmwareWay? Way() => choice.Way(now);
@@ -45,7 +45,7 @@ public static class Flash
             if (busy == null) return;
             busy = e.Str("text"); part = e.Num("total") > 0 ? e.Num("n") / e.Num("total") : null; Fresh();
         }));
-        void Reset() { file = null; mine = false; wrong = null; steps = null; itself = false; ejected = false; pages = []; page = null; confirm = false; replace = []; drives = []; drive = null; }
+        void Reset() { file = null; mine = false; wrong = null; steps = null; itself = false; ejected = false; pages = []; others = []; page = null; confirm = false; replace = []; drives = []; drive = null; }
         async Task Ready(string what, object ask)
         {
             Reset(); busy = "Getting started"; part = null; Fresh();
@@ -73,7 +73,7 @@ public static class Flash
                 wrong = await Run("put", new { model = player.Id, choice = choice.Id, now, file = file.Path, sha = file.Sha, card = to.Path, id = to.Id, replace }, e =>
                 {
                     if (e.Str("type") == "there") there = e.Strs("files");
-                    if (e.Str("type") == "copied") { steps = e.Str("steps"); itself = e.TryGetProperty("itself", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.True; pages = e.TryGetProperty("buttons", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.True ? all.Buttons ?? [] : []; page = itself || pages.Length == 0 ? null : 0; }
+                    if (e.Str("type") == "copied") { steps = e.Str("steps"); itself = e.TryGetProperty("itself", out var i) && i.ValueKind == System.Text.Json.JsonValueKind.True; others = e.TryGetProperty("buttons", out var b) && b.ValueKind == System.Text.Json.JsonValueKind.True ? all.Buttons ?? [] : []; pages = itself ? all.Alone ?? [] : others; if (!itself) others = []; page = pages.Length == 0 ? null : 0; }
                 });
             }
             finally { Copying = false; Computer.StayAwake(false); busy = null; stop = null; }
@@ -95,11 +95,11 @@ public static class Flash
             if (steps != null && page is { } n)
             {
                 var p = pages[n];
-                body.Children.Add(Text($"{choice.Name} is on {drives.FirstOrDefault(d => d.Id == drive)?.Name ?? "the card"}{(ejected ? ", and it's ejected" : ". Eject it first")}. Start the update with the player's buttons:", 13.5, wrap: true));
+                body.Children.Add(Text($"{choice.Name} is on {drives.FirstOrDefault(d => d.Id == drive)?.Name ?? "the card"}{(busy != null ? ", and it's being ejected" : ejected ? ", and it's ejected" : ". Eject it first")}. {(others.Length == 0 ? "Start the update with the player's buttons:" : "The player does the rest:")}", 13.5, wrap: true));
                 body.Children.Add(new Border { Background = Fill, CornerRadius = R(12), Padding = new(18), MinHeight = 350, Child = new Grid { ColumnDefinitions = new("170,*"), ColumnSpacing = 24 }.With(Picture(p.Picture),
                     Col(10, Text($"Step {n + 1} of {pages.Length}", 12, Soft), Text(p.Title, 18, wrap: true), Text(p.Text, 13.5, wrap: true),
                         Row(10, n > 0 ? Button("Back", () => { page = n - 1; Fresh(); }) : null, n < pages.Length - 1 ? Button("Next", () => { page = n + 1; Fresh(); }, "warm") : null)).Middle_().In(1)) });
-                body.Children.Add(Row(10, Button(itself ? "Back to the Steps" : "Use the Menu Instead", () => { page = null; Fresh(); }, "small"), Button("If something goes wrong", () => Web(all.Help), "small")));
+                body.Children.Add(Row(10, others.Length == 0 ? Button("Use the Menu Instead", () => { page = null; Fresh(); }, "small") : Button("Use the Buttons", () => { pages = others; others = []; page = 0; Fresh(); }, "small"), Button("If something goes wrong", () => Web(all.Help), "small")));
                 if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
                 foot.Child = Wide(new Panel(), ejected ? null : Button("Eject", Eject).If(free), Button("Not Yet", () => done()), Button("It's Installed", () => { installed = choice.Id; done(); }, "warm"));
                 return;
@@ -109,7 +109,7 @@ public static class Flash
                 body.Children.Add(Text($"{choice.Name} is on {drives.FirstOrDefault(d => d.Id == drive)?.Name ?? "the drive"}{(ejected ? ", and it's ejected" : ". Eject it first")}. {(itself ? "The player does the rest:" : "Now install it on the player:")}", 13.5, wrap: true));
                 body.Children.Add(Box(Kind_.Plain, [.. steps.Split('\n').Select((s, i) => (Control)new Grid { ColumnDefinitions = new("26,*") }.With(Text($"{i + 1}.", 13, Amber).Top_(), Text(s, 13, wrap: true).In(1)))]));
                 body.Children.Add(Note("When the player has started with its new firmware, click It's Installed. The app then saves playlists the way that firmware reads them."));
-                body.Children.Add(Row(10, pages.Length > 0 ? Button("Use the Buttons", () => { page = 0; Fresh(); }, "small") : null, Button("If something goes wrong", () => Web(all.Help), "small")));
+                body.Children.Add(Row(10, pages.Length > 0 ? Button("Show the Pictures", () => { page = 0; Fresh(); }, "small") : null, Button("If something goes wrong", () => Web(all.Help), "small")));
                 if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
                 foot.Child = Wide(new Panel(), ejected ? null : Button("Eject", Eject).If(free), Button("Not Yet", () => done()), Button("It's Installed", () => { installed = choice.Id; done(); }, "warm"));
                 return;
@@ -195,7 +195,7 @@ public static class Flash
             if (lit) { Put(x - 15, y - 15, 30, 30, 15, light); Put(x - 20, y - 20, 40, 40, 20, none, glow, 3); }
             Put(x - 8, y - 8, 16, 16, 0, none, inside: new Viewbox { Child = new Avalonia.Controls.Shapes.Path { Data = Geometry.Parse(path), Width = 24, Height = 24, Stroke = lit ? Brushes.Black : white, StrokeThickness = 3, StrokeLineCap = PenLineCap.Round, StrokeJoin = PenLineJoin.Round } });
         }
-        Control? screen = show switch { "unplug" => Icon("eject", 40, white), "off" => Icon("power", 40, white), "wait" => Icon("sync", 40, light), _ => null };
+        Control? screen = show switch { "unplug" => Icon("eject", 40, white), "off" => Icon("power", 40, white), "wifi" => Icon("wifi", 40, light), "wait" => Icon("sync", 40, light), _ => null };
         Put(0, 0, 170, 272, 26, C(0xFF545456), C(0xFF858587), 1.5);
         Put(10, 10, 150, 128, 15, C(0xFF0A0A0A), inside: screen);
         Put(26, 146, 118, 118, 59, C(0xFF303032));
@@ -209,7 +209,7 @@ public static class Flash
         Avalonia.Automation.AutomationProperties.SetName(g, show switch
         {
             "unplug" => "The Q2 with its cable taken out of the bottom", "off" => "The Q2 with the centre button lit up", "hold" => "The Q2 with the left side of the wheel lit up",
-            "start" => "The Q2 with the left side of the wheel and the centre button lit up", _ => "The Q2 while it updates",
+            "start" => "The Q2 with the left side of the wheel and the centre button lit up", "wifi" => "The Q2 connected to Wi-Fi", _ => "The Q2 while it updates",
         });
         return g;
     }

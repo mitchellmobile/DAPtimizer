@@ -124,14 +124,16 @@ async Task FirmwarePart(string card)
     await Press("Copy It"); await Wait(() => Says("already a firmware file"), "the other file"); Ok(Says("update.bin") && !File.Exists(Path.Combine(card, "update.tar")), "another firmware on the card is asked about"); await Shot("firmware replace");
     await Press("Copy It"); await Wait(() => Find("It's Installed") != null, "copying", 60); Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")), "it's on the card"); Ok(Directory.Exists(Path.Combine(card, "recovery-update")) && Says("Step 1 of 5"), "the picture guide opens");
     for (var i = 1; i <= 5; i++) { Ok(Says($"Step {i} of 5"), $"page {i}"); await Shot($"firmware buttons {i}"); if (i < 5) await Press("Next"); }
-    await Press("Use the Menu Instead"); Ok(Says("TF card update"), "the menu is still there"); await Shot("firmware steps"); await Press("Use the Buttons"); await Press("Next"); await Press("Next"); await Press("Next");
+    await Press("Use the Menu Instead"); Ok(Says("TF card update"), "the menu is still there"); await Shot("firmware steps"); await Press("Show the Pictures"); await Press("Next"); await Press("Next"); await Press("Next");
     foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware " + look); }
     await Press("It's Installed"); await Task.Delay(400); Ok(Daps.Now.Format?.Id == "q2-pod", "the DAP has the new firmware: " + Daps.Now.Format?.Id);
     // Q2 Pod on it already: it installs by itself
     await Press("Your DAP"); await Press("Firmware"); await Task.Delay(400); await Choose("Install", "Q2 Pod"); await Press("Download"); await Wait(() => Find("Install\u2026")?.IsEffectivelyEnabled == true, "the download and the card", 90);
     await Press("Install\u2026"); Ok(Says("installs it by itself once") && !Directory.Exists(Path.Combine(card, ".daptimizer")), "it asks before it installs"); await Shot("firmware by itself question");
-    await Press("Install It"); await Wait(() => Says("already a firmware file"), "the other file"); await Press("Install It"); await Wait(() => Find("It's Installed") != null, "copying", 60); await Wait(() => !Says("Ejecting"), "ejecting");
-    Ok(Says("The player does the rest") && File.Exists(Path.Combine(card, ".daptimizer", "q2app")), "the helper is on the card"); await Shot("firmware by itself"); await Press("Not Yet"); await Task.Delay(300);
+    await Press("Install It"); await Wait(() => Says("already a firmware file"), "the other file"); await Press("Install It"); await Wait(() => Find("It's Installed") != null, "copying", 60); await Wait(() => Find("Eject") is null or { IsEffectivelyEnabled: true }, "ejecting");
+    Ok(Says("The player does the rest") && File.Exists(Path.Combine(card, ".daptimizer", "q2app")), "the helper is on the card");
+    for (var i = 1; i <= 4; i++) { Ok(Says($"Step {i} of 4"), $"by itself, page {i}"); await Shot($"firmware by itself {i}"); if (i < 4) await Press("Next"); }
+    await Press("Use the Buttons"); Ok(Says("Step 1 of 5") && Find("Use the Menu Instead") != null, "the buttons are there if it doesn't start"); await Press("Not Yet"); await Task.Delay(300);
     await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Shanling's own", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
     Daps.Now = Daps.Now with { Model = "echo-mini", Firmware = "" }; App.Changed(); await Task.Delay(300); await Press("Your DAP"); await Task.Delay(200); Ok(Find("Firmware") == null, "players without a firmware to install don't offer it");
 }
