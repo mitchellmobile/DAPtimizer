@@ -1384,7 +1384,8 @@ def firmware_the_q2_installs_itself():
         "sha256sum": '[print(hashlib.sha256(open(n, "rb").read()).hexdigest() + "  " + n) for n in sys.argv[1:]]',
     }
     for n, code in tools.items():
-        (here / "bin" / n).write_text(f"#!{sys.executable}\nimport hashlib, os, sys\nDONE = {str(done)!r}\n{code}\n")
+        code = f"import hashlib, os, sys\nDONE = {str(done)!r}\n{code}"
+        (here / "bin" / n).write_text(f'#!/bin/sh\nexec {shlex.join([sys.executable, "-c", code])} "$@"\n')  # Python's own path can have spaces in it
         (here / "bin" / n).chmod(0o755)
 
     def player(battery="80", during=None):
@@ -1417,7 +1418,8 @@ def firmware_the_q2_installs_itself():
     check("with the update unpacked for it", all(s in f.read_bytes().decode("latin-1") for s in parts.values()) and not (w.card / "firmware_v20.info").exists(), parts)
     check("and it's gone, so it can't happen twice", not helper.exists() and tar.exists() and (w.card / "song.flac").read_bytes() == b"music")
     check("Q2 Pod isn't kept waiting", took < 3, took)
-    shutil.rmtree(w.card / "recovery-update")
+    shutil.rmtree(w.card / "recovery-update", ignore_errors=True)  # macOS removes its hidden files there along with the real ones
+    assert not (w.card / "recovery-update").exists()
 
     def refuses(name, **how):
         put(["update.tar"])
