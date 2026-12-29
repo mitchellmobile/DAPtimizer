@@ -1251,7 +1251,7 @@ def songs_a_player_cannot_play():
 def update(model="Shanling Q2", version="V139", damage=False, info=True):
     """A made-up Shanling update: a list of checksums and two parts."""
     import hashlib, tarfile
-    parts = {"recovery-update/xImage": os.urandom(300_000), "recovery-update/rootfs.squashfs": os.urandom(900_000)}
+    parts = {"recovery-update/xImage": b"\x27\x05\x19\x56" + bytes(8) + (299_936).to_bytes(4, "big") + os.urandom(299_984), "recovery-update/rootfs.squashfs": b"hsqs" + bytes(36) + (899_000).to_bytes(8, "little") + os.urandom(899_952)}
     says = "\n".join([model, version, *(f"{hashlib.md5(d).hexdigest()}  {n}" for n, d in parts.items())]) + "\n"
     if damage:
         parts["recovery-update/xImage"] = b"?" + parts["recovery-update/xImage"][1:]
@@ -1329,16 +1329,24 @@ def firmware_on_a_card():
     put = lambda **more: w.run("firmware.py", "put", req={**ask, **more})
     r = put()
     check("it's copied whole, with the steps to install it", (w.card / "update.tar").read_bytes() == f.read_bytes() and "TF card update" in r["copied"]["steps"], r)
-    check("nothing is left behind", names() == had | {"update.tar"}, names() ^ had)
+    check("nothing is left behind", names() == had | {"update.tar", "recovery-update"}, names() ^ had)
+    import tarfile
+    with tarfile.open(f) as t:
+        check("the unpacked update is there for the buttons, whole", r["copied"]["buttons"] and all((w.card / n).read_bytes() == t.extractfile(n).read() for n in ("recovery-update/xImage", "recovery-update/rootfs.squashfs")))
     (w.card / "update.tar").rename(w.card / "update.bin")
     r = put()
-    check("another update on the card is asked about", r.get("there", {}).get("files") == ["update.bin"] and not (w.card / "update.tar").exists(), r)
-    r = put(replace=["update.bin"])
+    check("another update on the card is asked about", r.get("there", {}).get("files") == ["recovery-update", "update.bin"] and not (w.card / "update.tar").exists(), r)
+    (w.card / "recovery-update/mine.txt").write_text("x")
+    r = put(replace=["recovery-update", "update.bin"])
+    check("a folder with other files in it is left alone", "other files" in r.get("error", {}).get("text", "") and (w.card / "recovery-update/mine.txt").exists() and (w.card / "update.bin").exists(), r)
+    (w.card / "recovery-update/mine.txt").unlink()
+    r = put(replace=["recovery-update", "update.bin"])
     check("and replaced after a yes", "copied" in r and not (w.card / "update.bin").exists() and (w.card / "update.tar").exists() and (w.card / "song.flac").read_bytes() == b"music", r)
-    check("a different card in its place isn't written to", "copied" not in put(id="another", replace=["update.tar"]))
-    check("a file that changed isn't copied", "copied" not in put(sha="0" * 64, replace=["update.tar"]))
-    check("only a checked file is copied", "copied" not in put(file=str(f), replace=["update.tar"]))
+    check("a different card in its place isn't written to", "copied" not in put(id="another", replace=["recovery-update", "update.tar"]))
+    check("a file that changed isn't copied", "copied" not in put(sha="0" * 64, replace=["recovery-update", "update.tar"]))
+    check("only a checked file is copied", "copied" not in put(file=str(f), replace=["recovery-update", "update.tar"]))
     (w.card / "update.tar").unlink()
+    shutil.rmtree(w.card / "recovery-update", ignore_errors=True)
     w.run("sync.py", "tag", req={"card": str(w.card), "id": d[0]["id"], "dap": "8BD002FE-1111", "name": "Gym", "model": "echo-mini", "firmware": "echo-stock"})
     r = put()
     check("another player's card is refused", "Echo Mini" in r.get("error", {}).get("text", "") and not (w.card / "update.tar").exists(), r)
@@ -1360,7 +1368,7 @@ def firmware_the_q2_installs_itself():
         q2 = {**pod, **more}
         got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
         d = w.run("firmware.py", "drives", req=q2)["drives"]["drives"][0]
-        return w.run("firmware.py", "put", req={**q2, "file": got["path"], "sha": got["sha"], "card": str(w.card), "id": d["id"], "replace": list(replace)})
+        return w.run("firmware.py", "put", req={**q2, "file": got["path"], "sha": got["sha"], "card": str(w.card), "id": d["id"], "replace": sorted([*replace, *(["recovery-update"] if replace and "recovery-update" not in replace and (w.card / "recovery-update").exists() else [])])})
 
     r = put(now="q2-stock")
     check("Shanling's own firmware can't do it, so there's no helper", r["copied"]["itself"] is False and not helper.exists() and "TF card update" in r["copied"]["steps"], r)
@@ -1424,17 +1432,17 @@ def firmware_the_q2_installs_itself():
     def refuses(name, **how):
         put(["update.tar"])
         out, _ = player(**how)
-        check(name, out == "" and not helper.exists() and not (w.card / "recovery-update").exists(), out)
+        check(name, out == "" and not helper.exists() and not (w.card / "firmware_v20.info").exists(), out)
     refuses("a low battery stops it", battery="15")
     refuses("so does another file in its place", during=lambda: tar.write_bytes(update()))
     refuses("and a damaged one", during=lambda: tar.write_bytes(tar.read_bytes()[:-20000]))
     refuses("and none at all", during=tar.unlink)
-    put()
+    put(["recovery-update"])
     r = put(["update.tar"], now="q2-stock")
     check("a helper left from before doesn't stay with a new file", "copied" in r and not helper.exists(), r)
     f.write_bytes(update(info=False))
     r = put(["update.tar"])
-    check("an update without its list is left to the player's menu", r["copied"]["itself"] is False and not helper.exists(), r)
+    check("an update without its list is left to the player's menu", r["copied"]["itself"] is False and r["copied"]["buttons"] is False and not (w.card / "recovery-update").exists() and not helper.exists(), r)
 
 
 @test

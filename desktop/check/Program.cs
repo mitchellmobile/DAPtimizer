@@ -122,7 +122,9 @@ async Task FirmwarePart(string card)
     Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", card); await Press("Look Again"); await Wait(() => Box("Copy it to") != null, "the card"); File.WriteAllText(Path.Combine(card, "update.bin"), "old");
     await Press("Copy to the Drive\u2026"); Ok(Says("nothing is installed until") && !File.Exists(Path.Combine(card, "update.tar")), "it asks before it copies"); await Shot("firmware question");
     await Press("Copy It"); await Wait(() => Says("already a firmware file"), "the other file"); Ok(Says("update.bin") && !File.Exists(Path.Combine(card, "update.tar")), "another firmware on the card is asked about"); await Shot("firmware replace");
-    await Press("Copy It"); await Wait(() => Find("It's Installed") != null, "copying", 60); Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")), "it's on the card"); await Shot("firmware steps");
+    await Press("Copy It"); await Wait(() => Find("It's Installed") != null, "copying", 60); Ok(new FileInfo(Path.Combine(card, "update.tar")).Length > 10_000_000 && !File.Exists(Path.Combine(card, "update.bin")), "it's on the card"); Ok(Directory.Exists(Path.Combine(card, "recovery-update")) && Says("Step 1 of 5"), "the picture guide opens");
+    for (var i = 1; i <= 5; i++) { Ok(Says($"Step {i} of 5"), $"page {i}"); await Shot($"firmware buttons {i}"); if (i < 5) await Press("Next"); }
+    await Press("Use the Menu Instead"); Ok(Says("TF card update"), "the menu is still there"); await Shot("firmware steps"); await Press("Use the Buttons"); await Press("Next"); await Press("Next"); await Press("Next");
     foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("firmware " + look); }
     await Press("It's Installed"); await Task.Delay(400); Ok(Daps.Now.Format?.Id == "q2-pod", "the DAP has the new firmware: " + Daps.Now.Format?.Id);
     // Q2 Pod on it already: it installs by itself

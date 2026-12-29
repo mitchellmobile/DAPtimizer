@@ -75,7 +75,7 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 
 ## Rules
 
-- **Only Sync may write to a player or card.** There are two exceptions. One is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. The other is a firmware file (`put` in `firmware.py`), copied only after the user agreed, and only if it isn't made for another player. For a Q2 with Q2 Pod, `put` adds a helper beside it (`.daptimizer`), which installs that one file and removes itself. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
+- **Only Sync may write to a player or card.** There are two exceptions. One is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. The other is a firmware file (`put` in `firmware.py`), copied only after the user agreed, and only if it isn't made for another player. For a Q2 with Q2 Pod, `put` adds a helper beside it (`.daptimizer`), which installs that one file and removes itself. For any Q2 it also adds the unpacked update (`recovery-update`), for installing with the player's buttons. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
 - Sync shows a preview first, asks before replacing files it didn't copy, and removes only its own unchanged files, only when that's turned on.
 - Bringing music in only reads the player. Gather only reads the originals.
 - Tracking, auto sync and bringing music in are switches per player, and people must be able to turn them off.

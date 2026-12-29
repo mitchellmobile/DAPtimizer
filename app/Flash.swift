@@ -11,7 +11,10 @@ struct Firmwares: Decodable, Hashable {
         let ways: [Way]
         func way(_ now: String) -> Way? { ways.first { $0.from?.contains(now) ?? true } }
     }
+    /// A page of the picture guide for updating a player with its buttons.
+    struct Page: Decodable, Hashable { let picture, title, text: String }
     let kind, help: String
+    let buttons: [Page]?
     let stuck: String?
     let choices: [Choice]
 }
@@ -39,6 +42,8 @@ final class Flasher {
     private(set) var steps: String?
     private(set) var itself = false    // the player installs it without being asked
     private(set) var ejected = false
+    private(set) var pages: [Firmwares.Page] = []  // empty when the player's buttons can't start this update
+    var page: Int?                     // the page of the picture guide that's open
     var wrong: String?
     @ObservationIgnored private var stdin: FileHandle?
     @ObservationIgnored private var looking = false
@@ -57,7 +62,7 @@ final class Flasher {
     var title: String { choice.name + (file.map { $0.version.isEmpty ? "" : " " + $0.version } ?? "") }
     var canCopy: Bool { file != nil && way != nil && target != nil && (file?.sure == true || mine) }
 
-    private func reset() { file = nil; mine = false; wrong = nil; steps = nil; itself = false; ejected = false; asks = false; replace = []; drives = []; drive = nil }
+    private func reset() { file = nil; mine = false; wrong = nil; steps = nil; itself = false; ejected = false; pages = []; page = nil; asks = false; replace = []; drives = []; drive = nil }
 
     func stop() { try? stdin?.write(contentsOf: Data("stop\n".utf8)) }
     static func stop() { last?.stop() }
@@ -108,13 +113,15 @@ final class Flasher {
         guard canCopy, busy == nil, let file, let to = target else { return }
         Self.last = self; asks = false; busy = "Getting started"; part = nil; wrong = nil; Self.copying = true
         let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Copying a firmware to a card")
-        var there: [String]?, said: String?, alone = false
+        var there: [String]?, said: String?, alone = false, buttons = false
         wrong = await run("put", ["file": file.path, "sha": file.sha, "card": to.path, "id": to.id, "replace": replace]) { e in
             if e["type"] as? String == "there" { there = e["files"] as? [String] }
-            if e["type"] as? String == "copied" { said = e["steps"] as? String; alone = e["itself"] as? Bool ?? false }
+            if e["type"] as? String == "copied" { said = e["steps"] as? String; alone = e["itself"] as? Bool ?? false; buttons = e["buttons"] as? Bool ?? false }
         }
         ProcessInfo.processInfo.endActivity(awake)
         Self.copying = false; busy = nil; stdin = nil; itself = alone; steps = said
+        pages = buttons ? player.firmware?.buttons ?? [] : []
+        page = pages.isEmpty || alone ? nil : 0
         if let there { replace = there; asks = true }
         if said != nil { eject() }
         if let f = Self.onFinish { Self.onFinish = nil; f() }
@@ -138,7 +145,7 @@ struct FlashSheet: View {
                 Text("Firmware for \(f.dap.name.isEmpty ? f.player.name : f.dap.name)").font(.ui(size: 19))
                 Text("The app checks the firmware and puts it on the player. A Q2 that runs Q2 Pod then installs it by itself. On other players you start the update yourself. You can go back to the maker's own firmware the same way.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
-            if let steps = f.steps { after(steps) } else { before }
+            if let n = f.page, f.pages.indices.contains(n) { guide(n) } else if let steps = f.steps { after(steps) } else { before }
             if let w = f.wrong { Text(w).font(.ui(size: 14)).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
             foot
         }
@@ -209,7 +216,33 @@ struct FlashSheet: View {
             }
         }
         Text("When the player has started with its new firmware, click It's Installed. The app then saves playlists the way that firmware reads them.").font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
-        Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }.controlSize(.small)
+        HStack {
+            if !f.pages.isEmpty { Button("Use the Buttons") { f.page = 0 } }
+            Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }
+        }.controlSize(.small)
+    }
+
+    /// The picture guide: one step at a time, with the player's buttons drawn.
+    @ViewBuilder func guide(_ n: Int) -> some View {
+        let p = f.pages[n]
+        Text("\(f.choice.name) is on \(f.target?.name ?? "the card")\(f.ejected ? ", and it's ejected" : ". Eject it first"). Start the update with the player's buttons:").fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: 24) {
+            PlayerPicture(show: p.picture)
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Step \(n + 1) of \(f.pages.count)").font(.ui(size: 14)).foregroundStyle(.quiet)
+                Text(p.title).font(.ui(size: 20)).fixedSize(horizontal: false, vertical: true)
+                Text(p.text).fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    if n > 0 { Button("Back") { f.page = n - 1 } }
+                    if n < f.pages.count - 1 { Button("Next") { f.page = n + 1 }.buttonStyle(WarmButton()).keyboardShortcut(.defaultAction) }
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(18).frame(maxWidth: .infinity, minHeight: 330, alignment: .leading).background(Color.veil(0.06), in: Box(12))
+        HStack {
+            Button(f.itself ? "Back to the Steps" : "Use the Menu Instead") { f.page = nil }
+            Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }
+        }.controlSize(.small)
     }
 
     var foot: some View {
@@ -240,5 +273,57 @@ struct FlashSheet: View {
         p.allowsMultipleSelection = false; p.prompt = "Use File"; p.message = "Choose the \(f.choice.name) firmware for the \(f.player.name)."
         p.allowedContentTypes = (f.player.firmware?.kind == "shanling" ? ["tar", "bin", "zip"] : ["img", "zip", "rar"]).compactMap { UTType(filenameExtension: $0) }
         if p.runModal() == .OK, let u = p.url { Task { await f.use(u) } }
+    }
+}
+
+/// The Q2 seen from the front, 50 by 80 mm, with the buttons to press lit up. The same drawing is in Flash.cs.
+struct PlayerPicture: View {
+    let show: String   // unplug, off, hold, start or wait
+    private var lit: Set<String> { ["off": ["centre"], "hold": ["previous"], "start": ["previous", "centre"]][show] ?? [] }
+    private let light = Color(red: 1, green: 0.7, blue: 0.25)
+    private var says: String {
+        switch show {
+        case "unplug": "The Q2 with its cable taken out of the bottom"
+        case "off": "The Q2 with the centre button lit up"
+        case "hold": "The Q2 with the left side of the wheel lit up"
+        case "start": "The Q2 with the left side of the wheel and the centre button lit up"
+        default: "The Q2 while it updates"
+        }
+    }
+
+    var body: some View {
+        ZStack(alignment: .topLeading) {
+            RoundedRectangle(cornerRadius: 26).fill(Color(white: 0.33)).overlay { RoundedRectangle(cornerRadius: 26).stroke(Color(white: 0.52), lineWidth: 1.5) }.frame(width: 170, height: 272)
+            RoundedRectangle(cornerRadius: 15).fill(Color(white: 0.04)).frame(width: 150, height: 128).overlay { screen }.offset(x: 10, y: 10)
+            Circle().fill(Color(white: 0.19)).frame(width: 118, height: 118).offset(x: 26, y: 146)
+            Circle().fill(lit.contains("centre") ? light : Color(white: 0.4)).frame(width: 42, height: 42).offset(x: 64, y: 184)
+            if lit.contains("centre") { Circle().stroke(light.opacity(0.55), lineWidth: 3).frame(width: 52, height: 52).offset(x: 59, y: 179) }
+            mark("arrow.uturn.backward", 85, 161)
+            mark("chevron.left.2", 42, 205, lit: lit.contains("previous"))
+            mark("chevron.right.2", 128, 205)
+            mark("playpause.fill", 85, 249)
+            if show == "unplug" {
+                RoundedRectangle(cornerRadius: 3).fill(light).frame(width: 18, height: 12).offset(x: 76, y: 286)
+                RoundedRectangle(cornerRadius: 5).fill(Color(white: 0.5)).frame(width: 26, height: 18).offset(x: 72, y: 297)
+            }
+        }
+        .frame(width: 170, height: 316, alignment: .topLeading)
+        .accessibilityElement(children: .ignore).accessibilityLabel(says)
+    }
+
+    @ViewBuilder private var screen: some View {
+        switch show {
+        case "unplug": Image(systemName: "eject").font(.system(size: 32)).foregroundStyle(.white.opacity(0.8))
+        case "off": Image(systemName: "power").font(.system(size: 34)).foregroundStyle(.white.opacity(0.8))
+        case "wait": Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 34)).foregroundStyle(light)
+        default: EmptyView()
+        }
+    }
+
+    private func mark(_ icon: String, _ x: CGFloat, _ y: CGFloat, lit: Bool = false) -> some View {
+        ZStack {
+            if lit { Circle().fill(light).frame(width: 30, height: 30); Circle().stroke(light.opacity(0.55), lineWidth: 3).frame(width: 38, height: 38) }
+            Image(systemName: icon).font(.system(size: 12, weight: .bold)).foregroundStyle(lit ? .black : .white.opacity(0.75))
+        }.frame(width: 40, height: 40).offset(x: x - 20, y: y - 20)
     }
 }

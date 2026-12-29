@@ -6,6 +6,7 @@ The app runs it as: firmware.py FOLDER get | check | drives | put  --list REQUES
 "drives" lists where it can go. "put" copies it there, after the person agreed, and reads it back.
 What there is for each player is in players.json, under "firmware". A firmware can be installed in different "ways", depending on what the player runs now.
 "put" is the only part that writes to a player or card, and only firmware files at the top of it. It removes other firmware files there when agreed.
+For a Q2 it also puts the unpacked update there (UNPACKED), which the player's recovery system installs when it's turned on with Previous held.
 On a Q2 that runs Q2 Pod it also adds a small helper (HELPER), so the player installs the firmware by itself once it has its card back.
 """
 import argparse, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, threading, time, urllib.error, urllib.request, zipfile
@@ -26,6 +27,8 @@ SPARE = 100_000_000  # what the players want free to unpack an update
 # This one installs the update.tar it was made for, one time, and then it's gone. The steps in "install" are those of `flash` in Q2 Pod's own
 # tools/q2remote.py (GPL-3.0, github.com/DiamondBond/q2-pod), which does the same as TF card update in the player's menu.
 HELPER = ".daptimizer"
+# The Q2's recovery system writes these two to the player when it finds them in this folder. It doesn't check them, so "put" does.
+UNPACKED, PARTS = "recovery-update", {"rootfs.squashfs": 75 << 20, "xImage": 6 << 20}  # with the room the player has for each
 SCRIPTS = {
     # Q2 Pod waits for this one, so it only starts the other, from memory: the card must be free to go again.
     "run": """#!/bin/sh
@@ -260,18 +263,54 @@ def drives(library, to):
     return out
 
 
-def request(data):
-    """What the helper compares the update with, or None if this isn't an update it can install."""
+def unpacked(data):
+    """The two parts of a Q2 update, or None if it isn't one the player can install without its menu."""
     try:
         with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as t:
             inside = {m.name: m for m in t.getmembers() if m.isfile()}
-            parts = ["recovery-update/xImage", "recovery-update/rootfs.squashfs"]
-            if any(n not in inside for n in [*parts, "firmware_v20.info"]):
+            if any(n not in inside for n in [*(f"{UNPACKED}/{p}" for p in PARTS), "firmware_v20.info"]):
                 return None
-            sums = "".join(f"{hashlib.md5(t.extractfile(inside[n]).read()).hexdigest()}  {n}\n" for n in parts)
+            parts = {p: t.extractfile(inside[f"{UNPACKED}/{p}"]).read() for p in PARTS}
     except (tarfile.TarError, EOFError):
         return None
-    return f"{hashlib.sha256(data).hexdigest()}\n{sums}"
+    kernel, system = parts["xImage"], parts["rootfs.squashfs"]
+    whole = kernel[:4] == b"\x27\x05\x19\x56" and int.from_bytes(kernel[12:16], "big") + 64 <= len(kernel) and system[:4] == b"hsqs" and int.from_bytes(system[40:48], "little") <= len(system)
+    return parts if whole and all(len(d) <= PARTS[p] for p, d in parts.items()) else None
+
+
+def request(data, parts):
+    """What the helper compares the update with."""
+    return f"{hashlib.sha256(data).hexdigest()}\n" + "".join(f"{hashlib.md5(parts[p]).hexdigest()}  {UNPACKED}/{p}\n" for p in ("xImage", "rootfs.squashfs"))
+
+
+def clear(folder):
+    """Takes an unpacked update away again, and nothing else that may be in its folder."""
+    for p in PARTS:
+        (folder / p).unlink(missing_ok=True)
+        sync.drop_stub(folder / p)
+    if folder.is_dir():
+        folder.rmdir()
+        sync.drop_stub(folder)
+
+
+def lay_out(top, parts):
+    """Puts the unpacked update on the card, under its real name only when it's all there."""
+    made = top / ".daptimizer-unpacked"
+    size = 1 << 20
+    try:
+        clear(made)
+        for p, d in parts.items():
+            def pieces():
+                for i in range(0, len(d), size):
+                    q.progress("Unpacking the firmware on the card", i, len(d))
+                    yield d[i:i + size]
+                q.progress("Reading it back to make sure it's right")
+            sync.put(made / p, pieces(), time.time(), True)
+        os.rename(made, top / UNPACKED)
+        sync.drop_stub(made)
+    except BaseException:
+        clear(made)
+        raise
 
 
 def put(library, req):
@@ -294,10 +333,16 @@ def put(library, req):
         raise q.Halt(f"This card belongs to a {name}, and this firmware is for the {player['name']}. Nothing was copied. If the card has moved to this player, unlink it from the other DAP first.")
     top = Path(d["path"])
     there = [n for n in sorted(os.listdir(top)) if re.fullmatch(FILES[kind], n, re.I) and (top / n).is_file()]
+    buttons = bool(player["firmware"].get("buttons"))  # this player can also be updated with its buttons
+    if buttons and (top / UNPACKED).exists():
+        there = sorted([*there, UNPACKED])
     if there and sorted(req.get("replace") or []) != there:
         q.emit(type="there", files=there)  # the player might take the wrong one, so the person is asked first
         return
-    need = len(data) + (SPARE if way["to"] == "card" else 1_000_000)
+    if UNPACKED in there and any(n not in PARTS and not n.startswith("._") and n != ".DS_Store" for n in os.listdir(top / UNPACKED)):
+        raise q.Halt(f"The {UNPACKED} folder on {d['name']} holds other files too. Move it off the card, then try again.")
+    parts = unpacked(data) if buttons else None
+    need = len(data) * (2 if parts else 1) + (SPARE if way["to"] == "card" else 1_000_000)
     if d["free"] < need:
         raise q.Halt(f"{d['name']} needs about {-(-need // 1_000_000)} MB free for this, and has {d['free'] // 1_000_000} MB. Nothing was copied.")
     size = 1 << 20
@@ -312,15 +357,23 @@ def put(library, req):
     shutil.rmtree(helper, ignore_errors=True)  # one left from an earlier update was made for another file
     if helper.exists():
         raise q.Halt(f"{d['name']} still holds a part of an earlier update that can't be removed. Nothing was copied. {host.REPAIR}")
+    if UNPACKED in there:
+        (top / UNPACKED / ".DS_Store").unlink(missing_ok=True)
+        clear(top / UNPACKED)
     try:
         sync.put(dest, pieces(), time.time(), True)
     except sync.Stopped:
         raise q.Halt("Stopped. No firmware was copied.")
     for n in there:
-        if n.casefold() != source.name.casefold():
+        if n not in (UNPACKED, source.name) and n.casefold() != source.name.casefold():
             (top / n).unlink()
             sync.drop_stub(top / n)
-    itself = request(data) if way.get("itself") and source.name == "update.tar" else None
+    if parts:
+        try:
+            lay_out(top, parts)
+        except (OSError, RuntimeError, sync.Stopped):  # the player's menu still works
+            parts = None
+    itself = request(data, parts) if parts and way.get("itself") and source.name == "update.tar" else None
     if itself:
         try:
             for n, text in {"request": itself, **SCRIPTS}.items():
@@ -329,7 +382,7 @@ def put(library, req):
             shutil.rmtree(helper, ignore_errors=True)
             itself = None
     host.flush()
-    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["itself" if itself else "steps"], itself=bool(itself))
+    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["itself" if itself else "steps"], itself=bool(itself), buttons=bool(parts))
 
 
 def main():
