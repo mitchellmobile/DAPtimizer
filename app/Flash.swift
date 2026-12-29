@@ -119,11 +119,18 @@ final class Flasher {
             if e["type"] as? String == "copied" { said = e["steps"] as? String; alone = e["itself"] as? Bool ?? false; buttons = e["buttons"] as? Bool ?? false }
         }
         ProcessInfo.processInfo.endActivity(awake)
+        if said != nil {
+            ejected = false
+            for n in 1...4 {  // the Mac can keep a card busy for a moment after a copy
+                eject()
+                if ejected || n == 4 { break }
+                wrong = nil; try? await Task.sleep(for: .seconds(1))
+            }
+        }
         Self.copying = false; busy = nil; stdin = nil; itself = alone; steps = said
         pages = buttons ? player.firmware?.buttons ?? [] : []
         page = pages.isEmpty || alone ? nil : 0
         if let there { replace = there; asks = true }
-        if said != nil { eject() }
         if let f = Self.onFinish { Self.onFinish = nil; f() }
     }
 
