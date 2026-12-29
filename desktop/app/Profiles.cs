@@ -241,7 +241,7 @@ public static class Profiles
     /// Adds a DAP or changes one. `card` is the connected card it's added for.
     public static async Task Edit(Dap d, Card? card, Func<Func<Action, Control>, double, Task> show)
     {
-        var fresh = Daps.List.All(x => x.Id != d.Id); var save = false; var remove = false;
+        var fresh = Daps.List.All(x => x.Id != d.Id); var save = false; var remove = false; var flash = false;
         await show(close =>
         {
             var name = new TextBox { Text = d.Name, PlaceholderText = "Such as Gym Q2" }.Named("Name");
@@ -266,6 +266,7 @@ public static class Profiles
                 rest.Children.Add(Line("Company", Choose("Company", Player.All.Select(p => p.Maker).Distinct(), m => m == d.Player.Maker, m => Model(Player.All.First(p => p.Maker == m))).Wide_()));
                 rest.Children.Add(Line("Model", Choose("Model", Player.All.Where(p => p.Maker == d.Player.Maker).Select(p => new Pick(p.Id, p.Short)), p => p.Id == d.Player.Id, p => Model(Player.All.First(x => x.Id == p.Id))).Wide_()));
                 rest.Children.Add(Line("Firmware", Choose("Firmware", d.Player.Playlists, f => f.Id == d.Format?.Id, f => Set(d with { Firmware = f.Id })).Wide_()));
+                if (d.Player.Firmware != null) rest.Children.Add(Line("", Wide(Note("Choose what's on the player now, or install another one."), Button("Install Firmware\u2026", () => { d = d with { Name = Clean() }; flash = true; close(); }, "small"))));
                 rest.Children.Add(Line("Covers", Choose("Covers", covers, p => p.Id == (!d.Covers ? "-1" : custom ? "-2" : $"{d.CoverChoice}"), p =>
                 {
                     custom = p.Id == "-2"; size = null;
@@ -294,6 +295,12 @@ public static class Profiles
                 Line("Name", name), new ScrollViewer { Content = rest, MaxHeight = 400 }, taken,
                 Wide(fresh || Daps.List.Length < 2 ? new Panel() : Button("Remove\u2026", () => { remove = true; close(); }).LeftSide(), cancel, go));
         }, 520);
+        if (flash)
+        {
+            var got = await App.OpenFirmware(d);
+            await Edit(got == null ? d : d with { Firmware = got }, card, show);  // back to the settings, with the new firmware chosen
+            return;
+        }
         if (remove)
         {
             if (await App.Ask($"Remove {d.Name}?", "This removes its name and settings from the app. The music on it and in your library stays.", ["Remove", "Cancel"]) == "Remove") { Daps.Remove(d.Id); App.Cards.Follow(); }

@@ -18,7 +18,7 @@ public record PlaylistFormat(string Id, string Name, string Folder, string Style
     public override string ToString() => Name;
 }
 
-public record Player(string Id, string Maker, string Name, string Screen, int Cover, bool? Tidy, string Note, PlaylistFormat[] Playlists)
+public record Player(string Id, string Maker, string Name, string Screen, int Cover, bool? Tidy, string Note, PlaylistFormat[] Playlists, Firmwares? Firmware = null)
 {
     public override string ToString() => Name;
     /// The name without the company in front, for a list that only has that company's players. "Android with Poweramp" stays whole.

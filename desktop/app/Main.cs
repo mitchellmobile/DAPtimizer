@@ -61,7 +61,7 @@ public class MainWindow : Window
         App.Changed = () => { App.Themed?.Invoke(); if (queued) return; queued = true; Dispatcher.UIThread.Post(() => { queued = false; Show_(); }, DispatcherPriority.Background); };
         App.Ask = Ask; App.ShowReport = r => _ = Report(r); App.ShowMove = m => _ = AskMove(m);
         App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show); App.ShowDetails = l => _ = Details.Edit(l, Show); App.ShowReview = l => _ = Fixes.Review(l, Show);
-        App.EditDap = (d, c) => Profiles.Edit(d, c, Show); App.AskWhose = c => Profiles.Whose(c, Show);
+        App.EditDap = (d, c) => Profiles.Edit(d, c, Show); App.AskWhose = c => Profiles.Whose(c, Show); App.OpenFirmware = d => Flash.Open(d, this, Show);
         (var root, update) = Part.Root(() => Look.Now, Window_);
         layers.Children.Add(root);
         layers.Children.Add(new Part(() => (App.Lists.Notice, Look.Now), NoticeView));
@@ -127,12 +127,12 @@ public class MainWindow : Window
     async void OnClosing(object? _, WindowClosingEventArgs e)
     {
         if (WindowState == WindowState.Normal) { Settings.Now.Width = Width; Settings.Now.Height = Height; Settings.Now.Save(); }
-        if (App.Store.Phase != Phase.Working && !App.Cards.Copying && !App.Places.Copying) return;
+        if (App.Store.Phase != Phase.Working && !App.Cards.Copying && !App.Places.Copying && !Flash.Copying) return;
         e.Cancel = true;
         if (App.Closing) return;
         App.Closing = true;
-        App.Store.Stop(); App.Cards.Stop(); App.Places.Stop();
-        while (App.Store.Phase == Phase.Working || App.Cards.Copying || App.Places.Copying) await Task.Delay(100);
+        App.Store.Stop(); App.Cards.Stop(); App.Places.Stop(); Flash.Stop();
+        while (App.Store.Phase == Phase.Working || App.Cards.Copying || App.Places.Copying || Flash.Copying) await Task.Delay(100);
         Close();
     }
 
@@ -208,6 +208,12 @@ public class MainWindow : Window
         };
     }
 
+    static async Task Install()
+    {
+        var d = Daps.Now;
+        if (await App.OpenFirmware(d) is { } f && Daps.List.FirstOrDefault(x => x.Id == d.Id) is { } x) { Daps.Now = x with { Firmware = f }; App.Cards.Follow(); _ = App.Cards.Note(); }
+    }
+
     /// The DAPs that are set up, to switch between them, change the one in use or add another. It opens in place.
     Control DapMenu()
     {
@@ -221,7 +227,8 @@ public class MainWindow : Window
         var box = new Border { Child = head, Background = Fill, BorderBrush = Line, BorderThickness = new(1), CornerRadius = R(8), Padding = new(4, 1) };
         if (!dapsOpen) return box;
         var list = Col(1); foreach (var d in Daps.List) list.Children.Add(Line_(d.Name + (d.Id == Daps.Now.Id ? ", chosen" : ""), d.Name, d.Id == Daps.Now.Id ? "check" : null, () => Daps.Load(d.Id), d.Id == Daps.Now.Id));
-        return Col(5, box, new ScrollViewer { Content = list, MaxHeight = 250 }, Divider(), Col(1, Line_("Add a DAP", "Add a DAP\u2026", "plus", () => App.EditDap(Daps.Another(), null)), Line_("Edit this DAP", $"Edit {Daps.Now.Name}\u2026", "sliders", () => App.EditDap(Daps.Now, null))));
+        return Col(5, box, new ScrollViewer { Content = list, MaxHeight = 250 }, Divider(), Col(1, Line_("Add a DAP", "Add a DAP\u2026", "plus", () => App.EditDap(Daps.Another(), null)), Line_("Edit this DAP", $"Edit {Daps.Now.Name}\u2026", "sliders", () => App.EditDap(Daps.Now, null)),
+            Daps.Now.Player.Firmware == null ? null : Line_("Firmware", "Install firmware\u2026", "import", () => _ = Install())));
     }
 
     // ---------- the sidebar ----------

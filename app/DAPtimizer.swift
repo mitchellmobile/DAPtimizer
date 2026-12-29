@@ -27,6 +27,7 @@ struct Player: Decodable, Identifiable, Hashable {
     let tidy: Bool?
     let note: String
     let playlists: [PlaylistFormat]
+    var firmware: Firmwares? = nil   // what can be installed on it
     static let all: [Player] = {
         guard let u = Bundle.main.url(forResource: "players", withExtension: "json"), let d = try? Data(contentsOf: u) else { return [] }
         return (try? JSONDecoder().decode([Player].self, from: d)) ?? []
@@ -93,6 +94,7 @@ final class Store {
     private var options: [String] { daps.options + (online ? [] : ["--offline"]) + (level ? [] : ["--no-volume"]) }
 
     var editing: Dap?   // the DAP being added or changed
+    var flashing: Dap?   // the DAP getting another firmware
     func newDap() -> Dap { var d = Dap(model: dap.model); d.name = daps.free(d.player?.name ?? "My DAP"); return d }
 
     /// Makes each DAP's covers ahead of time, so syncing doesn't have to. Syncing makes what's missing.
@@ -791,6 +793,14 @@ struct Main: View {
         .onChange(of: store.dap) { cards.follow() }
         .onChange(of: store.daps.sizes) { Task { await store.makeCovers() } }
         .sheet(item: $store.editing) { DapSheet(store: store, cards: cards, d: $0) }
+        .sheet(item: $store.flashing) { d in
+            if let f = Flasher(d, library: store.library) {
+                FlashSheet(f: f) { id in
+                    guard var x = store.daps.list.first(where: { $0.id == d.id }) else { return }
+                    x.firmware = id; store.daps.keep(x); cards.follow(); Task { await cards.note() }
+                }
+            }
+        }
         .sheet(item: $cards.asking, onDismiss: { if let c = cards.pending { store.editing = store.daps.fresh(for: c) } else { Task { await cards.watch(store.library, quiet: store.phase == .working) } } }) { WhoseCard(store: store, cards: cards, card: $0) }
         .task(id: store.library) { await cards.watch(store.library, quiet: store.phase == .working) }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in Task { try? await Task.sleep(for: .seconds(1)); await cards.watch(store.library, quiet: store.phase == .working) } }
@@ -853,6 +863,11 @@ struct Main: View {
         if gather.copying {
             gather.onFinish = { NSApp.reply(toApplicationShouldTerminate: true) }
             gather.stop()
+            return .terminateLater
+        }
+        if Flasher.copying {
+            Flasher.onFinish = { NSApp.reply(toApplicationShouldTerminate: true) }
+            Flasher.stop()
             return .terminateLater
         }
         guard store.phase == .working else { return .terminateNow }

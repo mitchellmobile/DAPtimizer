@@ -201,6 +201,7 @@ struct DapMenu: View {
                 Divider().padding(.vertical, 3)
                 line("Add a DAP…", "plus") { store.editing = store.newDap() }
                 line("Edit \(all.dap.name)…", "pencil") { store.editing = all.dap }
+                if all.dap.player?.firmware != nil { line("Install firmware…", "arrow.down.to.line") { store.flashing = all.dap } }
             }
         }
         .buttonStyle(.plain).focusEffectDisabled()

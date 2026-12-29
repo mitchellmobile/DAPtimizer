@@ -4,7 +4,7 @@ An app that gets a music library ready for Shanling players that don't run Andro
 
 **To use it:** open DAPtimizer, choose your music folder, set up your DAP (your portable player), then optimize one album, several (hold Command) or all of them. For one album, click **Apply to This Album**. For more, click **Review Changes**: it lists what will change in each album, and nothing happens until you click **Apply**. If you use Swinsian, quit it first.
 
-The music folder can be on the Mac or an external drive. Optimizing only works on your library, never on a player or its card. Only **Sync** writes to a card, and it can also bring music from a player into your library if you turn that on.
+The music folder can be on the Mac or an external drive. Optimizing only works on your library, never on a player or its card. Only **Sync** writes music to a card, and it can also bring music from a player into your library if you turn that on.
 
 **The first time on another Mac:** the app isn't signed with an Apple developer account, so macOS blocks it. Try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway.
 
@@ -58,6 +58,34 @@ When you add a DAP, choose its **Company** first. The **Model** list then shows 
 | 720 px | M5 Ultra |
 
 Sizes come from each player's screen, because Shanling doesn't publish a cover limit. These settings come from specifications, manuals and reviews, and haven't been tried on the players yet. Playlist import isn't confirmed for the M0 Pura, M0s, M1s and M5 Ultra, and opening playlists from folders isn't confirmed for the M1, M2s and M5. The app says so next to the playlist. For a Shanling that runs Android, choose **Android with Poweramp**.
+
+## Installing another firmware
+
+You can put custom firmware on some players, and go back to the maker's own. The app downloads the firmware, checks it and copies it over. You then start the update on the player itself.
+
+| Player | Custom firmware | The maker's own |
+|---|---|---|
+| Shanling Q2 | Q2 Pod | From Shanling's page |
+| Shanling M1 Plus | M1+ Music | From Shanling's page |
+| Fosi Audio DAP Neo | Hydos | From Fosi's page |
+
+**Before you start:** charge the player and back up its card. If an update is interrupted, the player may not start any more. The player's maker doesn't support custom firmware.
+
+1. Open the menu at the top left and choose **Install firmware**. You can also choose **Edit**, then **Install Firmware**.
+2. Under **On it now**, pick what the player runs today. On the DAP Neo, this decides where the file goes.
+3. Under **Install**, pick the firmware you want.
+4. Click **Download**. For the maker's own firmware, click **Open Its Page**, download it there, then click **Choose the File**. You don't have to unzip it.
+5. Connect the player or its card. On a DAP Neo with Fosi's firmware, connect the player itself: it shows up as a drive named DAP Sys.
+6. Click **Copy to the Drive**, read the question and click **Copy It**.
+7. Follow the steps the app shows, on the player.
+8. When the player has started again, click **It's Installed**. The app then saves playlists the way that firmware reads them.
+
+- **Wrong files are refused.** Shanling's updates say which player they're for, so the app won't copy an M1 Plus update to a Q2. It also won't use a damaged file, or a card that belongs to another DAP. If a file doesn't say which player it's for, the app tells you and asks you to confirm where you got it.
+- **Your music isn't touched.** If there's already a firmware file on the card, the app asks before it replaces it.
+- **kanofw on a DAP Neo** can't be replaced from here. Go back to Fosi's own firmware first, with the steps on kanofw's page.
+- **If the player doesn't start,** click **If something goes wrong** for its recovery steps.
+
+Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app, but no firmware has been installed on a real player with it yet.
 
 ## Optimization settings
 
@@ -196,12 +224,14 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 | Shanling Q2 | Q2 Pod | `_explaylist_data`, relative paths |
 | Shanling Q2 | Shanling's own | `_explaylist_data`, `A:\` paths |
 | Shanling M0 Pura, M0 Pro, M0s, M0, M1 Plus, M1s, M2X, M5 Ultra, M5s, Q1 | Shanling's own | `_explaylist_data`, `A:\` paths. Import them on the player afterwards |
+| Shanling M1 Plus | M1+ Music | `_explaylist_data`, `A:\` paths. Import them on the player afterwards (not confirmed yet) |
 | Shanling M1, M2s, M3s, M5 | Shanling's own | `Playlists`, relative paths. Open them from the folder browser |
 | DAP Neo | Community Edition | `Playlists`, up to 150 songs from 32 folders |
 | DAP Neo | kanofw | `Playlists`, up to 512 songs |
 | Echo Mini | Snowsky's own, 4.0.0 or later | `Playlists`, full paths from the top of the card (folder not confirmed by FiiO) |
 | Echo Mini | EchoPod | `Playlists`, relative paths |
 | DAP Neo | Fosi's own | No playlist support listed by Fosi |
+| DAP Neo | Hydos | No playlist support listed |
 | Android | Poweramp | `Playlists`, relative paths, M3U8 |
 
 Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the Sync page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on.
@@ -256,4 +286,4 @@ These versions have the same pages, players and styles. Neither has been tried o
 
 ## For changes later
 
-`daptimizer.py` does the covers, tags and volume, `playlists.py` does the playlists, `sync.py` copies to the card, `fit.py` makes each copy suit its DAP, `organize.py` brings music together, `players.json` holds the player settings, and `app/build.sh` rebuilds the Mac app. `desktop/` holds the Windows and Linux app, and `desktop/build.sh` builds both. `tests/checks.py` and `tests/app_checks.sh` check the engine and the playlist code with made-up songs and simulated cards; run them after a change (they need `brew install ffmpeg`). `app/Third-party software.txt` lists the programs built in and what their licenses ask if you share the app.
+`daptimizer.py` does the covers, tags and volume, `playlists.py` does the playlists, `sync.py` copies to the card, `fit.py` makes each copy suit its DAP, `organize.py` brings music together, `firmware.py` gets firmware ready and copies it, `players.json` holds the player settings, and `app/build.sh` rebuilds the Mac app. `desktop/` holds the Windows and Linux app, and `desktop/build.sh` builds both. `tests/checks.py` and `tests/app_checks.sh` check the engine and the playlist code with made-up songs and simulated cards; run them after a change (they need `brew install ffmpeg`). `app/Third-party software.txt` lists the programs built in and what their licenses ask if you share the app.
