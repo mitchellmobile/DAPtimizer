@@ -1,7 +1,7 @@
 [
  {"id": "shanling-q2", "maker": "Shanling", "name": "Shanling Q2", "marks": [".q2"], "screen": "375 × 320", "cover": 320, "note": "320 px fills the height of the screen. The Q2 Pod guide warns that very large covers can restart the player.\n\nVolume leveling: turn on Playback, Volume, ReplayGain on the player.",
   "firmware": {"kind": "shanling", "help": "https://github.com/DiamondBond/q2-pod#restoring-stock-firmware", "buttons": [
-   {"picture": "unplug", "title": "Unplug the Q2", "text": "The app has ejected the card, so take the cable out. Leave the card in the player. If you used a card reader, turn the Q2 off before you put the card back."},
+   {"picture": "unplug", "title": "Unplug the Q2", "text": "Once the card is ejected, take the cable out. Leave the card in the player. If you used a card reader, turn the Q2 off before you put the card back."},
    {"picture": "off", "title": "Turn it off", "text": "Hold the centre button until the Q2 asks to shut down, then confirm. Wait until the screen is dark. If it's frozen, hold the button for 15 seconds."},
    {"picture": "hold", "title": "Hold Previous", "text": "Press the left side of the wheel, marked «, and keep holding it."},
    {"picture": "start", "title": "Turn it on with the centre button", "text": "Still holding Previous, hold the centre button too. When the screen lights up, let go of both."},

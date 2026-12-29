@@ -26,7 +26,7 @@ SPARE = 100_000_000  # what the players want free to unpack an update
 # Q2 Pod starts a card app with wifi=1 by itself once the card is back from the computer (addon_wifi_reread in its source, since 2.0.0).
 # This one installs the update.tar it was made for, one time, and then it's gone. The steps in "install" are those of `flash` in Q2 Pod's own
 # tools/q2remote.py (GPL-3.0, github.com/DiamondBond/q2-pod), which does the same as TF card update in the player's menu.
-HELPER = ".daptimizer"
+HELPER, LOG = ".daptimizer", ".daptimizer-log"
 # The Q2's recovery system writes these two to the player when it finds them in this folder. It doesn't check them, so "put" does.
 UNPACKED, PARTS = "recovery-update", {"rootfs.squashfs": 75 << 20, "xImage": 6 << 20}  # with the room the player has for each
 SCRIPTS = {
@@ -47,25 +47,31 @@ echo $$ >/tmp/q2-daptimizer
 c=
 # long steps wait in the background, so the script can stop at once when the computer takes the card
 long() { "$@" & c=$!; wait $c; }
-end() { [ "$c" ] && kill $c 2>/dev/null; rm -rf $w /tmp/q2-daptimizer; exit 1; }
-undo() { [ "$c" ] && kill $c 2>/dev/null && wait $c; cd /; rm -rf $card/recovery-update $card/firmware_v20.info; sync; end; }
+# each step is noted on the card, so it can be read there how far this came. The player's restart clears everything else
+say() { echo "$(date '+%F %T') $*" >>$card/.daptimizer-log; sync; }
+end() { [ "$c" ] && kill $c 2>/dev/null; [ "$1" ] && say "stopped: $1"; rm -rf $w /tmp/q2-daptimizer; exit 1; }
+undo() { [ "$c" ] && kill $c 2>/dev/null && wait $c; cd /; rm -rf $card/recovery-update $card/firmware_v20.info; sync; end "$1"; }
 trap end TERM INT HUP
 rm -rf $card/.daptimizer
 sync
 [ -e $card/.daptimizer ] && end
-[ "$(tr -dc 0-9 </sys/devices/i2c-0/0-0062/cw2015_capacity)" -ge 16 ] || end
-[ -c /dev/mtd6 ] || end
+b=$(tr -dc 0-9 </sys/devices/i2c-0/0-0062/cw2015_capacity)
+say "started, battery $b"
+[ "$b" -ge 16 ] || end "the battery is too low"
+[ -c /dev/mtd6 ] || end "this player is different"
 long sha256sum $card/update.tar >$w/sum
-[ "$(cut -d ' ' -f 1 $w/sum)" = "$(head -n 1 $w/request)" ] || end
+[ "$(cut -d ' ' -f 1 $w/sum)" = "$(head -n 1 $w/request)" ] || end "update.tar is damaged"
+say "unpacking"
 trap undo TERM INT HUP
-cd $card && rm -rf recovery-update firmware_v20.info && long tar xf update.tar && sync || undo
+cd $card && rm -rf recovery-update firmware_v20.info && long tar xf update.tar && sync || undo "update.tar does not unpack"
 echo 3 >/proc/sys/vm/drop_caches
 long md5sum recovery-update/xImage recovery-update/rootfs.squashfs >$w/sum
-[ "$(cat $w/sum)" = "$(tail -n +2 $w/request)" ] || undo
+[ "$(cat $w/sum)" = "$(tail -n +2 $w/request)" ] || undo "the unpacked update is damaged"
 rm -f firmware_v20.info
 sync
 trap '' TERM INT HUP
-flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - || undo
+flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - || undo "the player could not be told to install"
+say "restarting to install, flag $(dd if=/dev/mtd6 bs=2048 count=1 2>/dev/null | head -c 11)"
 cd /
 sync
 sleep 1
@@ -354,6 +360,7 @@ def put(library, req):
         q.progress("Reading it back to make sure it's right")
 
     dest, helper = top / source.name, top / HELPER
+    (top / LOG).unlink(missing_ok=True)
     shutil.rmtree(helper, ignore_errors=True)  # one left from an earlier update was made for another file
     if helper.exists():
         raise q.Halt(f"{d['name']} still holds a part of an earlier update that can't be removed. Nothing was copied. {host.REPAIR}")

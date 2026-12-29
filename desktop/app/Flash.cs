@@ -154,6 +154,7 @@ public static class Flash
             if (drives.FirstOrDefault(d => d.Id == drive) is not { } d) return;
             busy = "Ejecting"; Fresh();
             var ok = await Computer.Eject(d.Path);
+            for (var n = 1; !ok && n < 4 && OperatingSystem.IsLinux(); n++) { await Task.Delay(1000); ok = await Computer.Eject(d.Path); }  // a computer can keep a card busy for a moment after a copy. Windows waits by itself
             busy = null; ejected = ok; wrong = ok ? null : "It couldn't be ejected. Something may still be using it. Eject it in your file manager."; Fresh();
         }
 

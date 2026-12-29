@@ -1426,13 +1426,15 @@ def firmware_the_q2_installs_itself():
     check("with the update unpacked for it", all(s in f.read_bytes().decode("latin-1") for s in parts.values()) and not (w.card / "firmware_v20.info").exists(), parts)
     check("and it's gone, so it can't happen twice", not helper.exists() and tar.exists() and (w.card / "song.flac").read_bytes() == b"music")
     check("Q2 Pod isn't kept waiting", took < 3, took)
+    log = w.card / ".daptimizer-log"
+    check("the card says how far it came", all(x in log.read_text() for x in ("started, battery 80", "unpacking", "restarting to install")), log.read_text())
     shutil.rmtree(w.card / "recovery-update", ignore_errors=True)  # macOS removes its hidden files there along with the real ones
     assert not (w.card / "recovery-update").exists()
 
     def refuses(name, **how):
         put(["update.tar"])
         out, _ = player(**how)
-        check(name, out == "" and not helper.exists() and not (w.card / "firmware_v20.info").exists(), out)
+        check(name, out == "" and "stopped: " in log.read_text() and "started" in log.read_text() and log.read_text().count("started") == 1 and not helper.exists() and not (w.card / "firmware_v20.info").exists(), out)
     refuses("a low battery stops it", battery="15")
     refuses("so does another file in its place", during=lambda: tar.write_bytes(update()))
     refuses("and a damaged one", during=lambda: tar.write_bytes(tar.read_bytes()[:-20000]))
