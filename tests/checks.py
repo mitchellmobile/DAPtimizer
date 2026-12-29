@@ -1386,6 +1386,7 @@ def firmware_inside_the_player():
         r = w.run("firmware.py", "put", req={**neo, "file": got["path"], "sha": got["sha"], "card": str(player), "id": d[0]["id"]})
         check("the firmware goes there", (player / "DP3_V161.IMG").read_bytes() == f.read_bytes() and "memory card out" in r["copied"]["steps"], r)
         (player / "my disk.img").write_bytes(b"mine")
+        (player / "._my disk.img").write_bytes(b"what a Mac adds")
         more = {**neo, "file": got["path"], "sha": got["sha"], "card": str(player), "id": d[0]["id"]}
         r = w.run("firmware.py", "put", req=more)
         check("an .img may be something else, so it's asked about", r.get("there", {}).get("files") == ["DP3_V161.IMG", "my disk.img"] and (player / "my disk.img").exists(), r)

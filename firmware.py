@@ -289,7 +289,7 @@ def put(library, req):
         name = next((p["name"] for p in pl.players() if p["id"] == other), "another player")
         raise q.Halt(f"This card belongs to a {name}, and this firmware is for the {player['name']}. Nothing was copied. If the card has moved to this player, unlink it from the other DAP first.")
     top = Path(d["path"])
-    there = [n for n in sorted(os.listdir(top)) if re.fullmatch(FILES[kind], n, re.I) and (top / n).is_file()]
+    there = [n for n in sorted(os.listdir(top)) if re.fullmatch(FILES[kind], n, re.I) and not n.startswith("._") and (top / n).is_file()]  # not the hidden files a Mac adds
     buttons = bool(player["firmware"].get("buttons"))  # this player can also be updated with its buttons
     if buttons and (top / UNPACKED).exists():
         there = sorted([*there, UNPACKED])

@@ -29,8 +29,8 @@ final class Flasher {
     static private weak var last: Flasher?
 
     let dap: Dap, library: String
-    var now: String { didSet { if now != oldValue { reset(); drives = []; drive = nil } } }
-    var choice: Firmwares.Choice { didSet { if choice != oldValue { reset(); drives = []; drive = nil } } }
+    var now: String { didSet { if now != oldValue { reset(); drives = []; drive = nil; looked = false } } }
+    var choice: Firmwares.Choice { didSet { if choice != oldValue { reset(); drives = []; drive = nil; looked = false } } }
     private(set) var file: File?
     private(set) var drives: [Drive] = []
     var drive: String? { didSet { if drive != oldValue { replace = [] } } }
