@@ -6,6 +6,7 @@ The app runs it as: firmware.py FOLDER get | check | drives | put  --list REQUES
 "drives" lists where it can go. "put" copies it there, after the person agreed, and reads it back.
 What there is for each player is in players.json, under "firmware". A firmware can be installed in different "ways", depending on what the player runs now.
 "put" is the only part that writes to a player or card, and only firmware files at the top of it. It removes other firmware files there when agreed.
+On a Q2 that runs Q2 Pod it also adds a small helper (HELPER), so the player installs the firmware by itself once it has its card back.
 """
 import argparse, hashlib, io, json, os, re, shutil, subprocess, sys, tarfile, threading, time, urllib.error, urllib.request, zipfile
 from pathlib import Path
@@ -20,6 +21,55 @@ KEEP = q.CACHE / "firmware"
 BIGGEST = 400_000_000
 FILES = {"shanling": r"update\.(tar|bin)", "rockchip": r"[\w .-]+\.img"}  # how firmware files are called on these players
 SPARE = 100_000_000  # what the players want free to unpack an update
+
+# Q2 Pod starts a card app with wifi=1 by itself once the card is back from the computer (addon_wifi_reread in its source, since 2.0.0).
+# This one installs the update.tar it was made for, one time, and then it's gone. The steps in "install" are those of `flash` in Q2 Pod's own
+# tools/q2remote.py (GPL-3.0, github.com/DiamondBond/q2-pod), which does the same as TF card update in the player's menu.
+HELPER = ".daptimizer"
+SCRIPTS = {
+    # Q2 Pod waits for this one, so it only starts the other, from memory: the card must be free to go again.
+    "run": """#!/bin/sh
+[ -e /tmp/q2-daptimizer ] && exit 0
+d=${Q2_APP_DIR:-/mnt/mmc/.daptimizer}
+w=/tmp/daptimizer-install
+mkdir -m 700 $w || exit 0
+cp "$d/q2-daptimizer" $w/install && cp "$d/request" $w/request || { rm -rf $w; exit 0; }
+setsid /bin/sh $w/install </dev/null >$w/log 2>&1 &
+""",
+    # "request" holds the update's SHA-256, then the MD5 of its two parts
+    "q2-daptimizer": """#!/bin/sh
+w=/tmp/daptimizer-install
+card=/mnt/mmc
+echo $$ >/tmp/q2-daptimizer
+c=
+# long steps wait in the background, so the script can stop at once when the computer takes the card
+long() { "$@" & c=$!; wait $c; }
+end() { [ "$c" ] && kill $c 2>/dev/null; rm -rf $w /tmp/q2-daptimizer; exit 1; }
+undo() { [ "$c" ] && kill $c 2>/dev/null && wait $c; cd /; rm -rf $card/recovery-update $card/firmware_v20.info; sync; end; }
+trap end TERM INT HUP
+rm -rf $card/.daptimizer
+sync
+[ -e $card/.daptimizer ] && end
+[ "$(tr -dc 0-9 </sys/devices/i2c-0/0-0062/cw2015_capacity)" -ge 16 ] || end
+[ -c /dev/mtd6 ] || end
+long sha256sum $card/update.tar >$w/sum
+[ "$(cut -d ' ' -f 1 $w/sum)" = "$(head -n 1 $w/request)" ] || end
+trap undo TERM INT HUP
+cd $card && rm -rf recovery-update firmware_v20.info && long tar xf update.tar && sync || undo
+echo 3 >/proc/sys/vm/drop_caches
+long md5sum recovery-update/xImage recovery-update/rootfs.squashfs >$w/sum
+[ "$(cat $w/sum)" = "$(tail -n +2 $w/request)" ] || undo
+rm -f firmware_v20.info
+sync
+trap '' TERM INT HUP
+flash_erase /dev/mtd6 0 1 && printf '%-256s' ota:kernel2 | nandwrite -s 0 -p /dev/mtd6 - || undo
+cd /
+sync
+sleep 1
+reboot
+""",
+    "q2app": "name=Install firmware\nrow=library\nwifi=1\nroot=1\n",  # last: without it the others do nothing
+}
 
 
 def choice_of(req):
@@ -210,6 +260,20 @@ def drives(library, to):
     return out
 
 
+def request(data):
+    """What the helper compares the update with, or None if this isn't an update it can install."""
+    try:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:") as t:
+            inside = {m.name: m for m in t.getmembers() if m.isfile()}
+            parts = ["recovery-update/xImage", "recovery-update/rootfs.squashfs"]
+            if any(n not in inside for n in [*parts, "firmware_v20.info"]):
+                return None
+            sums = "".join(f"{hashlib.md5(t.extractfile(inside[n]).read()).hexdigest()}  {n}\n" for n in parts)
+    except (tarfile.TarError, EOFError):
+        return None
+    return f"{hashlib.sha256(data).hexdigest()}\n{sums}"
+
+
 def put(library, req):
     q.only_one()
     player, fw, way = choice_of(req)
@@ -244,7 +308,10 @@ def put(library, req):
             yield data[i:i + size]
         q.progress("Reading it back to make sure it's right")
 
-    dest = top / source.name
+    dest, helper = top / source.name, top / HELPER
+    shutil.rmtree(helper, ignore_errors=True)  # one left from an earlier update was made for another file
+    if helper.exists():
+        raise q.Halt(f"{d['name']} still holds a part of an earlier update that can't be removed. Nothing was copied. {host.REPAIR}")
     try:
         sync.put(dest, pieces(), time.time(), True)
     except sync.Stopped:
@@ -253,8 +320,16 @@ def put(library, req):
         if n.casefold() != source.name.casefold():
             (top / n).unlink()
             sync.drop_stub(top / n)
+    itself = request(data) if way.get("itself") and source.name == "update.tar" else None
+    if itself:
+        try:
+            for n, text in {"request": itself, **SCRIPTS}.items():
+                sync.put(helper / n, [text.encode()], time.time(), True)
+        except (OSError, RuntimeError, sync.Stopped):  # the firmware is there, so it can still be started on the player
+            shutil.rmtree(helper, ignore_errors=True)
+            itself = None
     host.flush()
-    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["steps"])
+    q.emit(type="copied", name=source.name, drive=d["name"], steps=way["itself" if itself else "steps"], itself=bool(itself))
 
 
 def main():

@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 
 /// What can be installed on a player. Its ways differ by what the player runs now: where the file goes and what to do on the player.
 struct Firmwares: Decodable, Hashable {
-    struct Way: Decodable, Hashable { let to, name, steps: String; let from: [String]? }
+    struct Way: Decodable, Hashable { let to, name, steps: String; let from: [String]?; let itself: String? }
     struct Choice: Decodable, Identifiable, Hashable {
         let id, name, by, note, page: String
         let get: String?
@@ -16,7 +16,7 @@ struct Firmwares: Decodable, Hashable {
     let choices: [Choice]
 }
 
-/// Gets a firmware ready and puts it on the card. The player installs it itself.
+/// Gets a firmware ready and puts it on the card. A Q2 with Q2 Pod installs it by itself; on others the person starts it.
 @MainActor @Observable
 final class Flasher {
     struct File { let path, name, version, sha: String; let sure: Bool }
@@ -37,6 +37,8 @@ final class Flasher {
     private(set) var busy: String?
     private(set) var part: Double?
     private(set) var steps: String?
+    private(set) var itself = false    // the player installs it without being asked
+    private(set) var ejected = false
     var wrong: String?
     @ObservationIgnored private var stdin: FileHandle?
     @ObservationIgnored private var looking = false
@@ -50,11 +52,12 @@ final class Flasher {
 
     var player: Player { dap.player! }
     var way: Firmwares.Way? { choice.way(now) }
+    var alone: Bool { way?.itself != nil && file?.name == "update.tar" }
     var target: Drive? { drives.first { $0.id == drive } }
     var title: String { choice.name + (file.map { $0.version.isEmpty ? "" : " " + $0.version } ?? "") }
     var canCopy: Bool { file != nil && way != nil && target != nil && (file?.sure == true || mine) }
 
-    private func reset() { file = nil; mine = false; wrong = nil; steps = nil; asks = false; replace = []; drives = []; drive = nil }
+    private func reset() { file = nil; mine = false; wrong = nil; steps = nil; itself = false; ejected = false; asks = false; replace = []; drives = []; drive = nil }
 
     func stop() { try? stdin?.write(contentsOf: Data("stop\n".utf8)) }
     static func stop() { last?.stop() }
@@ -105,20 +108,21 @@ final class Flasher {
         guard canCopy, busy == nil, let file, let to = target else { return }
         Self.last = self; asks = false; busy = "Getting started"; part = nil; wrong = nil; Self.copying = true
         let awake = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .idleSystemSleepDisabled], reason: "Copying a firmware to a card")
-        var there: [String]?, said: String?
+        var there: [String]?, said: String?, alone = false
         wrong = await run("put", ["file": file.path, "sha": file.sha, "card": to.path, "id": to.id, "replace": replace]) { e in
             if e["type"] as? String == "there" { there = e["files"] as? [String] }
-            if e["type"] as? String == "copied" { said = e["steps"] as? String }
+            if e["type"] as? String == "copied" { said = e["steps"] as? String; alone = e["itself"] as? Bool ?? false }
         }
         ProcessInfo.processInfo.endActivity(awake)
-        Self.copying = false; busy = nil; stdin = nil; steps = said
+        Self.copying = false; busy = nil; stdin = nil; itself = alone; steps = said
         if let there { replace = there; asks = true }
+        if said != nil { eject() }
         if let f = Self.onFinish { Self.onFinish = nil; f() }
     }
 
     func eject() {
         guard let t = target else { return }
-        do { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: t.path)); wrong = nil }
+        do { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: t.path)); wrong = nil; ejected = true }
         catch { wrong = "\(t.name) couldn't be ejected. Something may still be using it. \(error.localizedDescription)" }
     }
 }
@@ -132,7 +136,7 @@ struct FlashSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 3) {
                 Text("Firmware for \(f.dap.name.isEmpty ? f.player.name : f.dap.name)").font(.ui(size: 19))
-                Text("The app copies the firmware to the player, and you start the update on the player itself. You can go back to the maker's own firmware the same way.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                Text("The app checks the firmware and puts it on the player. A Q2 that runs Q2 Pod then installs it by itself. On other players you start the update yourself. You can go back to the maker's own firmware the same way.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             if let steps = f.steps { after(steps) } else { before }
             if let w = f.wrong { Text(w).font(.ui(size: 14)).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
@@ -181,7 +185,7 @@ struct FlashSheet: View {
                 .font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             if f.asks {
                 box(warn: true) {
-                    Text((f.replace.isEmpty ? "" : "There's already a firmware file there: \(f.replace.joined(separator: ", ")). It's replaced, so the player can't take the wrong one. ") + "Copy \(f.title) to \(f.target?.name ?? "the drive")? Your music isn't touched, and nothing is installed until you start it on the player.")
+                    Text((f.replace.isEmpty ? "" : "There's already a firmware file there: \(f.replace.joined(separator: ", ")). It's replaced, so the player can't take the wrong one. ") + "Copy \(f.title) to \(f.target?.name ?? "the drive")\(f.alone ? " and install it" : "")? Your music isn't touched, and " + (f.alone ? "the \(f.player.short) installs it by itself as soon as it's unplugged." : "nothing is installed until you start it on the player."))
                 }
             }
         } else if f.choice.get == nil {
@@ -198,7 +202,7 @@ struct FlashSheet: View {
     }
 
     @ViewBuilder func after(_ steps: String) -> some View {
-        Text("\(f.choice.name) is on \(f.target?.name ?? "the drive"). Now install it on the player:").fixedSize(horizontal: false, vertical: true)
+        Text("\(f.choice.name) is on \(f.target?.name ?? "the drive")\(f.ejected ? ", and it's ejected" : ". Eject it first"). " + (f.itself ? "The player does the rest:" : "Now install it on the player:")).fixedSize(horizontal: false, vertical: true)
         box {
             ForEach(Array(steps.split(separator: "\n").enumerated()), id: \.offset) { i, s in
                 HStack(alignment: .firstTextBaseline, spacing: 8) { Text("\(i + 1).").foregroundStyle(Color.amber).frame(width: 20, alignment: .leading); Text(String(s)).fixedSize(horizontal: false, vertical: true) }
@@ -212,7 +216,7 @@ struct FlashSheet: View {
         HStack {
             Spacer()
             if f.steps != nil {
-                Button("Eject") { f.eject() }
+                if !f.ejected { Button("Eject") { f.eject() } }
                 Button("Not Yet") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("It's Installed") { installed(f.choice.id); dismiss() }.buttonStyle(WarmButton())
             } else if f.busy != nil {
@@ -220,7 +224,7 @@ struct FlashSheet: View {
             } else {
                 Button("Close", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
                 if f.file != nil && f.way != nil {
-                    Button(f.asks ? "Copy It" : "Copy to the Drive…") { if f.asks { Task { await f.copy() } } else { f.asks = true } }.buttonStyle(WarmButton()).disabled(!f.canCopy)
+                    Button(f.alone ? (f.asks ? "Install It" : "Install…") : f.asks ? "Copy It" : "Copy to the Drive…") { if f.asks { Task { await f.copy() } } else { f.asks = true } }.buttonStyle(WarmButton()).disabled(!f.canCopy)
                 }
             }
         }

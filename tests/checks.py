@@ -1318,7 +1318,7 @@ def firmware_on_a_card():
     (w.card / "song.flac").write_bytes(b"music")
     names = lambda: {p.name for p in w.card.iterdir()}
     had = names()  # macOS may have put a hidden file beside the song
-    q2 = {"model": "shanling-q2", "choice": "q2-stock", "now": "q2-pod"}
+    q2 = {"model": "shanling-q2", "choice": "q2-stock", "now": "q2-stock"}
     f = w.dir / "update.tar"
     f.write_bytes(update())
     got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
@@ -1342,6 +1342,97 @@ def firmware_on_a_card():
     w.run("sync.py", "tag", req={"card": str(w.card), "id": d[0]["id"], "dap": "8BD002FE-1111", "name": "Gym", "model": "echo-mini", "firmware": "echo-stock"})
     r = put()
     check("another player's card is refused", "Echo Mini" in r.get("error", {}).get("text", "") and not (w.card / "update.tar").exists(), r)
+
+
+@test
+def firmware_the_q2_installs_itself():
+    """The helper for Q2 Pod, run here with stand-ins for the player's own commands."""
+    import hashlib, shlex
+    w = World()
+    w.card = image("fat32", "300m")
+    (w.card / "song.flac").write_bytes(b"music")
+    helper, tar = w.card / ".daptimizer", w.card / "update.tar"
+    pod = {"model": "shanling-q2", "choice": "q2-pod", "now": "q2-pod"}
+    f = w.dir / "update.tar"
+    f.write_bytes(update())
+
+    def put(replace=(), **more):
+        q2 = {**pod, **more}
+        got = w.run("firmware.py", "check", req={**q2, "file": str(f)})["ready"]
+        d = w.run("firmware.py", "drives", req=q2)["drives"]["drives"][0]
+        return w.run("firmware.py", "put", req={**q2, "file": got["path"], "sha": got["sha"], "card": str(w.card), "id": d["id"], "replace": list(replace)})
+
+    r = put(now="q2-stock")
+    check("Shanling's own firmware can't do it, so there's no helper", r["copied"]["itself"] is False and not helper.exists() and "TF card update" in r["copied"]["steps"], r)
+    check("the question about the file there comes first", "there" in put() and not helper.exists())
+    r = put(["update.tar"])
+    names = {p.name for p in helper.iterdir() if not p.name.startswith("._")}
+    check("over Q2 Pod the helper goes along", r["copied"]["itself"] is True and names == {"request", "run", "q2-daptimizer", "q2app"} and "by itself" in r["copied"]["steps"], (r, names))
+    app = (helper / "q2app").read_text().splitlines()
+    check("Q2 Pod starts it with the Wi-Fi, as root, and shows it", {"wifi=1", "root=1", "row=library"} <= set(app) and not any(l.startswith("hidden") for l in app), app)
+
+    here = w.dir / "q2"
+    (here / "bin").mkdir(parents=True)
+    (here / "tmp").mkdir()
+    done = here / "done"
+    tools = {
+        "flash_erase": 'open(DONE, "a").write("erase " + " ".join(sys.argv[1:]) + "\\n")',
+        "nandwrite": 'open(DONE, "a").write("write " + repr(sys.stdin.read()) + "\\n")',
+        "reboot": 'open(DONE, "a").write("reboot\\n")',
+        "setsid": "os.execvp(sys.argv[1], sys.argv[1:])",
+        "md5sum": '[print(hashlib.md5(open(n, "rb").read()).hexdigest() + "  " + n) for n in sys.argv[1:]]',
+        "sha256sum": '[print(hashlib.sha256(open(n, "rb").read()).hexdigest() + "  " + n) for n in sys.argv[1:]]',
+    }
+    for n, code in tools.items():
+        (here / "bin" / n).write_text(f"#!{sys.executable}\nimport hashlib, os, sys\nDONE = {str(done)!r}\n{code}\n")
+        (here / "bin" / n).chmod(0o755)
+
+    def player(battery="80", during=None):
+        """What Q2 Pod does once the card is back. Returns what was done to the player."""
+        done.unlink(missing_ok=True)
+        (here / "battery").write_text(battery + "\n")
+        for n in ("run", "q2-daptimizer"):
+            text = (helper / n).read_text()
+            for a, b in (("/mnt/mmc", w.card), ("/tmp/", f"{here}/tmp/"), ("/sys/devices/i2c-0/0-0062/cw2015_capacity", here / "battery"), ("/proc/sys/vm/drop_caches", here / "caches"), ("/dev/mtd6", "/dev/null")):
+                text = text.replace(a, str(b))
+            (helper / n).write_text(text)
+        if during:
+            during()
+        t = time.time()
+        env = {**os.environ, "PATH": f"{here}/bin:{os.environ['PATH']}", "Q2_APP_DIR": str(helper)}
+        subprocess.run(shlex.join(["/bin/sh", str(helper / "run")]), shell=True, env=env, timeout=20)
+        took = time.time() - t
+        while time.time() - t < 20 and not (done.exists() and "reboot" in done.read_text()) and (here / "tmp/daptimizer-install").exists():
+            time.sleep(0.05)
+        out = done.read_text() if done.exists() else ""
+        for n in ("daptimizer-install", "q2-daptimizer"):  # these are gone when a player restarts
+            shutil.rmtree(here / "tmp" / n, ignore_errors=True)
+            (here / "tmp" / n).unlink(missing_ok=True)
+        return out, took
+
+    out, took = player()
+    lines = out.splitlines()
+    check("it starts the update the way Q2 Pod's own tool does", lines[0] == "erase /dev/null 0 1" and lines[1] == "write " + repr("ota:kernel2".ljust(256)) and lines[2:] == ["reboot"], out)
+    parts = {n: hashlib.md5((w.card / "recovery-update" / n).read_bytes()).hexdigest() for n in ("xImage", "rootfs.squashfs")}
+    check("with the update unpacked for it", all(s in f.read_bytes().decode("latin-1") for s in parts.values()) and not (w.card / "firmware_v20.info").exists(), parts)
+    check("and it's gone, so it can't happen twice", not helper.exists() and tar.exists() and (w.card / "song.flac").read_bytes() == b"music")
+    check("Q2 Pod isn't kept waiting", took < 3, took)
+    shutil.rmtree(w.card / "recovery-update")
+
+    def refuses(name, **how):
+        put(["update.tar"])
+        out, _ = player(**how)
+        check(name, out == "" and not helper.exists() and not (w.card / "recovery-update").exists(), out)
+    refuses("a low battery stops it", battery="15")
+    refuses("so does another file in its place", during=lambda: tar.write_bytes(update()))
+    refuses("and a damaged one", during=lambda: tar.write_bytes(tar.read_bytes()[:-20000]))
+    refuses("and none at all", during=tar.unlink)
+    put()
+    r = put(["update.tar"], now="q2-stock")
+    check("a helper left from before doesn't stay with a new file", "copied" in r and not helper.exists(), r)
+    f.write_bytes(update(info=False))
+    r = put(["update.tar"])
+    check("an update without its list is left to the player's menu", r["copied"]["itself"] is False and not helper.exists(), r)
 
 
 @test
