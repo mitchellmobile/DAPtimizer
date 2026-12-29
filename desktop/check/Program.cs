@@ -17,7 +17,11 @@ if (args.Length > 1 && args[1] == "mix")  // choosing songs, without the window
     string Picked(Song[] from, Recipe r) => string.Join(" ", Mix.Pick(Mix.Eligible(from, r), r, 0, 0, Random.Shared).Select(s => s.Path).Order(StringComparer.Ordinal));
     string Top(string artist, int count) => string.Join(" ", Enumerable.Range(0, count).Select(i => $"{artist}/{i:00}"));
     Ok(Enumerable.Range(0, 20).All(_ => Picked(band, new() { Depth = 0, Count = 10, Artists = ["Band"] }) == Top("Band", 10)), "all the way at Hits picks the ten biggest, every time");
-    Ok(Picked(both, new() { Depth = 0, Count = 4 }) == Top("Band", 3) + " " + Top("Small", 1), "bigger artists come first, up to the most per artist");
+    Ok(Picked(both, new() { Depth = 0, Count = 4 }) == Top("Band", 2) + " " + Top("Small", 2), "artists take turns at Hits");
+    Song[] many = [.. band, .. Enumerable.Range(0, 8).SelectMany(a => Enumerable.Range(0, 40).Select(i => Made($"Small{a}", i, .1))), .. Enumerable.Range(20, 5).Select(i => Made("Minor", i, .1)), Made("Unknown", 1, 1) with { Depth = null, Hit = null }];
+    var chosen = many.Select(s => s.Artist).ToHashSet();
+    foreach (var depth in new[] { 0, .1, .25, .5, .9, 1 })
+        Ok(Enumerable.Range(0, 20).All(_ => Mix.Pick(Mix.Eligible(many, new() { Depth = depth, Count = 11, Artists = chosen }), new() { Depth = depth, Count = 11, Artists = chosen }, 0, 0, Random.Shared).Select(s => s.Artist).ToHashSet().SetEquals(chosen)), $"every chosen artist gets a song with the slider at {depth}");
     Ok(Enumerable.Range(0, 20).Select(_ => Picked(band, new() { Depth = .25, Count = 10, Artists = ["Band"] })).Distinct().Count() > 1, "nearer the middle there's still some chance");
     Console.WriteLine($"{bad} bad"); return bad > 0 ? 1 : 0;
 }

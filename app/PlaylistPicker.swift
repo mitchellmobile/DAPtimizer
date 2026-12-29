@@ -45,7 +45,7 @@ func isFiller(_ s: Song) -> Bool { s.secs < 60 || s.secs > 1200 || has(s.title, 
 
 /// One copy of each song that fits the choices.
 func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
-    let from = Int(r.from) ?? 0, to = Int(r.to) ?? 0, reach = r.pull * 0.6
+    let from = Int(r.from) ?? 0, to = Int(r.to) ?? 0
     var best: [String: Song] = [:]
     for s in songs {
         if !r.artists.isEmpty && !r.artists.contains(s.artist) { continue }
@@ -54,24 +54,46 @@ func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
         if to > 0 && (s.year == 0 || s.year > to) { continue }
         if r.skipVersions && isVersion(s) { continue }
         if r.skipShort && isFiller(s) { continue }
-        if r.usesDepth {
-            guard let d = s.depth else { continue }
-            if r.depth > 0.5 ? d < reach : d > 1 - reach { continue }
-        }
         if let b = best[s.key], b.prefer < s.prefer { continue }
         best[s.key] = s
     }
-    return best.values.sorted { $0.path < $1.path }
+    let all = best.values.sorted { $0.path < $1.path }
+    return r.usesDepth ? rightDepth(all, r) : all
 }
 
-/// The biggest hits first.
-func biggest(_ songs: [Song]) -> [Song] { songs.sorted { ($1.hit ?? 0, $0.depth ?? 1, $0.path) < ($0.hit ?? 0, $1.depth ?? 1, $1.path) } }
+/// The songs near the slider's end. An artist who was chosen always keeps some, even without a song that fits.
+private func rightDepth(_ songs: [Song], _ r: Recipe) -> [Song] {
+    let reach = r.pull * 0.6, deep = r.depth > 0.5
+    let known = songs.filter { $0.depth != nil }, fits = known.filter { deep ? $0.depth! >= reach : $0.depth! <= 1 - reach }
+    if r.artists.isEmpty || known.isEmpty { return fits }
+    let ranked = Dictionary(grouping: known, by: \.artist), good = Dictionary(grouping: fits, by: \.artist)
+    return Dictionary(grouping: songs, by: \.artist).flatMap { artist, own -> [Song] in
+        guard let ranked = ranked[artist] else { return own }  // Deezer has none of these
+        if r.onlyHits { return ranked }  // taken in order, so the lesser ones only fill up
+        return good[artist] ?? Array(ranked.sorted { deep ? $0.depth! > $1.depth! : $0.depth! < $1.depth! }.prefix(3))
+    }.sorted { $0.path < $1.path }
+}
+
+/// Every artist's biggest hit, then everyone's second and so on, the best-known artists first each time. Songs that aren't hits come last.
+func biggest(_ songs: [Song]) -> [Song] {
+    var turn: [String: Int] = [:]
+    let rows = songs.sorted { ($1.hit ?? 0, $0.depth ?? 1, $0.path) < ($0.hit ?? 0, $1.depth ?? 1, $1.path) }.enumerated().map { i, s -> (Song, Int, Int, Int) in
+        let n = turn[s.artist, default: 0]; turn[s.artist] = n + 1
+        return (s, n > 0 && (s.depth ?? 1) > 0.4 ? 1 : 0, n, i)
+    }
+    return rows.sorted { ($0.1, $0.2, $0.3) < ($1.1, $1.2, $1.3) }.map { $0.0 }
+}
 
 func pick<G: RandomNumberGenerator>(_ pool: [Song], _ r: Recipe, maxSongs: Int, maxFolders: Int, using g: inout G) -> [Song] {
-    let drawn = r.onlyHits ? biggest(pool) : pool.map { s -> (Song, Double) in
+    var drawn = r.onlyHits ? biggest(pool) : pool.map { s -> (Song, Double) in
         let d = s.depth ?? 0.5, w = r.usesDepth ? pow(max(0.02, r.depth > 0.5 ? d : 1 - d), r.pull * 5) : 1
         return (s, -log(Double.random(in: 1e-9..<1, using: &g)) / w)
     }.sorted { $0.1 < $1.1 }.map { $0.0 }
+    if r.artists.count > 1 {  // everyone who was chosen gets a song before anyone gets a second
+        var seen: Set<String> = [], first: [Song] = [], rest: [Song] = []
+        for s in drawn { if seen.insert(s.artist).inserted { first.append(s) } else { rest.append(s) } }
+        drawn = first + rest
+    }
     let limit = maxSongs > 0 ? maxSongs : Int.max, goal = r.minutes * 60
     var out: [Song] = [], total = 0, artists: [String: Int] = [:], folders: Set<String> = []
     for s in drawn {

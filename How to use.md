@@ -216,7 +216,8 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 **New playlist** builds one from songs you own. Choose the number of songs or minutes, artists, genres, years and the most songs per artist, then slide between **Hits** and **Deep cuts**. Swap or remove songs, or search at the top to add your own, before you save.
 
 - **Popularity** comes from Deezer. Click **Look Up Popularity** once; it sends artist, album and song names, nothing else. A song is a hit or a deep cut compared with the same artist's other songs. Songs Deezer doesn't have get no label.
-- **All the way at Hits**, the playlist takes the biggest songs in order, by Deezer's list of each artist's top songs and its own "100%" playlist for the artist. With several artists, the best-known ones come first, so lower **Most per artist** for more variety. **Swap** offers one of the next biggest. Anywhere else on the slider there's some chance in what gets picked.
+- **All the way at Hits**, the playlist takes the biggest songs in order, by Deezer's list of each artist's top songs and its own "100%" playlist for the artist. With several artists, everyone's biggest hit comes first, then everyone's second, and so on. **Swap** offers one of the next biggest. Anywhere else on the slider there's some chance in what gets picked.
+- **Artists you choose** each get at least one song, wherever the slider is, as long as the playlist has room for them all. **Most per artist** still limits the rest, so raise it if a playlist comes out short.
 - **Import a list** takes pasted lines like `Artist - Title`, an M3U or text file, or a link to a public Deezer playlist. It finds the songs you own and lists the ones you don't. Spotify links and CSV files don't work, so paste the song list as text.
 - **Firmware**, next to Save, decides the format. Pick the one your player runs:
 
