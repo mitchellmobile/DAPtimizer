@@ -199,7 +199,7 @@ struct FlashSheet: View {
                 .font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             if f.asks {
                 box(warn: true) {
-                    Text((f.replace.isEmpty ? "" : "There's already a firmware file there: \(f.replace.joined(separator: ", ")). It's replaced, so the player can't take the wrong one. ") + "Copy \(f.title) to \(f.target?.name ?? "the drive")\(f.alone ? " and install it" : "")? Your music isn't touched, and " + (f.alone ? "the \(f.player.short) installs it by itself as soon as it's unplugged." : "nothing is installed until you start it on the player."))
+                    Text((f.replace.isEmpty ? "" : "There's already a firmware file there: \(f.replace.joined(separator: ", ")). It's replaced, so the player can't take the wrong one. ") + "Copy \(f.title) to \(f.target?.name ?? "the drive")\(f.alone ? " and install it" : "")? Your music isn't touched, and " + (f.alone ? "the \(f.player.short) installs it by itself once it's unplugged and awake." : "nothing is installed until you start it on the player."))
                 }
             }
         } else if f.choice.get == nil {

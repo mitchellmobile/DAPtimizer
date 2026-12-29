@@ -129,7 +129,7 @@ async Task FirmwarePart(string card)
     await Press("It's Installed"); await Task.Delay(400); Ok(Daps.Now.Format?.Id == "q2-pod", "the DAP has the new firmware: " + Daps.Now.Format?.Id);
     // Q2 Pod on it already: it installs by itself
     await Press("Your DAP"); await Press("Firmware"); await Task.Delay(400); await Choose("Install", "Q2 Pod"); await Press("Download"); await Wait(() => Find("Install\u2026")?.IsEffectivelyEnabled == true, "the download and the card", 90);
-    await Press("Install\u2026"); Ok(Says("installs it by itself as soon as") && !Directory.Exists(Path.Combine(card, ".daptimizer")), "it asks before it installs"); await Shot("firmware by itself question");
+    await Press("Install\u2026"); Ok(Says("installs it by itself once") && !Directory.Exists(Path.Combine(card, ".daptimizer")), "it asks before it installs"); await Shot("firmware by itself question");
     await Press("Install It"); await Wait(() => Says("already a firmware file"), "the other file"); await Press("Install It"); await Wait(() => Find("It's Installed") != null, "copying", 60); await Wait(() => !Says("Ejecting"), "ejecting");
     Ok(Says("The player does the rest") && File.Exists(Path.Combine(card, ".daptimizer", "q2app")), "the helper is on the card"); await Shot("firmware by itself"); await Press("Not Yet"); await Task.Delay(300);
     await Press("Your DAP"); await Press("Edit this DAP"); await Task.Delay(400); await Shot("firmware in the settings"); await Press("Install Firmware\u2026"); await Task.Delay(400); Ok(Box("Install")?.SelectedItem?.ToString() == "Shanling's own", "it opens from the settings too"); await Press("Close"); await Task.Delay(500); Ok(Find("Save") != null, "and goes back to them"); await Press("Cancel");
