@@ -126,7 +126,7 @@ public static class Flash
             }
             if (asksNow) body.Children.Add(Line("On it now", Choose("On it now", player.Playlists, f => f.Id == now, f => { now = f.Id; Later(); }).If(free).Wide_()));
             body.Children.Add(Line("Install", Choose("Install", all.Choices, c => c.Id == choice.Id, c => { choice = c; Later(); }).If(free).Wide_()));
-            body.Children.Add(Note($"{choice.Note} By {choice.By}."));
+            body.Children.Add(Note(choice.Note));
             if (way == null)
             {
                 body.Children.Add(Box(Kind_.Warn, Text(all.Stuck ?? "This can't be installed over what's on the player now.", 13, wrap: true)));
