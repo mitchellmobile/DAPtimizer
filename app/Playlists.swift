@@ -23,6 +23,7 @@ struct Draft { var name = ""; var entries: [Entry] = []; var missing: [String] =
 @MainActor @Observable
 final class PlaylistStore {
     var songs: [Song] = []
+    var genres: [Genre] = []     // broad ones, with their kinds
     var saved: [SavedList] = []
     var unknown = 0
     var loaded = false
@@ -43,15 +44,14 @@ final class PlaylistStore {
     @ObservationIgnored private var visit = 0          // goes up when another library is chosen, so late answers can be told apart
     @ObservationIgnored private var reading = false    // the current job only reads, so it can be cut short
 
-    private struct Loaded: Decodable { let songs: [Song]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
+    private struct Loaded: Decodable { let songs: [Song]; let genres: [Genre]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
 
     var artists: [(String, Int)] { counts(songs.map(\.artist)) }
-    var genres: [(String, Int)] { counts(songs.flatMap(\.genres)) }
     private func counts(_ l: [String]) -> [(String, Int)] {
         Dictionary(l.map { ($0, 1) }, uniquingKeysWith: +).map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
 
-    func reset() { songs = []; saved = []; drafts = [:]; recipe = Recipe(); loaded = false; pasted = "" }
+    func reset() { songs = []; genres = []; saved = []; drafts = [:]; recipe = Recipe(); loaded = false; pasted = "" }
 
     func load(_ library: String?, lookUp: Bool = false) async {
         guard let library else { return }
@@ -68,6 +68,7 @@ final class PlaylistStore {
         defer { reading = false }
         await run(lookUp ? "Looking up popularity" : "Reading your songs", [lookUp ? "popularity" : "songs"]) { e, line in
             guard e["type"] as? String == "songs", let l = try? JSONDecoder().decode(Loaded.self, from: line) else { return }
+            self.recipe.genres = kept(self.recipe.genres, self.genres, l.genres); self.genres = l.genres
             self.songs = l.songs; self.saved = l.saved; self.unknown = l.unknown; self.loaded = true
             let now = Dictionary(l.songs.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
             self.drafts = self.drafts.mapValues { old in
@@ -260,7 +261,7 @@ struct Choices: View {
                     }
                     Divider()
                     PickList(title: "Artists", all: "All", items: p.artists, chosen: $p.recipe.artists)
-                    if p.recipe.artists.isEmpty { PickList(title: "Genres", all: "All", items: p.genres, chosen: $p.recipe.genres) }
+                    if p.recipe.artists.isEmpty { GenreList(genres: p.genres, chosen: $p.recipe.genres) }
                     HStack {
                         Text("Years").font(.ui(size: 14)); Spacer()
                         TextField("From", text: $p.recipe.from).frame(width: 54); Text("to").foregroundStyle(.quiet); TextField("To", text: $p.recipe.to).frame(width: 54)

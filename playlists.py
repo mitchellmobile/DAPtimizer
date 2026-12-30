@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import daptimizer as q
 import fit
+import genres
 from daptimizer import host
 
 TAGS = {"vorbis": {"title": ["title"], "genre": ["genre"], "year": ["originalyear", "originaldate", "date", "year"], "track": ["tracknumber"], "disc": ["discnumber"]},
@@ -456,7 +457,7 @@ def send_songs(library, songs, pop, reached=True):
     prefer = {s["path"]: i for i, s in enumerate(sorted(songs, key=preference))}
     rows = [{"by": s["by"] or s["artist"], **{k: s[k] for k in ("path", "title", "artist", "album", "genres", "year", "secs", "disc", "track", "bytes")},
              "key": artist_key(s["artist"]) + "|" + title_key(s["title"]), "depth": depth[s["path"]][0], "hit": depth[s["path"]][1], "prefer": prefer[s["path"]]} for s in songs]
-    q.emit(type="songs", songs=rows, saved=saved(library, songs), unknown=pop.missing(songs), reached=reached)
+    q.emit(type="songs", songs=rows, genres=genres.groups(songs), saved=saved(library, songs), unknown=pop.missing(songs), reached=reached)
 
 
 # ---------- the tags of one album, to look through ----------

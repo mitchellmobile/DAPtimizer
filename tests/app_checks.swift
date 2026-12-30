@@ -71,6 +71,14 @@ import Foundation
         hits.depth = 0.25
         check("nearer the middle there's still some chance", Set((0..<20).map { _ in picked(band, hits) }).count > 1)
 
+        print("\nbroad genres and their kinds")
+        let rap = Genre(name: "Hip-Hop & Rap", songs: 3, kinds: [GenreKind(name: "General", songs: 2, tags: ["Hip-Hop", "Rap"]), GenreKind(name: "Boom Bap", songs: 1, tags: ["Boom Bap"])])
+        let jazz = Genre(name: "Jazz", songs: 1, kinds: [GenreKind(name: "General", songs: 1, tags: ["Jazz"])]), both = [rap, jazz]
+        check("the button names the one genre, or counts them", [[], Set(rap.tags), ["Boom Bap"], ["Hip-Hop", "Rap"], ["Boom Bap", "Jazz"]].map { genreLabel(both, $0) } == ["All", "Hip-Hop & Rap", "Boom Bap", "Hip-Hop & Rap, general", "2 chosen"])
+        check("finding a kind shows only that kind", found(both, "boom").map { $0.kinds.map(\.name) } == [["Boom Bap"]] && found(both, "rap") == [rap])
+        let more = Genre(name: "Hip-Hop & Rap", songs: 4, kinds: rap.kinds + [GenreKind(name: "Trap", songs: 1, tags: ["Trap"])])
+        check("a whole genre stays whole when songs are added", kept(Set(rap.tags), both, [more]) == Set(more.tags) && kept(["Boom Bap", "Jazz"], both, [more]) == ["Boom Bap"])
+
         print("\nbug9 switching library while songs are loading")
         let p = PlaylistStore()
         var first = Task { await p.load(a) }

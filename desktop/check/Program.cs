@@ -30,6 +30,12 @@ if (args.Length > 1 && args[1] == "mix")  // choosing songs, without the window
         Ok(Mix.Eligible(shelf, new() { Depth = depth, Genres = ["Hip-Hop"], Artists = ["Obscure"] }).Count == 10, $"an artist Deezer doesn't have can be chosen with the slider at {depth}");
     }
     Ok(Enumerable.Range(0, 20).Select(_ => Picked(band, new() { Depth = .25, Count = 10, Artists = ["Band"] })).Distinct().Count() > 1, "nearer the middle there's still some chance");
+    Genre rap2 = new("Hip-Hop & Rap", 3, [new("General", 2, ["Hip-Hop", "Rap"]), new("Boom Bap", 1, ["Boom Bap"])]), jazz = new("Jazz", 1, [new("General", 1, ["Jazz"])]), more = rap2 with { Kinds = [.. rap2.Kinds, new("Trap", 1, ["Trap"])] };
+    string Label(params string[] c) => Genres.Label([rap2, jazz], [.. c]);
+    HashSet<string> Kept(params string[] c) { HashSet<string> h = [.. c]; Genres.Keep(h, [rap2, jazz], [more]); return h; }
+    Ok((Label(), Label([.. rap2.Tags]), Label("Boom Bap"), Label("Hip-Hop", "Rap"), Label("Boom Bap", "Jazz")) == ("All", "Hip-Hop & Rap", "Boom Bap", "Hip-Hop & Rap, general", "2 chosen"), "the button names the one genre, or counts them");
+    Ok(Genres.Found([rap2, jazz], "boom").Single().Kinds.Single().Name == "Boom Bap" && Genres.Found([rap2, jazz], "rap").Single() == rap2, "finding a kind shows only that kind");
+    Ok(Kept([.. rap2.Tags]).SetEquals(more.Tags) && Kept("Boom Bap", "Jazz").SetEquals(["Boom Bap"]), "a whole genre stays whole when songs are added");
     Console.WriteLine($"{bad} bad"); return bad > 0 ? 1 : 0;
 }
 var w = new MainWindow(); w.Show();
@@ -50,6 +56,23 @@ async Task Click(Control? c, string name, RawInputModifiers m = 0, MouseButton b
     }
     w.MouseMove(p, m); w.MouseDown(p, b, m); w.MouseUp(p, b, m); await Task.Delay(250);
 }
+async Task GenresPart()  // needs songs tagged Hip-Hop, Rap, Boom Bap, Jazz and Jazz Fusion
+{
+    CheckBox? Box(string name) => All().OfType<CheckBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == name);
+    int Fits() => Mix.Eligible(App.Lists.Songs, App.Lists.Recipe).Count;
+    var chosen = App.Lists.Recipe.Genres; App.Lists.Recipe.SkipShort = false;
+    App.Store.Filter = Filter.New; await Wait(() => Find("Genres: all") != null, "the playlist page"); var all = Fits();
+    await Press("Genres: all"); await Wait(() => Box("Hip-Hop & Rap") != null, "the broad genres"); Ok(Box("Boom Bap") == null, "only broad genres are listed at first"); await Shot("broad genres");
+    await Click(Box("Hip-Hop & Rap"), "Hip-Hop & Rap"); Ok(chosen.SetEquals(["Hip-Hop", "Rap", "Boom Bap"]), "a broad genre takes everything in it"); var broad = Fits();
+    await Press("Show kinds of Hip-Hop & Rap"); Ok(Box("Boom Bap")?.IsChecked == true, "its kinds unfold, all ticked"); await Shot("kinds of a genre");
+    await Click(Box("Hip-Hop & Rap, general"), "general"); Ok(chosen.SetEquals(["Boom Bap"]) && Fits() is > 0 and var narrow && narrow < broad && broad < all, $"unticking a kind narrows it down ({all}, {broad}, {Fits()})");
+    Ok(Box("Hip-Hop & Rap") is { IsChecked: null }, "the broad genre shows it's partly chosen"); await Shot("narrowed down");
+    await Click(Box("Hip-Hop & Rap"), "Hip-Hop & Rap"); Ok(chosen.Count == 3, "clicking it again takes all of it");
+    await Press("Hide kinds of Hip-Hop & Rap"); Ok(Box("Boom Bap") == null, "and the kinds fold away");
+    var find = All().OfType<TextBox>().Last(t => Avalonia.Automation.AutomationProperties.GetName(t) == "Find in genres"); find.Text = "fusion"; await Task.Delay(300);
+    Ok(Box("Jazz Fusion") != null && Box("Hip-Hop & Rap") == null, "finding a kind shows it under its broad genre"); await Shot("finding a kind"); await Press("Clear"); await Click(Box("Jazz Fusion"), "Jazz Fusion"); w.KeyPress(Key.Escape, 0, PhysicalKey.Escape, null); await Task.Delay(400);
+    Ok(Find("Genres: Jazz Fusion") != null, "the button names the genre"); await Press("Make Playlist"); Ok(App.Lists.Draft(Filter.New).Entries is { Count: > 0 } made && made.All(e => e.Song.Genres.Contains("Jazz Fusion")), "and the playlist holds only that"); await Shot("made by genre");
+}
 async Task Main_()
 {
     w.Begin(); await Task.Delay(500);
@@ -59,6 +82,7 @@ async Task Main_()
     if (args.Length > 1 && args[1] == "details") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DetailsPart(); return; }
     if (args.Length > 1 && args[1] == "firmware") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FirmwarePart(args[2]); return; }
     if (args.Length > 1 && args[1] == "browse") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await BrowsePart(); return; }
+    if (args.Length > 1 && args[1] == "genres") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await GenresPart(); return; }
     if (args.Length > 1 && args[1] == "looks") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await Looks(); return; }
     var steps = new[] { "welcome", "player", "folder", "gather", "optimize", "albums", "bar", "sidebar", "playlists", "sync", "switches", "settings", "ready" };
     await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded, "the first scan");

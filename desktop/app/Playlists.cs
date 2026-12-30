@@ -9,6 +9,7 @@ public class Notice(string text, Action? undo) { public string Text => text; pub
 public class PlaylistStore
 {
     public Song[] Songs = [];
+    public Genre[] Genres = [];  // broad ones, with their kinds
     public SavedList[] Saved = [];
     public int Unknown;
     public bool Loaded, LookingUp;
@@ -29,7 +30,7 @@ public class PlaylistStore
     int visit;        // goes up when another library is chosen, so late answers can be told apart
     bool reading;     // the current job only reads, so it can be cut short
 
-    record Got(Song[] Songs, SavedList[] Saved, int Unknown, bool Reached);
+    record Got(Song[] Songs, Genre[] Genres, SavedList[] Saved, int Unknown, bool Reached);
 
     public static (string Name, int Count)[] Counts(IEnumerable<string> l) => [.. l.GroupBy(x => x).Select(g => (g.Key, g.Count())).OrderBy(x => x.Key, Words.Order)];
     public Draft Draft(Filter f) => drafts.GetValueOrDefault(f) ?? new();
@@ -41,7 +42,7 @@ public class PlaylistStore
         if (folder == null) return;
         if (folder != library)
         {
-            Songs = []; Saved = []; byPath = []; drafts.Clear(); Edits++; Recipe = new(); Loaded = false; Pasted = ""; library = folder;
+            Songs = []; Genres = []; Saved = []; byPath = []; drafts.Clear(); Edits++; Recipe = new(); Loaded = false; Pasted = ""; library = folder;
             visit++; running = null; again = false;
             if (reading) stop?.Invoke();
             App.Changed();
@@ -59,6 +60,7 @@ public class PlaylistStore
         var failure = await Run(lookUp ? "Looking up popularity" : "Reading your songs", [lookUp ? "popularity" : "songs"], e =>
         {
             if (e.Str("type") != "songs" || e.As<Got>() is not { } g || folder != App.Store.Folder) return;
+            DAPtimizer.Genres.Keep(Recipe.Genres, Genres, g.Genres); Genres = g.Genres;
             Songs = g.Songs; Saved = [.. g.Saved.OrderBy(s => s.Name, Words.Order)]; Unknown = g.Unknown; Loaded = true; offline = !g.Reached;
             byPath = g.Songs.DistinctBy(s => s.Path).ToDictionary(s => s.Path);
             foreach (var d in drafts.Values) d.Entries = [.. d.Entries.Select(x => byPath.TryGetValue(x.Song.Path, out var s) ? new Entry(s) : null).OfType<Entry>()];
