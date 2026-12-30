@@ -70,7 +70,7 @@ public class PlaylistPage : UserControl
             return t;
         }
         var col = Col(16, Col(8, Head("Length"), length), Col(4, Head("Popularity"), slider, ends, look), Divider(),
-            new Part(() => (picks, P.Songs), () => Col(10, PickList("Artists", PlaylistStore.Counts(P.Songs.Select(s => s.Artist)), R.Artists), PickList("Genres", PlaylistStore.Counts(P.Songs.SelectMany(s => s.Genres)), R.Genres))),
+            new Part(() => (picks, P.Songs), () => Col(10, PickList("Artists", PlaylistStore.Counts(P.Songs.Select(s => s.Artist)), R.Artists), R.Artists.Count > 0 ? null : PickList("Genres", PlaylistStore.Counts(P.Songs.SelectMany(s => s.Genres)), R.Genres))),
             Wide(Head("Years"), Year("From", R.From, v => R.From = v), Text("to", 12, Soft), Year("To", R.To, v => R.To = v)),
             new Part(() => R.Artists.Count == 1, () => R.Artists.Count == 1 ? null : Wide(Head("Most per artist"), Choose("Most per artist", ["1", "2", "3", "5", "10", "No limit"], x => x == (R.PerArtist == 0 ? "No limit" : R.PerArtist.ToString()), x => R.PerArtist = int.TryParse(x, out var n) ? n : 0))),
             Wide(Head("Order"), Choose("Order", ["Mixed", "Oldest first"], x => x == "Oldest first" == R.InOrder, x => R.InOrder = x == "Oldest first")), Divider(),

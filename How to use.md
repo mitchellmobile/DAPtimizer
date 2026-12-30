@@ -224,10 +224,11 @@ To reverse it, use **Undo Last Run** on the All albums page. You can't move musi
 
 Drag songs in the list to change the order. Give a new playlist a name and click **Save**. To rename a saved playlist, open it, change the name and click **Save**. A `/` in a name is saved as `-`. Adding to a saved playlist saves it right away, and **Undo** shows for a few seconds. If that playlist has changes you haven't saved, or lists songs you don't have, it waits for you to click **Save**. A song that's already in the playlist isn't added twice.
 
-**New playlist** builds one from songs you own. Choose the number of songs or minutes, artists, genres, years and the most songs per artist, then slide between **Hits** and **Deep cuts**. Swap or remove songs, or search at the top to add your own, before you save.
+**New playlist** builds one from songs you own. Choose the number of songs or minutes, artists or genres, years and the most songs per artist, then slide between **Hits** and **Deep cuts**. Swap or remove songs, or search at the top to add your own, before you save.
 
 - **Popularity** comes from Deezer. Click **Look Up Popularity** once; it sends artist, album and song names, nothing else. A song is a hit or a deep cut compared with the same artist's other songs. Songs Deezer doesn't have get no label.
 - **All the way at Hits**, the playlist takes the biggest songs in order, by Deezer's list of each artist's top songs and its own "100%" playlist for the artist. With several artists, everyone's biggest hit comes first, then everyone's second, and so on. **Swap** offers one of the next biggest. Anywhere else on the slider there's some chance in what gets picked.
+- **Artists or genres:** pick a few artists and the slider does the rest. Genres don't matter then, so that choice goes away. To make a mix by genre, leave **Artists** at **All**.
 - **Artists you choose** each get at least one song, wherever the slider is, as long as the playlist has room for them all. **Most per artist** still limits the rest, so raise it if a playlist comes out short.
 - **Import a list** takes pasted lines like `Artist - Title`, an M3U or text file, or a link to a public Deezer playlist. It finds the songs you own and lists the ones you don't. Spotify links and CSV files don't work, so paste the song list as text.
 - **Firmware**, next to Save, decides the format. Pick the one your player runs:

@@ -22,6 +22,13 @@ if (args.Length > 1 && args[1] == "mix")  // choosing songs, without the window
     var chosen = many.Select(s => s.Artist).ToHashSet();
     foreach (var depth in new[] { 0, .1, .25, .5, .9, 1 })
         Ok(Enumerable.Range(0, 20).All(_ => Mix.Pick(Mix.Eligible(many, new() { Depth = depth, Count = 11, Artists = chosen }), new() { Depth = depth, Count = 11, Artists = chosen }, 0, 0, Random.Shared).Select(s => s.Artist).ToHashSet().SetEquals(chosen)), $"every chosen artist gets a song with the slider at {depth}");
+    Song[] shelf = [.. Enumerable.Range(0, 10).SelectMany(i => new[] { Made("Fusion", i, 1) with { Genres = ["Jazz"] }, Made("Rapper", i, 1) with { Genres = ["Hip-Hop"] }, Made("Obscure", i, 1) with { Genres = ["Electronic"], Depth = null, Hit = null } })];
+    Ok(Mix.Eligible(shelf, new() { Genres = ["Hip-Hop"] }) is { Count: 10 } rap && rap.All(s => s.Artist == "Rapper"), "a genre alone picks only its songs");
+    foreach (var depth in new[] { 0, .5, 1 })
+    {
+        Ok(Mix.Eligible(shelf, new() { Depth = depth, Genres = ["Hip-Hop"], Artists = ["Fusion"] }) is { Count: > 0 } own && own.All(s => s.Artist == "Fusion"), $"a genre doesn't rule out a chosen artist with the slider at {depth}");
+        Ok(Mix.Eligible(shelf, new() { Depth = depth, Genres = ["Hip-Hop"], Artists = ["Obscure"] }).Count == 10, $"an artist Deezer doesn't have can be chosen with the slider at {depth}");
+    }
     Ok(Enumerable.Range(0, 20).Select(_ => Picked(band, new() { Depth = .25, Count = 10, Artists = ["Band"] })).Distinct().Count() > 1, "nearer the middle there's still some chance");
     Console.WriteLine($"{bad} bad"); return bad > 0 ? 1 : 0;
 }
@@ -73,6 +80,9 @@ async Task Main_()
     await Press(Fixes.ReviewLabel(App.Store.Needs.Length)); await Press($"Apply to {Say.Plural(App.Store.Needs.Length, "Album")}"); await Task.Delay(400); await Press("Stop"); await Wait(() => Find("Done") != null, "stopping", 60); Console.WriteLine("     needs after stop: " + App.Store.Needs.Length); await Press("Done");
     // playlists
     App.Store.Filter = Filter.New; await Wait(() => Find("Make Playlist") != null, "the playlist page"); await Press("Make Playlist"); Ok(App.Lists.Draft(Filter.New).Entries.Count > 0, "a playlist is made"); await Shot("new playlist");
+    var slider = All().OfType<Slider>().First(); Ok(Find("Genres: all") != null, "genres can be chosen while no artist is");
+    App.Lists.Recipe.Artists.Add(App.Lists.Songs[0].Artist); slider.Value = 1; await Task.Delay(300); Ok(Find("Genres: all") == null, "with an artist chosen, genres are out of the way"); await Shot("artist chosen");
+    App.Lists.Recipe.Artists.Clear(); slider.Value = .5; await Task.Delay(300); Ok(Find("Genres: all") != null, "genres come back without one");
     var name = All().OfType<TextBox>().First(t => t.PlaceholderText == "Playlist name"); await Click(name, "name"); w.KeyTextInput("Road Mix"); await Task.Delay(300); Ok(App.Lists.Draft(Filter.New).Name == "Road Mix", "the name is kept");
     var made = App.Lists.Draft(Filter.New).Entries; var first = made.First(e => made.Count(x => x.Song.Title == e.Song.Title) == 1); await Press("Remove " + first.Song.Title); Ok(!App.Lists.Draft(Filter.New).Entries.Contains(first), "remove works");
     await Press("Save"); await Wait(() => Find("OK") != null, "saving"); await Shot("saved"); await Press("OK"); Ok(App.Lists.Saved.Any(s => s.Name == "Road Mix"), "it's in the sidebar");

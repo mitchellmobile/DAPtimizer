@@ -56,6 +56,18 @@ import Foundation
             all.depth = d
             check("every chosen artist gets a song with the slider at \(d)", (0..<20).allSatisfy { _ in Set(picked(many, all).map { String($0.split(separator: "/")[0]) }) == all.artists })
         }
+        func tagged(_ artist: String, _ i: Int, _ genre: String, _ depth: Double?) -> Song {
+            Song(path: "\(artist)/\(i)", title: "\(i)", artist: artist, album: "", by: artist, genres: [genre], year: 2000, secs: 200, disc: 1, track: i, key: "\(artist)|\(i)", depth: depth, prefer: 0)
+        }
+        let shelf = (0..<10).flatMap { [tagged("Fusion", $0, "Jazz", Double($0) / 10), tagged("Rapper", $0, "Hip-Hop", Double($0) / 10), tagged("Obscure", $0, "Electronic", nil)] }
+        var some = Recipe(); some.genres = ["Hip-Hop"]
+        check("a genre alone picks only its songs", Set(eligible(shelf, some).map(\.artist)) == ["Rapper"])
+        for d in [0, 0.5, 1] {
+            some.depth = d; some.artists = ["Fusion"]
+            check("a genre doesn't rule out a chosen artist with the slider at \(d)", !eligible(shelf, some).isEmpty && eligible(shelf, some).allSatisfy { $0.artist == "Fusion" })
+            some.artists = ["Obscure"]
+            check("an artist Deezer doesn't have can be chosen with the slider at \(d)", eligible(shelf, some).count == 10)
+        }
         hits.depth = 0.25
         check("nearer the middle there's still some chance", Set((0..<20).map { _ in picked(band, hits) }).count > 1)
 

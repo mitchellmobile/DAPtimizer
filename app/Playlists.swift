@@ -260,7 +260,7 @@ struct Choices: View {
                     }
                     Divider()
                     PickList(title: "Artists", all: "All", items: p.artists, chosen: $p.recipe.artists)
-                    PickList(title: "Genres", all: "All", items: p.genres, chosen: $p.recipe.genres)
+                    if p.recipe.artists.isEmpty { PickList(title: "Genres", all: "All", items: p.genres, chosen: $p.recipe.genres) }
                     HStack {
                         Text("Years").font(.ui(size: 14)); Spacer()
                         TextField("From", text: $p.recipe.from).frame(width: 54); Text("to").foregroundStyle(.quiet); TextField("To", text: $p.recipe.to).frame(width: 54)
