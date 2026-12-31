@@ -531,7 +531,7 @@ struct SyncPage: View {
                         if store.daps.owner(c.id) == nil { s.claim(c, for: store.dap.id) } else { s.open(c) }
                     })) {
                         if s.card == nil { Text("Choose a card").tag(String?.none) }
-                        ForEach(s.usable) { Text($0.name + ($0.connected ? store.daps.owner($0.id) == nil ? " (new)" : "" : " (not connected)")).tag(Optional($0.id)) }
+                        ForEach(s.usable) { Text($0.name + ($0.connected ? store.daps.owner($0.id) == nil ? " (new)" : "" : s.usable.count > 1 ? " (not connected)" : "")).tag(Optional($0.id)) }  // the line beside it says so too
                     }.labelsHidden().frame(maxWidth: 170, alignment: .trailing)
                 }
             }
