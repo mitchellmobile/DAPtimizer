@@ -6,7 +6,7 @@ DAPtimizer gets a music library ready for portable music players. It resizes alb
 
 ## Download
 
-The current version is **1.0 RC 1.3.1** (release candidate 1.3.1). Get it from [Releases](https://github.com/mitchellmobile/DAPtimizer/releases).
+The current version is **1.0 RC 1.3.2** (release candidate 1.3.2). Get it from [Releases](https://github.com/mitchellmobile/DAPtimizer/releases).
 
 - **Mac:** unzip it and open DAPtimizer. macOS blocks it the first time because it isn't signed with an Apple developer account. Go to System Settings, Privacy & Security, and click **Open Anyway**.
 - **Windows:** unzip it and open `DAPtimizer.exe`. Windows may warn that it doesn't know the app.

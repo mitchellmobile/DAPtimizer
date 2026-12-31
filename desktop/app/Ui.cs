@@ -136,6 +136,8 @@ public static class Ui
     public static Control Upright() => new Border { Width = 1, Background = Line };
     public static T At<T>(this T c, Thickness margin) where T : Layoutable { c.Margin = margin; return c; }
     public static T Named<T>(this T c, string name, string? tip = null) where T : Control { AutomationProperties.SetName(c, name); if (tip != null) ToolTip.SetTip(c, tip); return c; }
+    /// Shows how something is, and can't be changed, without looking switched off.
+    public static T Fixed<T>(this T c, bool on) where T : InputElement { if (on) { c.Focusable = false; c.AddHandler(InputElement.PointerPressedEvent, (_, e) => e.Handled = true, Avalonia.Interactivity.RoutingStrategies.Tunnel); } return c; }
     public static T If<T>(this T c, bool on) where T : Control { c.IsEnabled = on; return c; }
     public static T Tip<T>(this T c, string tip) where T : Control { ToolTip.SetTip(c, tip); return c; }
 

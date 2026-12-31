@@ -83,7 +83,7 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 - Never try things out on the user's real library or card. For tests set `DAPTIMIZER_TEST_STATE` to a temporary folder and `DAPTIMIZER_TEST_CARD` to a test card or `/nowhere`.
 - Players are the ones in `players.json`, grouped by `maker`. Add others only when asked. Every firmware needs its own ID, because cards are matched to a DAP by it. AI playlists are left for later.
 - Each saved DAP has its own settings and cards. The library suits all of them (largest covers, fullest names), and Sync fits the copy. Loading a DAP must never change the library. A new setting that differs per DAP goes in `Dap` and in its `fit`.
-- New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`. Anything a person would notice also gets a line under "Not released yet" in `CHANGELOG.md`.
+- New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`. Anything a person would notice also gets a line in `CHANGELOG.md`, at the top under "Not released yet" (add that heading if it isn't there).
 - Visual changes go on all three systems. Keep text large, sidebar text most of all. Words are regular, and bold only points something out: the open row, an artist's name, trouble. Modern has a dark page and an iTunes-inspired light one with real contrast; Material You has both too; Original (`retro` in the code) is Winamp on Windows XP, and should look strongly vintage.
 - Colors are mixed from two per palette, the same way in `Tones` (`Theme.swift`) and `Palette` (`Look.cs`). Change both. Every palette, and any color a person picks, must leave words readable; the checks measure it.
 - The details on the right never show an album that isn't on the page.

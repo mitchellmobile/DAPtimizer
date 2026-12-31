@@ -128,7 +128,7 @@ public class SyncPage : UserControl
                 var state = State(l); var stuck = S.Log?.Stuck.Contains(l.Name) == true; var why = S.Log?.Why.GetValueOrDefault(l.Name);
                 (string, string, IBrush)? how = S.Log == null ? null : stuck ? ("warning", "Can't sync", Coral) : state == "on" ? OnDap : state == "changed" ? ("sync", "Changed since sync", Amber) : ("minus", "Not synced yet", Soft);
                 return new Grid { ColumnDefinitions = new("34,34,*,70") }.With(
-                    Check("", !stuck && S.Ticked.Contains(l.File), v => { S.Ticked = v ? [.. S.Ticked, l.File] : [.. S.Ticked.Where(f => f != l.File)]; App.Changed(); }, !stuck && (S.Busy is null or "Looking for players")).Named("Tick " + l.Name), Icon("list", 18, Amber).LeftSide().In(1), Entry(l.Name, Say.Plural(l.Paths.Length, "song") + (l.Missing.Length == 0 ? "" : $", {l.Missing.Length} not in your library") + (why == null ? "" : $". {why}."), how).In(2),
+                    Check("", state == "on" || !stuck && S.Ticked.Contains(l.File), v => { S.Ticked = v ? [.. S.Ticked, l.File] : [.. S.Ticked.Where(f => f != l.File)]; App.Changed(); }, (state == "on" || !stuck) && !S.Working).Named("Tick " + l.Name, state == "on" ? "Already on your DAP" : null).Fixed(state == "on"), Icon("list", 18, Amber).LeftSide().In(1), Entry(l.Name, Say.Plural(l.Paths.Length, "song") + (l.Missing.Length == 0 ? "" : $", {l.Missing.Length} not in your library") + (why == null ? "" : $". {why}."), how).In(2),
                     state == "on" || stuck ? null : Button("Sync", () => S.Send(l), "small").If(!S.Working).Named("Sync " + l.Name).In(3)).At(new(8, 5));
             })));
         (string, IBrush, string, int, string, bool, Action) View(string id, string icon, IBrush color, string name, int n, string tip) => (icon, color, name, n, tip, showLists == id, () => { showLists = id; App.Changed(); });
@@ -139,8 +139,9 @@ public class SyncPage : UserControl
             Text($"{on} of your {Say.Plural(all.Length, "playlist")} {(on == 1 ? "is" : "are")} up to date on {Daps.Now.Name}. Last checked {Say.When(log.Seen)}.", 12, Soft, wrap: true))), ListTicks(shown), rows.Loose());
     }
 
-    static bool Can(SavedList l) => S.Log?.Stuck.Contains(l.Name) != true;
-    /// The ticked playlists that can go on the player.
+    /// Whether a playlist can be ticked: it isn't on the player as it is now, and it can go there.
+    static bool Can(SavedList l) => State(l) != "on" && S.Log?.Stuck.Contains(l.Name) != true;
+    /// The ticked playlists that the next sync takes.
     static SavedList[] Picked => [.. Mine.Where(l => S.Ticked.Contains(l.File) && Can(l))];
 
     /// Ticks or unticks every playlist the list is showing, and says how much the ticked ones take. A song in two of them counts once.
@@ -150,7 +151,7 @@ public class SyncPage : UserControl
         var inside = l.SelectMany(x => x.Paths).ToHashSet(); Song[] mine = l.Length == 0 ? [] : [.. App.Lists.Songs.Where(s => inside.Contains(s.Path))];
         var copy = mine.Where(s => S.Log?.States.GetValueOrDefault(s.Path) is null or "new").Sum(s => s.Bytes); var tight = l.Length > 0 && S.Card is { } k && copy > k.Free;
         var b = new Border { Padding = new(20, 9), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), IsEnabled = S.Busy is null or "Looking for players", Child = Wide(
-            Col(2, Text(l.Length == 0 ? "Tick the playlists to sync together" : $"{Say.Plural(l.Length, "playlist")} ticked, {Say.Plural(mine.Length, "song")}, {Say.Size(mine.Sum(s => s.Bytes))}", 12),
+            Col(2, Text(l.Length == 0 ? keys.Length == 0 ? "Nothing here is waiting to sync" : "Tick the playlists to sync together" : $"{Say.Plural(l.Length, "playlist")} ticked, {Say.Plural(mine.Length, "song")}, {Say.Size(mine.Sum(s => s.Bytes))}", 12),
                 S.Card is not { } c ? null : Text((S.Log == null || l.Length == 0 ? "" : copy == 0 ? "All their songs are on your DAP. " : $"About {Say.Size(copy)} to copy. ") + $"{Say.Size(c.Free)} free" + (tight ? ", so it may not fit" : ""), 11, tight ? Coral : Soft)),
             Button("Check All", () => { S.Ticked = [.. S.Ticked, .. keys]; App.Changed(); }, "small").If(on < keys.Length),
             Button("Uncheck All", () => { S.Ticked = [.. S.Ticked.Except(keys)]; App.Changed(); }, "small").If(on > 0)) };

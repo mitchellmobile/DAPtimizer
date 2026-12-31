@@ -415,8 +415,9 @@ public class SyncStore
 
     public async Task Eject()
     {
+        var id = cardId;
         await Looked();
-        if (Card is not { Connected: true } card || Busy != null) return;
+        if (Card is not { Connected: true } card || card.Id != id || Busy != null) return;
         Busy = "Ejecting " + card.Name; App.Changed();
         var gone = await Computer.Eject(card.Path);
         Busy = null; Plan = null; App.Changed();

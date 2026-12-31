@@ -344,7 +344,8 @@ async Task SyncPart()
             await Press($"{tile}, {count:N0}"); Ok(Find($"{tile}, {count:N0}, chosen") != null, $"{tile} shows {count}"); await Shot("lists " + tile);
         }
         CheckBox? Tick(string name) => All().OfType<CheckBox>().LastOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Tick " + name);
-        var two = App.Lists.Saved.Take(2).ToArray(); foreach (var l in two) { await Click(Tick(l.Name), l.Name); await Task.Delay(200); }
+        var synced = App.Lists.Saved.First(l => fake.Synced.GetValueOrDefault(l.Name) == "on"); Ok(Tick(synced.Name)?.IsChecked == true, "a playlist that's on the player is ticked by itself"); await Click(Tick(synced.Name), synced.Name); Ok(Tick(synced.Name)?.IsChecked == true && App.Cards.Ticked.Count == 0, "and stays ticked");
+        var two = App.Lists.Saved.Where(l => l != synced).Take(2).ToArray(); foreach (var l in two) { await Click(Tick(l.Name), l.Name); await Task.Delay(200); }
         var both = two.SelectMany(l => l.Paths).Distinct().Count(); Ok(App.Cards.Ticked.SetEquals(two.Select(l => l.File)) && Find("Review and Sync 2 Playlists") != null && All().OfType<TextBlock>().Any(t => t.Text?.StartsWith($"2 playlists ticked, {Say.Plural(both, "song")}, ") == true), "ticked playlists sync together"); await Shot("lists ticked");
         await Press("Uncheck All"); await Task.Delay(200); Ok(App.Cards.Ticked.Count == 0, "Uncheck All clears them");
         // one that can't be synced says why, and has no Sync button

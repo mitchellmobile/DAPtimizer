@@ -454,9 +454,10 @@ final class SyncStore {
     func stop() { stopping = true; try? stdin?.write(contentsOf: Data("stop\n".utf8)) }
 
     func eject() {
+        let id = cardID
         Task {
             await looked()
-            guard let card, card.connected, busy == nil else { return }
+            guard let card, card.id == id, card.connected, busy == nil else { return }
             do { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: card.path)); plan = nil; await findCards(library) }
             catch { self.error = "The card couldn't be ejected. Something may still be using it. \(error.localizedDescription)" }
         }
@@ -920,8 +921,9 @@ struct SyncPage: View {
                     ForEach(shown) { l in
                         let state = state(l), stuck = s.log?.stuck.contains(l.name) == true, can = state != "on" && !stuck
                         HStack(spacing: 12) {
-                            Toggle(isOn: Binding(get: { !stuck && s.ticked.contains(l.file) }, set: { if $0 { s.ticked.insert(l.file) } else { s.ticked.remove(l.file) } })) { EmptyView() }
-                                .labelsHidden().toggleStyle(Tick()).disabled(stuck || s.working).accessibilityLabel(l.name)
+                            Toggle(isOn: Binding(get: { state == "on" || !stuck && s.ticked.contains(l.file) }, set: { if $0 { s.ticked.insert(l.file) } else { s.ticked.remove(l.file) } })) { EmptyView() }
+                                .labelsHidden().toggleStyle(Tick()).disabled(stuck && state != "on" || s.working).accessibilityLabel(l.name)
+                                .allowsHitTesting(state != "on").help(state == "on" ? "Already on your DAP" : "Sync it together with the other ticked ones")   // a synced one shows as ticked, and there's nothing left to choose
                             Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
                             entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"), lines: 2)
                             Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.working).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
@@ -933,12 +935,14 @@ struct SyncPage: View {
         }
     }
 
-    /// The ticked playlists that can go on the player.
-    var picked: [SavedList] { mine.filter { s.ticked.contains($0.file) && s.log?.stuck.contains($0.name) != true } }
+    /// Whether a playlist can be ticked: it isn't on the player as it is now, and it can go there.
+    func open(_ l: SavedList) -> Bool { state(l) != "on" && s.log?.stuck.contains(l.name) != true }
+    /// The ticked playlists that the next sync takes.
+    var picked: [SavedList] { mine.filter { s.ticked.contains($0.file) && open($0) } }
 
     /// Ticks or unticks every playlist the list is showing, and says how much the ticked ones take. A song in two of them counts once.
     func listTicks(_ shown: [SavedList]) -> some View {
-        let keys = Set(shown.filter { s.log?.stuck.contains($0.name) != true }.map(\.file)), on = keys.intersection(s.ticked).count
+        let keys = Set(shown.filter(open).map(\.file)), on = keys.intersection(s.ticked).count
         let l = picked, inside = Set(l.flatMap(\.paths)), states = s.log?.states
         let t = inside.isEmpty ? (songs: 0, bytes: Int64(0), copy: Int64(0)) : lists.songs.reduce(into: (songs: 0, bytes: Int64(0), copy: Int64(0))) { t, x in
             guard inside.contains(x.path) else { return }
@@ -948,7 +952,7 @@ struct SyncPage: View {
         }
         return HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(l.isEmpty ? "Tick the playlists to sync together" : "\(plural(l.count, "playlist")) ticked, \(plural(t.songs, "song")), \(size(t.bytes))").font(.ui(size: 14))
+                Text(l.isEmpty ? keys.isEmpty ? "Nothing here is waiting to sync" : "Tick the playlists to sync together" : "\(plural(l.count, "playlist")) ticked, \(plural(t.songs, "song")), \(size(t.bytes))").font(.ui(size: 14))
                 if let c = s.card {
                     let tight = !l.isEmpty && t.copy > c.free
                     Text((s.log == nil || l.isEmpty ? "" : t.copy == 0 ? "All their songs are on your DAP. " : "About \(size(t.copy)) to copy. ") + "\(size(c.free)) free" + (tight ? ", so it may not fit" : "")).font(.ui(size: 13.5)).foregroundStyle(tight ? Color.coral : .quiet)

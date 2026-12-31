@@ -4,7 +4,7 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
-## Not released yet
+## [1.0 RC 1.3.2](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.2) (2026-12-31)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.
 
@@ -13,7 +13,7 @@ The Windows and Linux apps have the same changes. They haven't been tried on rea
 - **Music health:** this page replaces **All albums**. You can sort it by album title or artist, and the tiles at the top show what needs work, what's ready, and what's not included.
 - **Library maintenance:** a new part of the sidebar that holds **Gather music**, **Music health**, and **Optimization settings**.
 - **Sync DAP, DAP music, and DAP playlists:** three pages under your DAP. They hold the sync settings, the songs that are on your player, and the playlists that are on your player.
-- **Sync several playlists together:** tick them in **DAP playlists**. The app shows how much space their songs take and how much is free on the card.
+- **Sync several playlists together:** tick them in **DAP playlists**. Playlists that are already on your player are ticked by themselves. The app shows how much space their songs take and how much is free on the card.
 - **Format Card:** erase a card from **Sync DAP**. The app first tells you what's on the card and which songs aren't in your library.
 - **Why a playlist can't sync:** the line under its name says so, such as when it has too many songs for the firmware.
 - **OK button** in the artist and genre lists of **New playlist**.
