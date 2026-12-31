@@ -93,7 +93,7 @@ import AppKit
             await click(w, menu.midX, menu.minY + 16)
             let open = Tour.shared.spots["player"] ?? .zero
             check("the DAP menu opens", open.height > menu.height + 80, open)
-            await click(w, open.midX, open.maxY - 46); check("and can add a DAP", store.editing != nil && !Daps.shared.list.contains { $0.id == store.editing?.id })
+            await click(w, open.midX, open.maxY - 77); check("and can add a DAP", store.editing != nil && !Daps.shared.list.contains { $0.id == store.editing?.id })
             store.editing = nil; try? await Task.sleep(for: .seconds(1))
             check("then it closes", Tour.shared.spots["player"]?.height == menu.height, Tour.shared.spots["player"] ?? .zero)
         }
