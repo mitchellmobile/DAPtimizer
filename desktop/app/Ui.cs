@@ -77,6 +77,7 @@ public static class Ui
     // ---------- icons, drawn for this app on a 24 by 24 grid ----------
     static readonly Dictionary<string, string> icons = new()
     {
+        ["note"] = "M9,18 V5 L20,3 V16 M9,18 A2.7,2.7 0 1 1 8.99,17.9 M20,16 A2.7,2.7 0 1 1 19.99,15.9",
         ["health"] = "M3,12 H7 L10,5 L14,19 L17,12 H21",
         ["wand"] = "M4,20 L14,10 M12.5,8.5 L15.5,11.5 M18,3 L18,7 M16,5 L20,5 M20,12 L20,15 M18.5,13.5 L21.5,13.5 M9,3 L9,6 M7.5,4.5 L10.5,4.5",
         ["check"] = "M5,12.5 L10,17.5 L19,7", ["checked"] = "M12,3 A9,9 0 1 1 11.99,3 Z M8,12.3 L11,15.3 L16,9.3",

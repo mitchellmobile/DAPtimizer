@@ -30,6 +30,9 @@ struct SyncPlan {
 struct SyncLog {
     var seen = Date.distantPast, songs = 0, new = 0, changed = 0, leaving = 0
     var states: [String: String] = [:], lists: [String] = [], others: [[String]] = []
+    var synced: [String: String] = [:]   // playlists on the player: "on", or "changed" if the one in the library is different now
+    var here: Int { states.values.reduce(0) { $0 + ($1 == "new" ? 0 : 1) } }   // songs of the library that are on it
+    var listsHere: Int { synced.values.reduce(0) { $0 + ($1 == "on" ? 1 : 0) } }
     /// Whether a song of the library is on the player.
     func has(_ path: String) -> Bool { states[path].map { $0 != "new" } ?? false }
     var waiting: Bool { new + changed + leaving + lists.count > 0 }
@@ -72,8 +75,8 @@ final class SyncStore {
     var arrived: Card?   // a player that was just connected and has something waiting
     var arrivedText = ""
     var update = true { didSet { edited() } }
-    var plan: SyncPlan? { didSet { if plan == nil { only = nil } } }
-    var only: SavedList?   // syncing one playlist and its songs instead of everything chosen
+    var plan: SyncPlan? { didSet { if plan == nil { only = [] } } }
+    var only: [SavedList] = []   // syncing these playlists and their songs instead of everything chosen
     var done: SyncDone?
     var busy: String?
     var copying = false
@@ -211,7 +214,7 @@ final class SyncStore {
         guard let e = await ask("log", library, chosen.map { ["id": id, "settings": $0] } ?? ["id": id, "fit": (Daps.shared.owner(id) ?? dap).fit]), let seen = (e["seen"] as? NSNumber)?.doubleValue, seen > 0 else { return nil }
         let i = { (k: String) in e[k] as? Int ?? 0 }
         return SyncLog(seen: Date(timeIntervalSince1970: seen), songs: i("songs"), new: i("new"), changed: i("changed"), leaving: i("leaving"),
-                       states: e["states"] as? [String: String] ?? [:], lists: e["lists"] as? [String] ?? [], others: e["others"] as? [[String]] ?? [])
+                       states: e["states"] as? [String: String] ?? [:], lists: e["lists"] as? [String] ?? [], others: e["others"] as? [[String]] ?? [], synced: e["synced"] as? [String: String] ?? [:])
     }
 
     func forget() {
@@ -283,7 +286,7 @@ final class SyncStore {
 
     private func request(_ library: String?, _ firmware: String, itself: Bool = false) -> URL? {
         guard let card else { return nil }
-        let r = choices.merging(["card": card.path, "firmware": firmware, "by_itself": itself, "agreed": itself ? 0 : plan?.remove ?? 0, "agreed_replace": itself ? 0 : plan?.theirs ?? 0, "only": itself ? [] : only.map { [$0.file] } ?? []]) { $1 }
+        let r = choices.merging(["card": card.path, "firmware": firmware, "by_itself": itself, "agreed": itself ? 0 : plan?.remove ?? 0, "agreed_replace": itself ? 0 : plan?.theirs ?? 0, "only": itself ? [] : only.map(\.file)]) { $1 }
         let u = FileManager.default.temporaryDirectory.appendingPathComponent("daptimizer-\(UUID().uuidString).json")
         do { try JSONSerialization.data(withJSONObject: r).write(to: u); return u } catch { self.error = error.localizedDescription; return nil }
     }
@@ -304,9 +307,9 @@ final class SyncStore {
         if let failure, !(stopping && failure == "Stopped.") { error = failure }
     }
 
-    func check(_ library: String?, _ firmware: String, only list: SavedList? = nil) async {
+    func check(_ library: String?, _ firmware: String, only: [SavedList] = []) async {
         guard busy == nil else { return }
-        plan = nil; only = list
+        plan = nil; self.only = only
         guard let library, let file = request(library, firmware) else { return }
         var got: SyncPlan?
         await run("plan", "Reading your songs", library, file) { e in
@@ -322,7 +325,7 @@ final class SyncStore {
             p.bytes = b("bytes"); p.short = b("short"); p.free = b("free"); p.grow = b("grow"); p.fits = e["fits"] as? Bool ?? false; p.approved = e["approved"] as? Bool ?? false
             got = p
         }
-        if let got { found = nil; if list == nil { settling = true; layout = got.layout; settling = false }; plan = got; await findCards(library) }
+        if let got { found = nil; if only.isEmpty { settling = true; layout = got.layout; settling = false }; plan = got; await findCards(library) }
     }
 
     /// `itself` is a sync nobody pressed a button for. It only adds songs and updates the app's own copies.
@@ -350,7 +353,7 @@ final class SyncStore {
         guard busy == nil, let u = card?.unfinished else { return }
         if !u.only.isEmpty && !lists.loaded { await lists.load(library) }
         let f = u.firmware ?? firmware
-        await check(library, f, only: lists.saved.first { u.only.contains($0.file) })
+        await check(library, f, only: lists.saved.filter { u.only.contains($0.file) })
         if let p = plan, p.approved, p.fits { await sync(library, f) }
     }
 
@@ -398,8 +401,8 @@ final class SyncStore {
     }
 }
 
-/// Opens the Sync page with what copying one playlist would do. Nothing is copied before the person clicks Sync there.
-@MainActor func sendToPlayer(_ l: SavedList, _ store: Store, _ lists: PlaylistStore, _ s: SyncStore) {
+/// Opens the Sync page with what copying these playlists would do. Nothing is copied before the person clicks Sync there.
+@MainActor func sendToPlayer(_ l: [SavedList], _ store: Store, _ lists: PlaylistStore, _ s: SyncStore) {
     guard s.busy == nil, store.phase != .working else { return lists.say("Wait until the app has finished what it's doing.") }
     if s.card?.connected != true { s.cardID = s.cards.first { $0.connected && store.dap.cards.contains($0.id) }?.id ?? s.cardID }
     guard s.card?.connected == true else {
@@ -415,6 +418,7 @@ final class SyncStore {
 
 func size(_ n: Int64) -> String { ByteCountFormatter.string(fromByteCount: n, countStyle: .file) }
 
+/// Three pages about the DAP: Sync DAP with the settings and the preview, DAP music, and DAP playlists. They share the bar below.
 struct SyncPage: View {
     @Bindable var store: Store
     @Bindable var lists: PlaylistStore
@@ -427,11 +431,13 @@ struct SyncPage: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                options.frame(width: 304).spot("options")
-                Divider()
-                main.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }.frame(maxHeight: .infinity)
+            Group {
+                switch store.filter {
+                case .dapMusic: music
+                case .dapLists: playlists
+                default: main
+                }
+            }.frame(maxWidth: .infinity, maxHeight: .infinity)
             bar
         }
         .task(id: "\(store.library ?? "") \(store.phase == .working)") {
@@ -472,92 +478,113 @@ struct SyncPage: View {
         return t + (d.stopped ? (d.problems.contains { $0.contains("pick up where") } ? "" : "\n\nSync again to finish.") : "\n\nEject the card before you unplug it. " + d.after)
     }
 
-    // MARK: Left side
+    // MARK: Sync DAP
 
-    var options: some View {
-        VStack(spacing: 0) {
+    @ViewBuilder var main: some View {
+        if s.copying, s.plan == nil, s.found == nil {
+            ContentUnavailableView("Syncing \(store.dap.name)", systemImage: "arrow.triangle.2.circlepath", description: Text("Adding new songs and updating the ones the app copied. Keep the player connected."))
+        }
+        else if let f = s.found { bringing(f) }
+        else if let p = s.plan { preview(p) }
+        else {
             ScrollViewReader { reader in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Card").font(.ui(size: 14))
-                        if s.usable.isEmpty {
-                            Text("Connect \(store.dap.name) or its memory card. It has to be formatted as exFAT or FAT32.").font(.ui(size: 13.5)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
-                            Button("Look Again") { Task { await s.watch(store.library) } }.controlSize(.small).disabled(s.busy != nil)
-                        } else {
-                            Picker("Card", selection: Binding(get: { s.cardID }, set: { id in   // picking a card that's nobody's makes it this DAP's
-                                guard let c = s.usable.first(where: { $0.id == id }) else { return }
-                                if store.daps.owner(c.id) == nil { s.claim(c, for: store.dap.id) } else { s.open(c) }
-                            })) {
-                                if s.card == nil { Text("Choose a card").tag(String?.none) }
-                                ForEach(s.usable) { Text($0.name + ($0.connected ? store.daps.owner($0.id) == nil ? " (new)" : "" : " (not connected)")).tag(Optional($0.id)) }
-                            }.labelsHidden()
-                            if let c = s.card { Text("\(size(c.free)) free of \(size(c.total))\(c.connected ? "" : " when last connected")").font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-                        }
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Music").font(.ui(size: 14))
-                        Picker("Music", selection: Binding(get: { s.everything }, set: { v in
-                            if !v && s.picks.isEmpty { s.picks = Set(lists.songs.map { $0.by + "\u{1}" + $0.album }) }  // start with all of them ticked
-                            s.everything = v
-                        })) { Text("Everything").tag(true); Text("Choose").tag(false) }.pickerStyle(.segmented).labelsHidden()
-                        if s.plan != nil { Button("Back to the List") { s.plan = nil }.controlSize(.small) }
-                    }
-                    Divider()
-                    HStack { Text("Firmware").font(.ui(size: 14)); Spacer()
-                        Picker("Firmware", selection: Binding(get: { firmware?.id ?? "" }, set: { id in
-                            store.dap.firmware = id; s.follow()
-                        })) { ForEach(firmwares) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize()
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack { Text("Folders").font(.ui(size: 14)); Spacer()
-                            Picker("Folders", selection: $s.layout) {
-                                Text("Automatic").tag(""); Text("Artist, Album").tag("clean"); Text("Same as library").tag("same")
-                            }.labelsHidden().fixedSize()
-                        }
-                        Text(s.layout == "clean" ? "Music, Artist, Album, 01 Title" : s.layout == "same" ? "The folders you have in \(store.libraryName)" : "Matches the card if it already has your music") .font(.ui(size: 13.5)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
-                    }
-                    Divider()
-                    option("Copy my playlists", $s.playlists).disabled(!(firmware?.works ?? false))
-                    if !(firmware?.works ?? false) { Text("This firmware can't read playlists.").font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-                    option("Update songs already on the card", $s.update).help("Off leaves songs you copied yourself as they are.")
-                    option("Check each copy", $s.verify).help("Reads every song back from the card. Slower, but finds failing cards.")
-                    option("Remove what I no longer sync", $s.remove).help("Only removes files DAPtimizer copied to this card.")
-                    Divider()
-                    switches.disabled(s.card == nil).spot("switches").id("switches")
-                    if s.card?.seen ?? 0 > 0 { Button("Forget This Player") { s.forget() }.controlSize(.small).help("Deletes the log and choices kept on this Mac. Nothing on the player changes.") }
-                }.font(.ui(size: 14)).padding(20).disabled(s.busy != nil)
-            }
-            .onChange(of: Tour.shared.at, initial: true) { _, n in if let n, Tour.shared.steps[n].spot == "switches" { reader.scrollTo("switches", anchor: .bottom) } }
-            }
-            Button { if let f = firmware { Task { await s.check(store.library, f.id, only: s.only) } } } label: { Text(s.plan == nil ? "Check the Card" : "Check Again").frame(maxWidth: .infinity) }
-                .buttonStyle(WarmButton()).disabled(!ready).padding(16)
+                ScrollView { settings.padding(20) }
+                    .onChange(of: Tour.shared.at, initial: true) { _, n in if let n, Tour.shared.steps[n].spot == "switches" { reader.scrollTo("switches", anchor: .bottom) } }
+            }.spot("options")
         }
     }
 
-    func note(_ t: String) -> some View { Text(t).font(.ui(size: 13.5)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true) }
-
-    /// The three things a person can turn on or off for each player.
-    var switches: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $s.keepLog) { Text("Track what's synced").frame(maxWidth: .infinity, alignment: .leading) }
-                note("Remembers which artists and songs are on this player and which aren't. Turn it off for a friend's player.")
+    /// Everything that can be set for syncing, in four cards. They're beside each other where there's room.
+    var settings: some View {
+        ViewThatFits(in: .horizontal) {
+            VStack(spacing: 12) {
+                HStack(alignment: .top, spacing: 12) { what; place }.fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .top, spacing: 12) { how; player }.fixedSize(horizontal: false, vertical: true)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $s.auto) { Text("Sync automatically").frame(maxWidth: .infinity, alignment: .leading) }
-                note("Starts when you connect this player. It adds songs and updates its own copies, and never replaces or removes anything else.")
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $s.bring) { Text("Bring music in from this player").frame(maxWidth: .infinity, alignment: .leading) }
-                note("Finds songs on it that aren't in your library, so you can copy and optimize them. The player isn't changed.")
-                if s.bring { Button("Find New Music") { Task { await s.look(store.library) } }.controlSize(.small).disabled(s.card?.connected != true || s.busy != nil || store.phase == .working) }
-            }
-        }.toggleStyle(Flip()).controlSize(.small)
+            VStack(spacing: 12) { what; place; how; player }
+        }.disabled(s.busy != nil && s.busy != "Looking for players")
     }
 
-    func option(_ title: String, _ on: Binding<Bool>) -> some View {
-        Toggle(isOn: on) { Text(title).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
+    private var what: some View {
+        card("What to sync") {
+            row("Music", s.everything ? "Everything in your library" : s.picks.isEmpty ? "Nothing ticked yet" : "Only what you tick in DAP music") {
+                Picker("Music", selection: Binding(get: { s.everything }, set: { v in
+                    if !v && s.picks.isEmpty { s.picks = Set(lists.songs.map { $0.by + "\u{1}" + $0.album }) }  // start with all of them ticked
+                    s.everything = v
+                })) { Text("Everything").tag(true); Text("Choose").tag(false) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            if !s.everything { Button("Open DAP Music") { store.filter = .dapMusic }.controlSize(.small) }
+            flip("Copy my playlists", firmware?.works == true ? "See each one in DAP playlists" : "This firmware can't read playlists", $s.playlists).disabled(firmware?.works != true)
+        }
+    }
+
+    private var place: some View {
+        card("Card and firmware") {
+            if s.usable.isEmpty {
+                row("Card", "Connect \(store.dap.name) or its memory card. It has to be formatted as exFAT or FAT32.") {
+                    Button("Look Again") { Task { await s.watch(store.library) } }.controlSize(.small).disabled(s.busy != nil)
+                }
+            } else {
+                row("Card", s.card.map { "\(size($0.free)) free of \(size($0.total))\($0.connected ? "" : " when last connected")" } ?? "Choose the one to sync to") {
+                    Picker("Card", selection: Binding(get: { s.cardID }, set: { id in   // picking a card that's nobody's makes it this DAP's
+                        guard let c = s.usable.first(where: { $0.id == id }) else { return }
+                        if store.daps.owner(c.id) == nil { s.claim(c, for: store.dap.id) } else { s.open(c) }
+                    })) {
+                        if s.card == nil { Text("Choose a card").tag(String?.none) }
+                        ForEach(s.usable) { Text($0.name + ($0.connected ? store.daps.owner($0.id) == nil ? " (new)" : "" : " (not connected)")).tag(Optional($0.id)) }
+                    }.labelsHidden().frame(maxWidth: 170, alignment: .trailing)
+                }
+            }
+            row("Firmware", "Decides where playlists go") {
+                Picker("Firmware", selection: Binding(get: { firmware?.id ?? "" }, set: { id in store.dap.firmware = id; s.follow() })) { ForEach(firmwares) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize()
+            }
+            row("Folders", s.layout == "clean" ? "Music, Artist, Album, 01 Title" : s.layout == "same" ? "The folders you have in \(store.libraryName)" : "Matches the card if it already has your music") {
+                Picker("Folders", selection: $s.layout) { Text("Automatic").tag(""); Text("Artist, Album").tag("clean"); Text("Same as library").tag("same") }.labelsHidden().fixedSize()
+            }
+        }
+    }
+
+    private var how: some View {
+        card("How it copies") {
+            flip("Update songs already on the card", "Off leaves songs you copied yourself as they are", $s.update)
+            flip("Check each copy", "Slower, but finds failing cards", $s.verify).help("Reads every song back from the card.")
+            flip("Remove what I no longer sync", "Only files DAPtimizer copied to this card", $s.remove)
+        }
+    }
+
+    /// What a person can turn on or off for each player.
+    private var player: some View {
+        card("For this player") {
+            Group {
+                flip("Track what's synced", "Remembers which songs are on this player", $s.keepLog).help("Turn it off for a friend's player.")
+                flip("Sync automatically", "Starts when you connect this player", $s.auto).help("It adds songs and updates its own copies, and never replaces or removes anything else.")
+                flip("Bring music in from this player", "Finds songs that aren't in your library", $s.bring).help("You can then copy and optimize them. The player isn't changed.")
+            }.disabled(s.card == nil)
+            if s.card != nil && (s.bring || s.card?.seen ?? 0 > 0) {
+                HStack {
+                    if s.bring { Button("Find New Music") { Task { await s.look(store.library) } }.disabled(s.card?.connected != true || s.busy != nil || store.phase == .working) }
+                    if s.card?.seen ?? 0 > 0 { Button("Forget This Player") { s.forget() }.help("Deletes the log and choices kept on this Mac. Nothing on the player changes.") }
+                }.controlSize(.small)
+            }
+        }.spot("switches").id("switches")
+    }
+
+    private func card(_ title: String, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 14) { Text(title).font(.ui(size: 17)); content() }
+            .padding(16).frame(minWidth: 300, idealWidth: 300, maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Color.veil(0.05), in: Box(12)).overlay(Box(12).strokeBorder(Color.veil(0.1)))
+    }
+    private func words(_ title: String, _ note: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.ui(size: 15))
+            Text(note).font(.ui(size: 14)).foregroundStyle(.quiet)
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+    private func row(_ title: String, _ note: String, @ViewBuilder _ control: () -> some View) -> some View {
+        HStack(spacing: 12) { words(title, note); Spacer(minLength: 0); control() }
+    }
+    private func flip(_ title: String, _ note: String, _ on: Binding<Bool>) -> some View {
+        Toggle(isOn: on) { words(title, note).frame(maxWidth: .infinity, alignment: .leading) }.toggleStyle(Flip()).controlSize(.small)
     }
 
     func bringing(_ f: Found) -> some View {
@@ -592,65 +619,84 @@ struct SyncPage: View {
         }
     }
 
-    // MARK: Right side
-
-    @ViewBuilder var main: some View {
-        if s.copying, s.plan == nil, s.found == nil {
-            ContentUnavailableView("Syncing \(store.dap.name)", systemImage: "arrow.triangle.2.circlepath", description: Text("Adding new songs and updating the ones the app copied. Keep the player connected."))
-        }
-        else if let f = s.found { bringing(f) }
-        else if let p = s.plan { preview(p) }
-        else if !s.everything || s.log != nil { VStack(spacing: 0) { if let l = s.log { heading(l); Divider() }; choose } }
-        else {
-            ContentUnavailableView(s.card == nil ? "No card connected" : "Ready to check \(s.card!.name)", systemImage: "arrow.triangle.2.circlepath",
-                description: Text(s.card == nil ? "Your player's card shows up here when you connect it. After that you can change what syncs without it." : "Check the card to see what would be copied. Nothing changes until you sync."))
-        }
-    }
+    // MARK: DAP music
 
     @State private var show = "all"
 
-    func heading(_ l: SyncLog) -> some View {
-        let all = lists.songs.count, on = lists.songs.reduce(0) { $0 + (l.has($1.path) ? 1 : 0) }
-        return VStack(alignment: .leading, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("\(on.formatted()) of your \(plural(all, "song")) \(on == 1 ? "is" : "are") on \(store.dap.name)").font(.ui(size: 16))
-                Text(artistsOn + "As of \(l.seen.formatted(date: .abbreviated, time: .shortened))").font(.ui(size: 13.5)).foregroundStyle(.quiet)
+    @ViewBuilder var music: some View {
+        if lists.songs.isEmpty { ContentUnavailableView("No music yet", systemImage: "music.note", description: Text("Choose your music folder at the top left first.")) }
+        else {
+            let all = shelves
+            VStack(spacing: 0) {
+                if let l = s.log { heading(l) } else { untracked("what's on it") }
+                Divider()
+                if !s.everything { tickBar(all); Divider() }
+                chooseList(all)
             }
-            DapTiles(show: $show, all: all, on: on, waiting: l.new + l.changed + l.leaving + l.lists.count)
-        }.padding(.horizontal, 20).padding(.vertical, 12)
+        }
     }
 
-    /// How many of the library's artists are on the player, and how many aren't.
-    var artistsOn: String {
-        guard let l = s.log else { return "" }
-        let all = Dictionary(grouping: lists.songs, by: \.by), on = all.values.filter { $0.contains { x in l.has(x.path) } }.count
-        return all.isEmpty ? "" : "\(on) of your \(plural(all.count, "artist")). "
+    func heading(_ l: SyncLog) -> some View {
+        let all = lists.songs.count, on = lists.songs.reduce(0) { $0 + (l.has($1.path) ? 1 : 0) }
+        return VStack(alignment: .leading, spacing: 12) {
+            DapTiles(show: $show, tiles: [
+                .init(id: "all", name: "All music", n: all, color: .plain, help: "Everything in your library"),
+                .init(id: "on", name: "On your DAP", n: on, color: .mint2, help: "Songs already on your player"),
+                .init(id: "off", name: "Not on your DAP", n: all - on, color: .quiet, help: "Songs that are only in your library"),
+                .init(id: "waiting", name: "Waiting to sync", n: l.new + l.changed + l.leaving, color: .amber, help: "What the next sync would add, update or remove")])
+            Text("\(on.formatted()) of your \(plural(all, "song")) \(on == 1 ? "is" : "are") on \(store.dap.name). As of \(l.seen.formatted(date: .abbreviated, time: .shortened)).").font(.ui(size: 14)).foregroundStyle(.quiet)
+        }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Said instead of the tiles while there's nothing to go by.
+    func untracked(_ what: String) -> some View {
+        Text(s.card == nil ? "Connect \(store.dap.name) to see \(what)." : !s.keepLog ? "Turn on Track what's synced in Sync DAP to see \(what)." : "Check the card in Sync DAP once to see \(what).")
+            .font(.ui(size: 14)).foregroundStyle(.quiet).padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
     }
 
     struct Shelf: Identifiable { let by: String; let albums: [(name: String, songs: [Song])]; var id: String { by } }
 
+    /// The artists and albums that have a song the tile and the search ask for, each with all of its songs.
     var shelves: [Shelf] {
         let q = store.search.trimmingCharacters(in: .whitespaces), states = s.log?.states
-        let songs = lists.songs.filter { x in
+        func fits(_ x: Song) -> Bool {
             if let states, show != "all" {
                 let v = states[x.path]
                 if show == "on" ? (v == nil || v == "new") : show == "off" ? !(v == nil || v == "new") : (v == nil || v == "on") { return false }
             }
             return q.isEmpty || x.by.localizedStandardContains(q) || x.album.localizedStandardContains(q)
         }
-        return Dictionary(grouping: songs, by: \.by).map { by, l in
-            Shelf(by: by, albums: Dictionary(grouping: l, by: \.album).map { ($0.key, $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+        return Dictionary(grouping: lists.songs, by: \.by).compactMap { by, l in
+            let albums = Dictionary(grouping: l, by: \.album).filter { $0.value.contains(where: fits) }.map { (name: $0.key, songs: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            return albums.isEmpty ? nil : Shelf(by: by, albums: albums)
         }.sorted { $0.by.localizedStandardCompare($1.by) == .orderedAscending }
     }
 
-    /// How an album stands, such as "On your DAP" or "2 new, 1 changed".
-    func standing(_ songs: [Song]) -> (String, Color)? {
-        guard let states = s.log?.states else { return nil }
-        let n = Dictionary(grouping: songs.compactMap { states[$0.path] }, by: { $0 }).mapValues(\.count)
-        let waiting = [n["new"].map { "\($0) new" }, n["changed"].map { "\($0) changed" }, n["leaving"].map { "\($0) to remove" }].compactMap { $0 }
-        if !waiting.isEmpty { return (waiting.joined(separator: ", "), .amber) }
-        guard let on = n["on"] else { return ("Not on your DAP", .quiet) }
-        return (on == songs.count ? "On your DAP" : "\(on) of \(songs.count) on your DAP", .mint2)
+    /// How an artist or album stands: its songs in words, and whether they're on the player.
+    func standing(_ songs: [Song]) -> (note: String, mark: Mark?) {
+        let t = plural(songs.count, "song")
+        guard let states = s.log?.states else { return (t, nil) }
+        var n: [String: Int] = [:]
+        for x in songs { n[states[x.path] ?? "new", default: 0] += 1 }
+        let off = n["new"] ?? 0
+        let more = [off > 0 && off < songs.count ? "\(off) not on your DAP" : nil, n["changed"].map { "\($0) changed" }, n["leaving"].map { "\($0) to remove" }].compactMap { $0 }
+        return (([t] + more).joined(separator: ", "), off == 0 ? .on : off == songs.count ? .off("Not on your DAP") : .part("Partly on your DAP"))
+    }
+
+    enum Mark {
+        case on, part(String), off(String)
+        var text: String { switch self { case .on: "On your DAP"; case .part(let t), .off(let t): t } }
+        var icon: String { switch self { case .on: "checkmark.circle"; case .part: "arrow.triangle.2.circlepath"; case .off: "minus.circle" } }
+        var color: Color { switch self { case .on: .mint2; case .part: .amber; case .off: .quiet } }
+    }
+
+    /// Two lines on the left, and how it stands on the right.
+    func entry(_ name: String, _ note: String, _ mark: Mark?) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 1) { Text(name).font(.ui(size: 15)); Text(note).font(.ui(size: 13.5)).foregroundStyle(.quiet) }.lineLimit(1)
+            Spacer(minLength: 0)
+            if let mark { HStack(spacing: 7) { Image(systemName: mark.icon); Text(mark.text) }.font(.ui(size: 14)).foregroundStyle(mark.color).fixedSize().frame(width: 160, alignment: .leading) }
+        }.padding(.vertical, 3).contentShape(Rectangle())
     }
 
     @ViewBuilder func pick(_ keys: Set<String>, @ViewBuilder _ label: () -> some View) -> some View {
@@ -695,14 +741,6 @@ struct SyncPage: View {
         }.controlSize(.small).disabled(s.busy != nil).padding(.horizontal, 20).padding(.vertical, 9)
     }
 
-    var choose: some View {
-        let all = shelves
-        return VStack(spacing: 0) {
-            if !s.everything { tickBar(all); Divider() }
-            chooseList(all)
-        }
-    }
-
     func chooseList(_ all: [Shelf]) -> some View {
         let others = s.log?.others ?? []
         return List {
@@ -710,34 +748,19 @@ struct SyncPage: View {
                 let keys = Set(shelf.albums.map { shelf.by + "\u{1}" + $0.name }), on = keys.intersection(s.picks).count
                 DisclosureGroup {
                     ForEach(shelf.albums, id: \.name) { album in
-                        let how = standing(album.songs)
-                        let m = move(album.songs, album.name.isEmpty ? "Unknown Album" : album.name, shelf.by)
+                        let how = standing(album.songs), name = album.name.isEmpty ? "Unknown Album" : album.name, m = move(album.songs, name, shelf.by)
                         pick([shelf.by + "\u{1}" + album.name]) {
-                            HStack { Text(album.name.isEmpty ? "Unknown Album" : album.name).lineLimit(1); Spacer(); Text(how?.0 ?? plural(album.songs.count, "song")).foregroundStyle(how?.1 ?? .quiet) }
-                                .contentShape(Rectangle()).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
+                            entry(name, how.note, how.mark).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
                         }
                     }
                 } label: {
-                    let how = standing(shelf.albums.flatMap(\.songs)), m = move(shelf.albums.flatMap(\.songs), shelf.by, shelf.by)
+                    let songs = shelf.albums.flatMap(\.songs), how = standing(songs), m = move(songs, shelf.by, shelf.by)
                     pick(keys) {
-                        HStack { Text(shelf.by).lineLimit(1); Spacer()
-                            Text(how?.0 ?? (on > 0 && on < keys.count ? "\(on) of \(plural(keys.count, "album"))" : plural(keys.count, "album"))).foregroundStyle(how?.1 ?? (on > 0 ? Color.amber : .quiet)) }
-                            .contentShape(Rectangle()).takesArtist(shelf.by, store).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
+                        entry(shelf.by, how.note + (!s.everything && on > 0 && on < keys.count ? ", \(on) of \(plural(keys.count, "album")) ticked" : ""), how.mark)
+                            .takesArtist(shelf.by, store).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
                     }
                 }
             }
-            if show != "off" && show != "waiting" && !lists.saved.isEmpty && store.search.isEmpty {
-                Section("Playlists") {
-                    ForEach(lists.saved) { l in
-                        HStack {
-                            Label(l.name, systemImage: "music.note.list").lineLimit(1); Spacer()
-                            if let log = s.log { Text(log.lists.contains(l.name) ? "Not synced yet" : "On your DAP").foregroundStyle(log.lists.contains(l.name) ? Color.amber : Color.mint2).opacity(s.playlists ? 1 : 0) }
-                            Button("Sync") { sendToPlayer(l, store, lists, s) }.controlSize(.small).disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)")
-                        }
-                    }
-                }
-            }
-            if show == "waiting", let l = s.log { ForEach(l.lists, id: \.self) { Label($0, systemImage: "music.note.list") } }
             if show != "waiting" && show != "off" && !others.isEmpty && store.search.isEmpty {
                 DisclosureGroup("\(plural(others.count, "song")) on your DAP, not in your library") {
                     ForEach(Array(others.enumerated()), id: \.offset) { x in
@@ -753,10 +776,61 @@ struct SyncPage: View {
                 if !store.search.isEmpty { Text("Nothing here matches your search").foregroundStyle(.quiet) }
                 else if show == "on" { Text("None of your library is on your DAP yet").foregroundStyle(.quiet) }
                 else if show == "off" { Text("Your whole library is on your DAP").foregroundStyle(.quiet) }
-                else if show == "waiting" && s.log?.waiting == false { Text("Nothing waiting to sync").foregroundStyle(.quiet) }
+                else if show == "waiting", let l = s.log, l.new + l.changed + l.leaving == 0 { Text("Nothing waiting to sync").foregroundStyle(.quiet) }
             }
         }.scrollContentBackground(.hidden).font(.ui(size: 14))
     }
+
+    // MARK: DAP playlists
+
+    @State private var showLists = "all"
+
+    /// The saved playlists. Of two with one name, only the one for this firmware is synced, so only that one is listed.
+    var mine: [SavedList] {
+        let own = Dictionary(grouping: lists.saved, by: \.name).compactMapValues { l in l.first { ($0.file as NSString).deletingLastPathComponent == firmware?.folder } ?? l.first }
+        return lists.saved.filter { own[$0.name] == $0 }
+    }
+    func state(_ l: SavedList) -> String { s.log?.synced[l.name] ?? "off" }
+    /// Those a sync would bring up to date. One that was left out, such as for a playlist of the card's own, doesn't keep asking.
+    var due: [SavedList] { mine.filter { l in state(l) != "on" && (!s.playlists || s.log?.lists.contains(l.name) != false) } }
+
+    @ViewBuilder var playlists: some View {
+        let all = mine, q = store.search.trimmingCharacters(in: .whitespaces)
+        if all.isEmpty { ContentUnavailableView("No playlists yet", systemImage: "music.note.list", description: Text("Make one with New playlist in the sidebar.")) }
+        else if firmware?.works != true { ContentUnavailableView("This firmware can't read playlists", systemImage: "music.note.list", description: Text("You can choose another one in Sync DAP.")) }
+        else {
+            let shown = all.filter { (s.log == nil || showLists == "all" || state($0) == showLists) && (q.isEmpty || $0.name.localizedStandardContains(q)) }
+            VStack(spacing: 0) {
+                if let l = s.log { listsHeading(l, all) } else { untracked("which playlists are on it") }
+                Divider()
+                List {
+                    ForEach(shown) { l in
+                        let state = state(l)
+                        HStack(spacing: 12) {
+                            Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
+                            entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library"), s.log == nil ? nil : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"))
+                            Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(state == "on" ? 0 : 1).accessibilityHidden(state == "on").allowsHitTesting(state != "on")
+                        }
+                    }
+                    if shown.isEmpty { Text(!q.isEmpty ? "Nothing here matches your search" : showLists == "on" ? "None of your playlists are up to date on your DAP" : showLists == "changed" ? "Nothing changed since the last sync" : "All your playlists have been synced").foregroundStyle(.quiet) }
+                }.scrollContentBackground(.hidden).font(.ui(size: 14))
+            }
+        }
+    }
+
+    func listsHeading(_ l: SyncLog, _ all: [SavedList]) -> some View {
+        let n = Dictionary(grouping: all, by: state).mapValues(\.count), on = n["on"] ?? 0
+        return VStack(alignment: .leading, spacing: 12) {
+            DapTiles(show: $showLists, tiles: [
+                .init(id: "all", name: "All playlists", n: all.count, color: .plain, help: "Every playlist you've saved", icon: "music.note.list"),
+                .init(id: "on", name: "On your DAP", n: on, color: .mint2, help: "The same on your player as here"),
+                .init(id: "changed", name: "Changed since sync", n: n["changed"] ?? 0, color: .amber, help: "Your player has an older version", icon: "arrow.triangle.2.circlepath"),
+                .init(id: "off", name: "Not synced yet", n: n["off"] ?? 0, color: .quiet, help: "Playlists that aren't on your player")])
+            Text("\(on) of your \(plural(all.count, "playlist")) \(on == 1 ? "is" : "are") up to date on \(store.dap.name). Last checked \(l.seen.formatted(date: .abbreviated, time: .shortened)).").font(.ui(size: 14)).foregroundStyle(.quiet)
+        }.padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: Preview
 
     func reasons(_ l: [(String, String)]) -> some View {
         ForEach(Array(l.enumerated()), id: \.offset) { x in VStack(alignment: .leading) { Text(x.element.0).font(.ui(size: 14)); Text(x.element.1).font(.ui(size: 13.5)).foregroundStyle(.quiet) } }
@@ -765,8 +839,8 @@ struct SyncPage: View {
     func preview(_ p: SyncPlan) -> some View {
         List {
             Section {
-                if let l = s.only { line("music.note.list", .amber, "Only \(l.name) and its songs", "Your other choices for this player stay as they are") }
-                if !p.fits { line("exclamationmark.triangle.fill", .coral, "Not enough room", "The card needs \(size(p.short)) more. " + (s.only == nil ? "Choose fewer albums." : "Free some space on it, or make the playlist shorter.")) }
+                if let l = s.only.first { line("music.note.list", .amber, s.only.count == 1 ? "Only \(l.name) and its songs" : "Only \(s.only.count) playlists and their songs", "Your other choices for this player stay as they are") }
+                if !p.fits { line("exclamationmark.triangle.fill", .coral, "Not enough room", "The card needs \(size(p.short)) more. " + (s.only.isEmpty ? "Choose fewer albums." : "Free some space on it, or make the playlist shorter.")) }
                 if p.over > 0 { line("exclamationmark.triangle.fill", .amber, "More songs than this firmware lists", "It lists up to \(p.over.formatted()) songs, and the card would have \(p.total.formatted()).") }
                 if !p.cant.isEmpty {
                     DisclosureGroup { reasons(p.cant) } label: { line("exclamationmark.triangle.fill", .coral, "\(plural(p.cant.count, "song")) \(store.dap.name) can't play", "Left out of this sync. Open to see which.") }
@@ -819,7 +893,7 @@ struct SyncPage: View {
                     Meter(value: s.progress ?? 0.02)
                 }
                 Button("Stop") { s.stop() }.disabled(s.stopping).controlSize(.large)
-            } else if let f = s.found {
+            } else if store.filter == .sync, let f = s.found {
                 let picked = f.albums.filter { s.wanted.contains($0.id) }, n = picked.reduce(0) { $0 + $1.paths.count }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(n > 0 ? "\(plural(n, "song")) to bring in, \(size(picked.reduce(0) { $0 + $1.bytes }))" : "Tick the albums you want").font(.ui(size: 16))
@@ -835,19 +909,41 @@ struct SyncPage: View {
                 }
                 Spacer()
                 Button("Eject") { s.eject() }.controlSize(.large)
-                Button("Resume") { Task { await s.resume(store.library, lists) } }.buttonStyle(WarmButton()).disabled(store.phase == .working)
+                Button("Resume") { store.filter = .sync; Task { await s.resume(store.library, lists) } }.buttonStyle(WarmButton()).disabled(store.phase == .working)
+            } else if store.filter == .dapMusic {
+                let l = s.log, n = l.map { $0.new + $0.changed + $0.leaving } ?? 0, only = l.map { $0.leaving + $0.lists.count == 0 } ?? false  // a check covers playlists and removing too
+                review(n > 0 && only ? "\(plural(n, "song")) to sync" : l?.text ?? s.card?.name ?? "No card for this DAP yet", n > 0 && only ? "Review and Sync \(plural(n, "Song"))" : "Review and Sync", ready) {
+                    guard let f = firmware else { return }
+                    store.filter = .sync; Task { await s.check(store.library, f.id) }
+                }
+            } else if store.filter == .dapLists {
+                let l = due
+                review(l.isEmpty ? "No playlists waiting to sync" : "\(plural(l.count, "playlist")) to sync", l.isEmpty ? "Review and Sync" : "Review and Sync \(plural(l.count, "Playlist"))",
+                       !l.isEmpty && firmware?.works == true && s.card?.connected == true && store.phase != .working) { sendToPlayer(l, store, lists, s) }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.text ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16))
                     Text(s.card?.connected == false ? "Connect \(store.dap.name) to sync" : "For \(store.dap.name)").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
+                if s.plan != nil { Button("Back to Settings") { s.plan = nil }.controlSize(.large) }
                 if s.card?.connected == true { Button("Eject") { s.eject() }.controlSize(.large) }
-                Button("Sync") { if (s.plan?.remove ?? 0) + (s.plan?.theirs ?? 0) > 0 { ask = true } else { start() } }.buttonStyle(WarmButton())
-                    .disabled(!ready || !(s.plan?.fits ?? false) || !(s.plan?.work ?? false))
+                if s.plan == nil { Button("Check the Card") { if let f = firmware { Task { await s.check(store.library, f.id) } } }.buttonStyle(WarmButton()).disabled(!ready) }
+                else { Button("Sync") { if (s.plan?.remove ?? 0) + (s.plan?.theirs ?? 0) > 0 { ask = true } else { start() } }.buttonStyle(WarmButton())
+                    .disabled(!ready || !(s.plan?.fits ?? false) || !(s.plan?.work ?? false)) }
             }
         }
         .padding(.horizontal, 24).frame(height: 66).background(BarBack()).overlay(alignment: .top) { Divider() }
+    }
+
+    /// The bar of DAP music and DAP playlists. Its button opens the preview.
+    @ViewBuilder private func review(_ text: String, _ button: String, _ can: Bool, _ act: @escaping () -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(text).font(.ui(size: 16)).lineLimit(1)
+            Text(s.card?.connected == true ? "You see what will be copied first" : "Connect \(store.dap.name) to sync").font(.ui(size: 14)).foregroundStyle(.quiet)
+        }
+        Spacer()
+        Button(button, action: act).buttonStyle(WarmButton()).disabled(!can)
     }
 }
 
@@ -879,41 +975,32 @@ struct DapMark: Shape {
     }
 }
 
-/// How much of the library is on the player, and four tiles that choose what the list below shows.
+/// Four tiles that choose what the list below shows.
 struct DapTiles: View {
+    struct Tile: Identifiable { let id, name: String; let n: Int; let color: Color; let help: String; var icon: String? = nil }
     @Binding var show: String
-    let all, on, waiting: Int
+    let tiles: [Tile]
 
     var body: some View {
-        VStack(spacing: 10) {
-            GeometryReader { g in
-                Box(4).fill(Color.veil(0.14)).overlay(alignment: .leading) { if on > 0 { Box(4).fill(Color.mint2).frame(width: max(8, g.size.width * min(1, Double(on) / Double(max(all, 1))))) } }
-            }.frame(height: 8).accessibilityHidden(true)  // the words above say the same
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { tiles }
-                VStack(spacing: 8) { HStack(spacing: 8) { first }; HStack(spacing: 8) { last } }
-            }
+        ViewThatFits(in: .horizontal) {
+            row(tiles)
+            VStack(spacing: 8) { row(Array(tiles.prefix(2))); row(Array(tiles.dropFirst(2))) }
         }
     }
 
-    @ViewBuilder private var tiles: some View { first; last }
-    @ViewBuilder private var first: some View {
-        tile("all", "All music", all, .primary, "Everything in your library")
-        tile("on", "On your DAP", on, .mint2, "Songs already on your player")
-    }
-    @ViewBuilder private var last: some View {
-        tile("off", "Not on your DAP", all - on, .quiet, "Songs that are only in your library")
-        tile("waiting", "Waiting to sync", waiting, .amber, "What the next sync would add, update or remove")
-    }
-
-    private func tile(_ id: String, _ name: String, _ n: Int, _ color: Color, _ help: String) -> some View {
-        CountTile(name: name, n: n, help: help, chosen: show == id) { show = id } icon: {
-            DapMark(kind: id).stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+    private func row(_ l: [Tile]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(l) { t in
+                CountTile(name: t.name, n: t.n, help: t.help, chosen: show == t.id) { show = t.id } icon: {
+                    if let i = t.icon { Image(systemName: i).font(.ui(size: 18)).foregroundStyle(t.color) }
+                    else { DapMark(kind: t.id).stroke(t.color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)) }
+                }
+            }
         }
     }
 }
 
-/// An icon, a count and what it counts. The chosen one has a thick edge. Sync and Music health use it.
+/// An icon, a count and what it counts. The chosen one has a thick edge. DAP music, DAP playlists and Music health use it.
 struct CountTile<Icon: View>: View {
     let name: String, n: Int, help: String, chosen: Bool, act: () -> Void
     @ViewBuilder let icon: Icon

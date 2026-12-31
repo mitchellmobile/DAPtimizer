@@ -13,7 +13,7 @@ public class SyncStore
     public Found? Found;
     public HashSet<string> Wanted = [];
     public SyncLog? Log;
-    public SavedList? Only;  // syncing one playlist and its songs instead of everything chosen
+    public SavedList[] Only = [];  // syncing these playlists and their songs instead of everything chosen
     public string? Busy;
     public bool Copying, Stopping;
     /// Busy with more than a quick look at which drives are connected.
@@ -90,7 +90,7 @@ public class SyncStore
     }
 
     public Card? Card => Cards.FirstOrDefault(c => c.Id == cardId);
-    public SyncPlan? Plan { get => plan; set { plan = value; if (value == null) Only = null; } }
+    public SyncPlan? Plan { get => plan; set { plan = value; if (value == null) Only = []; } }
     public string? CardId { get => cardId; set { if (cardId == value) return; cardId = value; Recall(); } }
 
     Dictionary<string, object?> Choices => new()
@@ -149,7 +149,7 @@ public class SyncStore
         return new()
         {
             Seen = DateTimeOffset.FromUnixTimeSeconds(e.Long("seen")).LocalDateTime, Songs = e.Int("songs"), New = e.Int("new"), Changed = e.Int("changed"), Leaving = e.Int("leaving"),
-            States = e.GetProperty("states").As<Dictionary<string, string>>() ?? [], Lists = e.Strs("lists"), Others = e.Lists("others"),
+            States = e.GetProperty("states").As<Dictionary<string, string>>() ?? [], Lists = e.Strs("lists"), Others = e.Lists("others"), Synced = e.GetProperty("synced").As<Dictionary<string, string>>() ?? [],
         };
     }
 
@@ -262,14 +262,14 @@ public class SyncStore
         var r = Choices;
         r["card"] = Card!.Path; r["firmware"] = firmware; r["by_itself"] = itself;
         r["agreed"] = itself ? 0 : Plan?.Remove ?? 0; r["agreed_replace"] = itself ? 0 : Plan?.Theirs ?? 0;
-        r["only"] = itself || Only == null ? Array.Empty<string>() : [Only.File];
+        r["only"] = itself ? Array.Empty<string>() : [.. Only.Select(l => l.File)];
         return r;
     }
 
     /// A look for players takes a moment and starts by itself, so a click during one waits for it.
     async Task Looked() { while (Busy == "Looking for players") await Task.Delay(50); }
 
-    public async Task Check(string firmware, SavedList? only = null)
+    public async Task Check(string firmware, params SavedList[] only)
     {
         await Looked();
         if (Busy != null || Card == null || App.Store.Folder == null) return;
@@ -287,9 +287,9 @@ public class SyncStore
                 Skipped = e.Lists("skipped"), Cant = e.Lists("cant"), Doubt = e.Lists("doubt"), Bytes = e.Long("bytes"), Short = e.Long("short"), Fits = e.Yes("fits"), Approved = e.Yes("approved"),
             };
         });
-        if (got == null) { Only = null; App.Changed(); return; }
+        if (got == null) { Only = []; App.Changed(); return; }
         Found = null;
-        if (only == null) Layout = got.Layout;
+        if (only.Length == 0) Layout = got.Layout;
         plan = got;
         App.Changed();
         await FindCards();
@@ -329,7 +329,7 @@ public class SyncStore
         if (Busy != null || Card?.Unfinished is not { } u) return;
         if (u.Only.Length > 0 && !App.Lists.Loaded) await App.Lists.Load();
         var f = u.Firmware ?? Firmware;
-        await Check(f, App.Lists.Saved.FirstOrDefault(l => u.Only.Contains(l.File)));
+        await Check(f, [.. App.Lists.Saved.Where(l => u.Only.Contains(l.File))]);
         if (Plan is { Approved: true, Fits: true }) await Sync(f);
     }
 
@@ -382,8 +382,8 @@ public class SyncStore
         await FindCards();
     }
 
-    /// Opens the Sync page with what copying one playlist would do. Nothing is copied before the person clicks Sync there.
-    public async Task Send(SavedList l)
+    /// Opens the Sync page with what copying these playlists would do. Nothing is copied before the person clicks Sync there.
+    public async Task Send(params SavedList[] l)
     {
         await Looked();
         if (Busy != null || App.Store.Phase == Phase.Working) { App.Lists.Say("Wait until the app has finished what it's doing."); return; }

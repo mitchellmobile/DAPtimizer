@@ -285,6 +285,7 @@ async Task BrowsePart()
     await Press("Artist name"); await Task.Delay(400); var second = Shown(); Ok(second.SequenceEqual(S.Albums.Take(second.Length).Select(x => x.Id)) && Settings.Now.SortByArtist, "or by artist"); await Shot("health by artist"); await Press("Album title"); w.Width = 960; await Task.Delay(500); Ok(!Says(Say.Plural(S.Albums.Length, "album")) && Find("Album title, chosen") != null, "a small window keeps the sorting"); await Shot("health small"); w.Width = 1240; await Task.Delay(500);
     S.Search = S.Albums[0].Title; App.Changed(); await Task.Delay(300); Ok(Says($"{Say.Plural(S.Visible.Length, "album")} found"), "a search says how many it found"); S.Search = ""; App.Changed();
     await Press("Sync DAP"); await Wait(() => App.Cards.Busy == null, "the sync page"); Ok(S.Filter == Filter.Sync && All().OfType<TextBlock>().Any(t => t.Text == "Sync DAP" && t.FontWeight == Avalonia.Media.FontWeight.Bold), "Sync DAP opens the sync page"); await Shot("sync dap");
+    foreach (var (name, f) in new[] { ("DAP music", Filter.DapMusic), ("DAP playlists", Filter.DapLists) }) { w.MouseMove(new(700, 640)); await Task.Delay(400); await Press(name);  /* away from the tip of the row above */ await Task.Delay(300); Ok(S.Filter == f && All().OfType<TextBlock>().Any(t => t.Text == name && t.FontWeight == Avalonia.Media.FontWeight.Bold), name + " opens its page"); await Shot(name.ToLower()); }
     // the menu of DAPs
     await Press("Your DAP"); Ok(Find("Add a DAP") != null && Find("Edit this DAP") != null, "the DAP menu can add one"); await Shot("dap menu"); await Press("Add a DAP"); await Task.Delay(300); Ok(Says("Add a DAP"), "and opens the page for it"); await Press("Cancel");
     // colors: every palette, and ones nobody should choose, must leave words that can be read
@@ -312,13 +313,25 @@ async Task SyncPart()
         var songs = App.Lists.Songs; var fake = new SyncLog { Seen = DateTime.Now };
         for (var i = 0; i < songs.Length; i++) fake.States[songs[i].Path] = i % 3 == 0 ? "new" : i == 1 ? "changed" : i == 2 ? "leaving" : "on";
         fake.New = fake.States.Values.Count(v => v == "new"); fake.Changed = 1; fake.Leaving = 2; fake.Songs = songs.Length - fake.New;  // one file to remove has left the library
-        App.Cards.Log = fake; App.Changed(); await Task.Delay(400); await Shot("tiles");
+        fake.Synced = new() { [App.Lists.Saved[0].Name] = "on" }; fake.Lists = [.. App.Lists.Saved.Skip(1).Select(l => l.Name)];
+        App.Store.Filter = Filter.DapMusic; await Task.Delay(1000); App.Cards.Log = fake; App.Changed(); await Task.Delay(400); await Shot("tiles");
+        Ok(All().OfType<TextBlock>().Any(t => t.Text == $"{songs.Length - fake.New:N0} of your {songs.Length:N0} songs are on {Daps.Now.Name}. As of {Say.When(fake.Seen)}."), "DAP music says how much is on the player");
         foreach (var (tile, count) in new[] { ("On your DAP", songs.Length - fake.New), ("Not on your DAP", fake.New), ("Waiting to sync", fake.New + 3), ("All music", songs.Length) })
         {
             await Press($"{tile}, {count:N0}"); Ok(Find($"{tile}, {count:N0}, chosen") != null, $"{tile} shows {count}"); await Shot("tile " + tile);
             if (tile == "Waiting to sync") Ok(All().OfType<TextBlock>().Any(t => t.Text?.StartsWith("1 file to remove") == true), "a file that left the library is mentioned");
         }
-        foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("tiles " + look); }
+        await Press("DAP playlists"); await Task.Delay(1000); App.Cards.Log = fake; App.Changed(); await Task.Delay(400);
+        foreach (var (tile, count) in new[] { ("On your DAP", 1), ("Changed since sync", 0), ("Not synced yet", App.Lists.Saved.Length - 1), ("All playlists", App.Lists.Saved.Length) })
+        {
+            await Press($"{tile}, {count:N0}"); Ok(Find($"{tile}, {count:N0}, chosen") != null, $"{tile} shows {count}"); await Shot("lists " + tile);
+        }
+        Ok(Find("Sync " + App.Lists.Saved[0].Name) == null && App.Lists.Saved.Skip(1).All(l => Find("Sync " + l.Name) != null), "only playlists that aren't up to date have a Sync button");
+        foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" })
+        {
+            Look.Set(look, false);
+            foreach (var f in new[] { Filter.Sync, Filter.DapMusic, Filter.DapLists }) { App.Store.Filter = f; await Task.Delay(700); App.Cards.Log = fake; App.Changed(); await Task.Delay(300); await Shot($"{look} {f.Page}"); }
+        }
     }
     if (App.Cards.Card is { Connected: true })
     {
@@ -331,15 +344,15 @@ async Task SyncPart()
         await Wait(() => App.Cards.Busy == null && Find("OK") != null, "the interrupted sync"); await Shot("interrupted"); await Press("OK");
         await Task.Run(() => Disk("attach", "-quiet", "-nobrowse", Path.Combine(dir, "c.dmg"))); await Wait(() => Find("Resume") != null && Find("Later") != null, "the offer to resume", 20); await Shot("offer to resume");
         Ok(App.Cards.Card?.Unfinished?.Left > 0, $"files left to copy: {App.Cards.Card?.Unfinished?.Left}"); await Press("Later"); await Task.Delay(400); await Shot("resume bar"); await Press("Resume"); await Wait(() => Find("Eject Card") != null, "the sync", 90); await Shot("synced"); await Press("OK"); await Wait(() => App.Cards.Log != null, "the log"); await Shot("log"); Ok(App.Cards.Log is { Waiting: false } && App.Cards.Card?.Unfinished == null, "nothing waits after resuming");
-        App.Cards.Set(() => { App.Cards.Everything = false; App.Cards.Picks = [.. App.Lists.Songs.Select(s => s.AlbumKey).Distinct().Skip(2)]; }); await Task.Delay(1200); await Shot("choose");
+        App.Cards.Set(() => { App.Cards.Everything = false; App.Cards.Picks = [.. App.Lists.Songs.Select(s => s.AlbumKey).Distinct().Skip(2)]; }); await Task.Delay(1200); App.Store.Filter = Filter.DapMusic; await Task.Delay(500); await Shot("choose");
         var every = App.Lists.Songs.Select(s => s.AlbumKey).ToHashSet(); var hers = App.Lists.Songs.Where(s => s.By == "Mara Venn").Select(s => s.AlbumKey).ToHashSet();
         await Press("Check All"); await Task.Delay(1200); Ok(App.Cards.Picks.SetEquals(every), "Check All ticks every album"); Ok(Find("Check All")?.IsEffectivelyEnabled == false, "and is then greyed out");
         App.Store.Search = "Mara Venn"; App.Changed(); await Task.Delay(500); await Press("Uncheck All"); await Task.Delay(1200); await Shot("uncheck all"); Ok(hers.Count > 0 && hers.Count < every.Count && App.Cards.Picks.SetEquals(every.Except(hers)), "with a search, Uncheck All only changes what's listed");
         App.Store.Search = ""; App.Changed(); await Task.Delay(500); await Press("Uncheck All"); await Task.Delay(1200); Ok(App.Cards.Picks.Count == 0, "Uncheck All clears the rest"); await Press("Check All"); await Task.Delay(1200);
-        _ = App.Cards.FindCards(); await App.Cards.Send(App.Lists.Saved[0]); await Wait(() => App.Cards.Busy == null, "one playlist"); Ok(App.Cards.Only != null && App.Cards.Plan != null, "one playlist can be synced alone"); await Shot("one playlist"); App.Cards.Plan = null; App.Cards.Refresh(); await Task.Delay(1200); Ok(App.Cards.Log?.Changed == 0, $"songs outside that playlist aren't called changed ({App.Cards.Log?.Changed})");
+        _ = App.Cards.FindCards(); await App.Cards.Send(App.Lists.Saved[0]); await Wait(() => App.Cards.Busy == null, "one playlist"); Ok(App.Cards.Only.Length == 1 && App.Cards.Plan != null, "one playlist can be synced alone"); await Shot("one playlist"); await App.Cards.Send(App.Lists.Saved); await Wait(() => App.Cards.Busy == null, "all playlists"); Ok(App.Cards.Only.Length == App.Lists.Saved.Length && App.Cards.Plan != null, "or all of them"); App.Cards.Plan = null; App.Cards.Refresh(); await Task.Delay(1200); Ok(App.Cards.Log?.Changed == 0, $"songs outside that playlist aren't called changed ({App.Cards.Log?.Changed})");
         App.Cards.Set(() => App.Cards.Bring = true); await App.Cards.Look(); await Task.Delay(300); await Shot("bring in");
     }
-    w.Width = 960; w.Height = 600; App.Cards.Plan = null; App.Cards.Found = null; App.Store.Filter = Filter.All; App.Changed(); await Task.Delay(500); await Shot("small window"); App.Store.Filter = new(Page.Playlist, App.Lists.Saved[0].File); await Task.Delay(400); await Shot("small playlist"); App.Store.Filter = Filter.Sync; await Task.Delay(400); await Shot("small sync");
+    w.Width = 960; w.Height = 600; App.Cards.Plan = null; App.Cards.Found = null; App.Store.Filter = Filter.All; App.Changed(); await Task.Delay(500); await Shot("small window"); App.Store.Filter = new(Page.Playlist, App.Lists.Saved[0].File); await Task.Delay(400); await Shot("small playlist"); App.Store.Filter = Filter.Sync; await Task.Delay(400); await Shot("small sync"); App.Store.Filter = Filter.DapMusic; await Task.Delay(400); await Shot("small dap music"); App.Store.Filter = Filter.DapLists; await Task.Delay(400); await Shot("small dap playlists");
 }
 var run = Main_(); var stop = new CancellationTokenSource();
 _ = run.ContinueWith(t => { if (t.Exception != null) { Console.WriteLine("BAD  " + t.Exception.InnerException); bad++; } stop.Cancel(); });

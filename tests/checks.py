@@ -510,6 +510,43 @@ def also4_count_after_one_playlist():
 
 
 @test
+def playlists_on_the_player():
+    w = World()
+    w.card = image("exfat")
+    for i in (1, 2, 3):
+        flac(w.lib / f"Band/Album/0{i}.flac", f"Song {i}", track=i, tone=300 + 90 * i)
+    song = lambda *n: [f"Band/Album/0{i}.flac" for i in n]
+    save = lambda name, *n: w.run("playlists.py", "save", req={"format": "q2-pod", "name": name, "paths": song(*n), "replace": True})
+    save("Mix", 1)
+    save("Road", 2)
+    w.sync()
+    card = w.run("sync.py", "cards")["cards"]["cards"][0]
+    log = lambda: w.run("sync.py", "log", req={"id": card["id"]})["log"]
+    check("both playlists count as synced", log()["synced"] == {"Mix": "on", "Road": "on"} and not log()["lists"], log())
+    save("New", 3)
+    save("Mix", 1, 2)
+    now = {"Mix": "changed", "Road": "on"}
+    check("a changed one and a new one are told apart", log()["synced"] == now and sorted(log()["lists"]) == ["Mix", "New"], log())
+    w.plan()
+    check("looking at the card doesn't change that", log()["synced"] == now and sorted(log()["lists"]) == ["Mix", "New"], log())
+    w.sync(only=["_explaylist_data/New.m3u"])
+    check("syncing one leaves the others as they were", log()["synced"] == {**now, "New": "on"} and log()["lists"] == ["Mix"], log())
+    w.plan(playlists=False)
+    check("with Copy my playlists off, those on the card still count", log()["synced"] == {**now, "New": "on"}, log())
+    (w.card / "_explaylist_data/Road.m3u").unlink()
+    w.plan(playlists=False)
+    check("one that was deleted from the card doesn't", log()["synced"] == {"Mix": "changed", "New": "on"}, log())
+    w.sync()
+    check("a full sync brings them all up to date", log()["synced"] == {"Mix": "on", "Road": "on", "New": "on"} and not log()["lists"], log())
+    (w.card / "_explaylist_data/Own.m3u").write_text("../" + next(w.card.rglob("*1*.flac")).relative_to(w.card).as_posix() + "\n")
+    save("Own", 3)
+    w.sync()
+    check("a playlist left out for the card's own isn't called synced, and isn't waiting", "Own" not in log()["synced"] and not log()["lists"], log())
+    w.sync(playlists=False, remove=True, agreed=9)
+    check("removed playlists don't count anymore", log()["synced"] == {}, log())
+
+
+@test
 def resume2_playlists_keep_songs_already_on_the_card():
     w = World()
     w.card = image("exfat")

@@ -88,11 +88,11 @@ public class Library
         set
         {
             if (filter == value) return;
-            if (filter.IsPlaylist != value.IsPlaylist) Search = "";
+            if (filter.IsPlaylist != value.IsPlaylist || (filter.Page == Page.DapLists) != (value.Page == Page.DapLists)) Search = "";
             filter = value;
             KeepVisible();
             if (value.IsPlaylist) App.Lists.Open(value);
-            if (value.Page == Page.Sync) App.Cards.Shown();
+            if (value.IsDap) App.Cards.Shown();
             App.Changed();
         }
     }

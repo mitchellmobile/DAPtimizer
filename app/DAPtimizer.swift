@@ -50,10 +50,12 @@ struct Skipped: Hashable { let path, reason: String }
 
 struct Report { let changed, covers: Int; let problems: [String]; let stopped: Bool; let undone: Bool }
 
-enum Filter: Hashable { case all, needs, ready, attention, skipped, artist(String), newPlaylist, importList, playlist(String), sync, gather, options
+enum Filter: Hashable { case all, needs, ready, attention, skipped, artist(String), newPlaylist, importList, playlist(String), sync, dapMusic, dapLists, gather, options
     var isPlaylist: Bool { switch self { case .newPlaylist, .importList, .playlist: true; default: false } }
     /// The pages behind the tiles of Music health.
     var isHealth: Bool { switch self { case .all, .needs, .ready, .attention, .skipped: true; default: false } }
+    /// Sync DAP and the two pages under it.
+    var isDap: Bool { switch self { case .sync, .dapMusic, .dapLists: true; default: false } }
     var artist: String? { if case .artist(let a) = self { a } else { nil } }
 }
 
@@ -124,7 +126,7 @@ final class Store {
         case .needs: all.filter(\.needsWork)
         case .ready: all.filter(\.isReady)
         case .attention: all.filter { !$0.warnings.isEmpty }
-        case .skipped, .newPlaylist, .importList, .playlist, .sync, .gather, .options: []
+        case .skipped, .newPlaylist, .importList, .playlist, .sync, .dapMusic, .dapLists, .gather, .options: []
         case .artist(let a): albums.filter { $0.artist == a }
         }
         let q = search.trimmingCharacters(in: .whitespaces)
@@ -790,7 +792,7 @@ struct Main: View {
             .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } detail: {
             Group {
-                if store.filter == .sync {
+                if store.filter.isDap {
                     SyncPage(store: store, lists: lists, s: cards)
                 } else if store.filter == .gather {
                     GatherPage(store: store, g: gather).spot("page")
@@ -815,7 +817,7 @@ struct Main: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup {
-                    if !store.filter.isPlaylist && store.filter != .sync && store.filter != .gather && store.filter != .options {
+                    if !store.filter.isPlaylist && !store.filter.isDap && store.filter != .gather && store.filter != .options {
                     Button { confirmUndo = true } label: { Label("Undo Last Run", systemImage: "arrow.uturn.backward") }
                         .help("Undo the last run").disabled(store.undoDate == nil || store.phase != .idle).buttonStyle(.automatic)  // no plates here, the toolbar has its own
                     Button { Task { await store.scan() } } label: { Label("Check Again", systemImage: "arrow.clockwise") }
@@ -824,8 +826,8 @@ struct Main: View {
                     SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings and themes").buttonStyle(.automatic)
                 }
             }
-            .searchable(text: $store.search, prompt: store.filter.isPlaylist ? "Add a song" : "Album or artist")
-            .onChange(of: store.filter.isPlaylist) { store.search = "" }
+            .searchable(text: $store.search, prompt: store.filter.isPlaylist ? "Add a song" : store.filter == .dapLists ? "Playlist" : "Album or artist")
+            .onChange(of: [store.filter.isPlaylist, store.filter == .dapLists]) { store.search = "" }
         }
     }
 
@@ -867,6 +869,7 @@ struct Main: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in Task { try? await Task.sleep(for: .seconds(1)); await cards.watch(store.library, quiet: store.phase == .working) } }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in Task { await cards.watch(store.library, quiet: store.phase == .working) } }
         .onChange(of: Tour.shared.at) { _, n in if n == nil { Task { await cards.watch(store.library, quiet: store.phase == .working) } } }  // a player connected during the guide
+        .onChange(of: lists.saved) { if cards.plan == nil && cards.busy == nil { cards.refresh() } }  // a playlist that was changed isn't up to date on the player
         .onChange(of: cards.started) { _, on in if on { store.filter = .sync; cards.started = false } }
         .alert("\(cards.arrived?.name ?? "Your player") is connected", isPresented: Binding(get: { cards.arrived != nil }, set: { if !$0 { cards.arrived = nil } })) {
             Button(cards.arrived?.unfinished == nil ? "Review and Sync" : "Resume") {
@@ -903,7 +906,7 @@ struct Main: View {
     var title: String {
         switch store.filter {
         case .all, .needs, .ready, .attention, .skipped: "Music health"; case .artist: "Artist"
-        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync DAP"; case .gather: "Gather music"; case .options: "Optimization settings"
+        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync DAP"; case .dapMusic: "DAP music"; case .dapLists: "DAP playlists"; case .gather: "Gather music"; case .options: "Optimization settings"
         case .playlist(let f): lists.saved.first { $0.file == f }?.name ?? "Playlist"
         }
     }

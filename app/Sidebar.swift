@@ -53,7 +53,7 @@ struct Sidebar: View {
         ForEach(lists.saved) { l in
             SideRow(l.name, "music.note.list", .playlist(l.file), store, count: l.paths.count).modifier(TakesSongs(filter: .playlist(l.file), store: store, lists: lists)).help(l.file)
                 .contextMenu {
-                    Button("Sync to Player") { sendToPlayer(l, store, lists, cards) }
+                    Button("Sync to Player") { sendToPlayer([l], store, lists, cards) }
                     Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (store.library ?? "") + "/" + l.file)]) }
                     Button("Move to Trash") { if store.filter == .playlist(l.file) { store.filter = .newPlaylist }; lists.trash(l) }
                 }
@@ -62,7 +62,7 @@ struct Sidebar: View {
 
     /// The row above or below the open one, for the arrow keys.
     private func next(_ step: Int) -> Filter? {
-        var l: [Filter] = store.library == nil ? [] : [.sync]  // it's in the card above the rows
+        var l: [Filter] = store.library == nil ? [] : [.sync, .dapMusic, .dapLists]  // it's in the card above the rows
         if !hideMaintenance { l += [.gather, .all, .options] }
         if store.library != nil && !hidePlaylists { l += [.newPlaylist, .importList] + lists.saved.map { .playlist($0.file) } }
         if !hideArtists { l += store.artists.map { .artist($0) } }
@@ -149,7 +149,13 @@ struct PlayerCard: View {
                     }
             }
             DapMenu(store: store).disabled(cards.copying || store.phase == .working).spot("player")
-            if store.library != nil { SideRow("Sync DAP", "arrow.triangle.2.circlepath", .sync, store).help("Copy your music and playlists to your player") }
+            if store.library != nil {
+                VStack(spacing: 1) {
+                    SideRow("Sync DAP", "arrow.triangle.2.circlepath", .sync, store).help("Copy your music and playlists to your player")
+                    SideRow("DAP music", "music.note", .dapMusic, store, count: cards.log?.here ?? 0, nested: true).help("Which songs are on your player")
+                    SideRow("DAP playlists", "music.note.list", .dapLists, store, count: cards.log?.listsHere ?? 0, nested: true).help("Which playlists are on your player")
+                }
+            }
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 2) {

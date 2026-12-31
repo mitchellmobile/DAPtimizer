@@ -455,9 +455,9 @@ struct PlaylistPage: View {
     /// Saves what's on screen if it changed, then shows what syncing it would do.
     func send() {
         let d = draft.wrappedValue, f = filter
-        if case .playlist(let file) = f, let l = p.saved.first(where: { $0.file == file }), l.name == d.name, l.paths == d.entries.map(\.song.path) { return sendToPlayer(l, store, p, cards) }
+        if case .playlist(let file) = f, let l = p.saved.first(where: { $0.file == file }), l.name == d.name, l.paths == d.entries.map(\.song.path) { return sendToPlayer([l], store, p, cards) }
         guard let format else { return }
-        Task { if let l = await save(format, quiet: true) { sendToPlayer(l, store, p, cards) } }
+        Task { if let l = await save(format, quiet: true) { sendToPlayer([l], store, p, cards) } }
     }
 
     var bar: some View {

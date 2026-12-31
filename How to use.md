@@ -218,7 +218,7 @@ Click an album to see its songs in the panel on the right, each with the tags th
 Drag an artist or album onto another artist to change who it's listed under. For example, drag "Curren$y x The Alchemist" onto "Curren$y". You can do this in two places:
 
 - **Sidebar:** drag an artist from the Artists list, or an album cover, onto an artist in the list.
-- **Sync, Choose:** drag an artist or album onto another artist in the list.
+- **DAP music:** drag an artist or album onto another artist in the list.
 
 You can also right-click an artist or album and choose **Change Artist** to type a name.
 
@@ -259,7 +259,7 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 | DAP Neo | Hydos | No playlist support listed |
 | Android | Poweramp | `Playlists`, relative paths, M3U8 |
 
-Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the Sync page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on.
+Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the **DAP playlists** page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on.
 
 **On the Shanling Q2, import playlists after every sync that adds or changes one.** The Q2 doesn't pick them up from the card by itself:
 
@@ -277,9 +277,9 @@ The playlist goes in the folder that the selected player and firmware read, list
 
 1. Optimize your library first, for missing covers and even volume. Covers, artist names and tags are fitted to the DAP as songs are copied.
 2. Connect the player or its card, and click **Sync DAP** at the top left, under your DAP. The card has to be exFAT or FAT32.
-3. Choose everything, or pick artists and albums. Pick your firmware.
+3. Pick your firmware and what to sync. **Everything** takes your whole library. **Choose** takes the artists and albums you tick in **DAP music**.
 4. Click **Check the Card**. It lists what would be copied or replaced. Nothing changes yet. The first check can take a few minutes on a full card.
-5. Click **Sync**, then **Eject**. The app tells you which update to run on the player.
+5. Click **Sync**, or **Back to Settings** to change something first. When it's done, click **Eject**. The app tells you which update to run on the player.
 
 - **Songs already on the card** stay in the folders they're in, so nothing is copied twice. If your library's version is different, it replaces the card's, unless you turn off **Update songs already on the card**. The app asks first if it didn't copy those files itself. Replaced files can't be brought back.
 - **Songs your player can't play** are named before anything is copied. A kind of file the player doesn't support, such as Opus on an Echo Mini, is left out. A song past the quality its maker lists, such as 384 kHz on a player that goes up to 192, is still copied, because some play anyway. The quality check covers the Echo Mini, Q2, M0, M0 Pro and M0 Pura with the maker's own firmware. The app doesn't know the limits of other players, so it doesn't warn about them.
@@ -290,17 +290,28 @@ The playlist goes in the folder that the selected player and firmware read, list
 - If you stop it, or the card or your library's drive is disconnected, sync again and it carries on.
 - **FAT32 cards** don't store the time zone, so times on them shift when your Mac's clock or time zone changes. The app allows for that and still recognizes the songs it copied.
 
+### See what's on your player
+
+Two pages under **Sync DAP** show how your player compares to your library, plugged in or not. The numbers beside them in the sidebar count what's on the player now. Click a tile at the top of either page to choose what's listed.
+
+- **DAP music** lists your artists and albums, and whether they're on your DAP (your portable player), partly on it or not on it. The tiles are **All music**, **On your DAP**, **Not on your DAP** and **Waiting to sync**. **Waiting to sync** is what the next sync would add, update or remove, so new songs are in **Not on your DAP** as well.
+- **DAP playlists** lists your saved playlists. **On your DAP** means the player has the playlist as it is now. **Changed since sync** means the player has an older version. **Not synced yet** means it isn't on the player.
+
+**Review and Sync** at the bottom shows what would be copied before anything is. In **DAP playlists**, it takes the playlists that aren't up to date with their songs, and leaves the rest of the player alone. To copy just one, click **Sync** beside it.
+
+The lists are what the app saw last time, so changes made by something else show up at the next check. Both pages need **Track what's synced**.
+
 ### Three switches for each player
 
 Each player keeps its own settings, so a friend's player can work differently from yours.
 
-- **Track what's synced** (on to start with) remembers which artists and songs are on this player and which aren't. Load the DAP and click **Sync DAP** at any time, plugged in or not, and click a tile at the top of the list: **All music**, **On your DAP** (your portable player), **Not on your DAP** or **Waiting to sync**. Each one shows its count, and the bar above them shows how much of your library is on the player. **Waiting to sync** is what the next sync would add, update or remove, so new songs are in **Not on your DAP** as well. When you connect it, the app tells you what's waiting and asks if you want to review and sync. The list is what the app saw last time, so changes made by something else show up at the next check. Turn it off for a player you don't want remembered, such as a friend's.
+- **Track what's synced** (on to start with) remembers which songs and playlists are on this player, for **DAP music** and **DAP playlists**. When you connect the player, the app tells you what's waiting and asks if you want to review and sync. Turn it off for a player you don't want remembered, such as a friend's.
 - **Sync automatically** (off to start with) starts a sync when you connect the player while the app is open. It only adds songs and updates copies the app made itself. It never replaces or removes anything else, and tells you if it left a song alone. Turning it on doesn't start a sync; the next connection does.
 - **Bring music in from this player** (off to start with) adds a **Find New Music** button. It lists songs on the player that aren't in your library, matched by title, artist and length. Tick the albums you want and click **Bring In**. They're copied into your library as Artist, Album, `01 Title`, or next to the album's other songs if it already has a folder, and each copy is checked. A song that's on the player twice comes in once. Nothing on the player changes and nothing in your library is replaced. Then open **Music health** and click **Needs work** to optimize them. **Undo** doesn't remove music you brought in; delete it in Finder if you change your mind.
 
-Under **Choose**, tick what should sync. **Check All** and **Uncheck All** apply to what the list is showing, so you can search or pick **Not on your DAP** first and change only those. Above the list you see how many songs and how much space your choice takes, about how much still has to be copied, and what's free on the card. Covers aren't counted.
+With **Choose**, tick what should sync in **DAP music**. **Check All** and **Uncheck All** apply to what the list is showing, so you can search or pick **Not on your DAP** first and change only those. Above the list you see how many songs and how much space your choice takes, about how much still has to be copied, and what's free on the card. Covers aren't counted.
 
-If the player or the drive your library is on is disconnected during a sync, connect it again and click **Resume**, there or on the Sync page. It copies what's left without asking again, unless it would now replace or remove something you hadn't agreed to. Then you see the preview first. **Forget This Player** deletes what the app remembers about a player.
+If the player or the drive your library is on is disconnected during a sync, connect it again and click **Resume**, there or in **Sync DAP**. It copies what's left without asking again, unless it would now replace or remove something you hadn't agreed to. Then you see the preview first. **Forget This Player** deletes what the app remembers about a player.
 
 ## Windows and Linux
 

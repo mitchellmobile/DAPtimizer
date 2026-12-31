@@ -41,7 +41,7 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Choosing covers, combining discs, optimization settings page | `Optimize.swift` | `Optimize.cs` |
 | Playlists | `Playlists.swift`, `Add.swift` | `Playlists.cs`, `PlaylistPage.cs` |
 | Choosing songs for a playlist | `PlaylistPicker.swift` | `Mix.cs` |
-| Sync | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
+| Sync DAP, DAP music, DAP playlists | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
 | Installing firmware | `Flash.swift` | `Flash.cs` |
 | Gather music | `Gather.swift` | `Gather.cs` |
 | Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |

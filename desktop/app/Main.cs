@@ -145,7 +145,7 @@ public class MainWindow : Window
         reshape?.Invoke();
         update(); notice.Update(); slow.Update(); guide.Update();
         if ((search.Text ?? "") != App.Store.Search) search.Text = App.Store.Search;
-        search.PlaceholderText = App.Store.Filter.IsPlaylist ? "Add a song" : "Album or artist";
+        search.PlaceholderText = App.Store.Filter.IsPlaylist ? "Add a song" : App.Store.Filter.Page == Page.DapLists ? "Playlist" : "Album or artist";
         ShowSide();
     }
 
@@ -168,7 +168,7 @@ public class MainWindow : Window
         var right = new DockPanel();
         var top = TopBar(); DockPanel.SetDock(top, Dock.Top);
         right.Children.Add(top);
-        right.Children.Add(new Part(() => App.Store.Filter.IsPlaylist ? 1 : App.Store.Filter.Page switch { Page.Sync => 2, Page.Gather => 3, Page.Options => 4, _ => 0 }, () => App.Store.Filter.IsPlaylist ? new PlaylistPage(guide, this) : App.Store.Filter.Page == Page.Sync ? new SyncPage(guide) : App.Store.Filter.Page == Page.Gather ? new GatherPage(guide, this) : App.Store.Filter.Page == Page.Options ? new OptimizePage(guide) : new AlbumPage(guide, this)));
+        right.Children.Add(new Part(() => App.Store.Filter.IsPlaylist ? 1 : App.Store.Filter.Page switch { Page.Sync or Page.DapMusic or Page.DapLists => 2, Page.Gather => 3, Page.Options => 4, _ => 0 }, () => App.Store.Filter.IsPlaylist ? new PlaylistPage(guide, this) : App.Store.Filter.IsDap ? new SyncPage(guide) : App.Store.Filter.Page == Page.Gather ? new GatherPage(guide, this) : App.Store.Filter.Page == Page.Options ? new OptimizePage(guide) : new AlbumPage(guide, this)));
         Grid.SetColumn(right, 1);
         g.Children.Add(left); g.Children.Add(right);
         return g;
@@ -179,9 +179,9 @@ public class MainWindow : Window
         var title = new Part(() => (App.Store.Filter, App.Lists.Saved), () => Text(App.Store.Filter.Page switch
         {
             Page.All or Page.Needs or Page.Ready or Page.Attention or Page.Skipped => "Music health", Page.Artist => "Artist",
-            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync DAP", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
+            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync DAP", Page.DapMusic => "DAP music", Page.DapLists => "DAP playlists", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
         }, 17));
-        var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options ? null : Row(4,
+        var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.IsDap || App.Store.Filter.Page is Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.IsDap || App.Store.Filter.Page is Page.Gather or Page.Options ? null : Row(4,
             Ui.Button(Icon("undo"), ConfirmUndo, "plain").Named("Undo last run", "Undo the last run").If(App.Store.UndoDate != null && App.Store.Phase == Phase.Idle),
             Ui.Button(Icon("refresh"), App.Store.Scan, "plain").Named("Check again", "Check the library again (F5)").If(App.Store.Phase == Phase.Idle && App.Store.Folder != null)));
         var help = Ui.Button(Icon("info"), guide.Start, "plain").Named("Show the guide", "Show the guide");
@@ -204,21 +204,22 @@ public class MainWindow : Window
         return new Border
         {
             Background = Look.Retro ? Avalonia.Media.Brushes.Black : Look.Now.Bright ? Raised : Fill, BorderBrush = Line, BorderThickness = new(Look.Now.Bright || Look.Retro ? 1 : 0), [Avalonia.Controls.Documents.TextElement.ForegroundProperty] = Look.Retro ? Amber : Bright, CornerRadius = R(12), Padding = new(14), Margin = new(10, 12, 10, 8),
-            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder, dapsOpen, App.Store.Filter.Page == Page.Sync), () => Col(11,
+            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder, dapsOpen, App.Store.Filter.IsDap ? App.Store.Filter.Page : Page.All, App.Cards.Log), () => Col(11,
                 Wide(Text("Your DAP", 12.6, Soft), info.Loose()),
                 guide.Spot("player", DapMenu().If(!App.Cards.Copying && App.Store.Phase != Phase.Working)),
-                App.Store.Folder == null ? null : SyncRow(),
+                App.Store.Folder == null ? null : Col(1, DapRow(Filter.Sync, "sync", "Sync DAP", 0, "Copy your music and playlists to your player"),
+                    DapRow(Filter.DapMusic, "note", "DAP music", App.Cards.Log?.Here ?? 0, "Which songs are on your player"), DapRow(Filter.DapLists, "list", "DAP playlists", App.Cards.Log?.ListsHere ?? 0, "Which playlists are on your player")),
                 Divider(),
                 guide.Spot("folder", Wide(Col(2, Text("Music folder", 12.6, Soft), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 13.6)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music").If(App.Store.Phase != Phase.Working)))),
         };
     }
 
-    /// Opens the sync page. Filled in and bold when it's open, like the rows below the card.
-    static Control SyncRow()
+    /// Sync DAP and the two pages under it. Filled in and bold when it's open, like the rows below the card.
+    static Control DapRow(Filter f, string icon, string text, int count, string tip)
     {
-        var on = App.Store.Filter.Page == Page.Sync;
-        var b = Ui.Button(new Border { Background = on ? Picked : Clear, CornerRadius = Look.Material ? R(20) : R(7), Padding = new(8, 6), Child = new Grid { ColumnDefinitions = new("30,*") }.With(Icon("sync", 18, on ? OnPicked : Amber).LeftSide(), Text("Sync DAP", 16, on ? OnPicked : null, bold: on).In(1)) },
-            () => App.Store.Filter = Filter.Sync, "plain").Stretch().Named("Sync DAP", "Copy your music and playlists to your player");
+        var on = App.Store.Filter == f;
+        var b = Ui.Button(new Border { Background = on ? Picked : Clear, CornerRadius = Look.Material ? R(20) : R(7), Padding = new(f == Filter.Sync ? 8 : 18, 6, 8, 6), Child = new Grid { ColumnDefinitions = new("30,*,Auto") }.With(Icon(icon, 18, on ? OnPicked : Amber).LeftSide(), Text(text, 16, on ? OnPicked : null, bold: on).In(1),
+            count == 0 ? null : Text(count.ToString("N0"), 12.6, on ? OnPicked : Soft).In(2)) }, () => App.Store.Filter = f, "plain").Stretch().Named(text, tip);
         b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new(0); return b;
     }
 
