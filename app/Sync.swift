@@ -501,7 +501,7 @@ struct SyncPage: View {
                 HStack(alignment: .top, spacing: 12) { what; place }.fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .top, spacing: 12) { how; player }.fixedSize(horizontal: false, vertical: true)
             }
-            VStack(spacing: 12) { what; place; how; player }
+            VStack(spacing: 12) { what; place; how; player }.fixedSize(horizontal: false, vertical: true)  // each as tall as its words
         }.disabled(s.busy != nil && s.busy != "Looking for players")
     }
 
@@ -912,7 +912,7 @@ struct SyncPage: View {
                 Button("Resume") { store.filter = .sync; Task { await s.resume(store.library, lists) } }.buttonStyle(WarmButton()).disabled(store.phase == .working)
             } else if store.filter == .dapMusic {
                 let l = s.log, n = l.map { $0.new + $0.changed + $0.leaving } ?? 0, only = l.map { $0.leaving + $0.lists.count == 0 } ?? false  // a check covers playlists and removing too
-                review(n > 0 && only ? "\(plural(n, "song")) to sync" : l?.text ?? s.card?.name ?? "No card for this DAP yet", n > 0 && only ? "Review and Sync \(plural(n, "Song"))" : "Review and Sync", ready) {
+                review(n > 0 ? plural(n, "song") + (l?.lists.isEmpty == false ? " and \(plural(l!.lists.count, "playlist"))" : "") + " to sync" : l?.text ?? s.card?.name ?? "No card for this DAP yet", n > 0 && only ? "Review and Sync \(plural(n, "Song"))" : "Review and Sync", ready) {
                     guard let f = firmware else { return }
                     store.filter = .sync; Task { await s.check(store.library, f.id) }
                 }
@@ -922,7 +922,7 @@ struct SyncPage: View {
                        !l.isEmpty && firmware?.works == true && s.card?.connected == true && store.phase != .working) { sendToPlayer(l, store, lists, s) }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.text ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16))
+                    Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.text ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16)).lineLimit(1).minimumScaleFactor(0.75)
                     Text(s.card?.connected == false ? "Connect \(store.dap.name) to sync" : "For \(store.dap.name)").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()

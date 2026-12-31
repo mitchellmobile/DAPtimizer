@@ -129,7 +129,9 @@ import AppKit
         check("the button syncs only those that aren't up to date", dap.due.map(\.name) == ["New Finds", "Workout"], dap.due.map(\.name))
         cards.log?.lists = ["Workout"]
         check("one that was left out doesn't keep asking", dap.due.map(\.name) == ["Workout"], dap.due.map(\.name)); cards.log = log
-        store.filter = .dapMusic; try? await Task.sleep(for: .seconds(1))
+        // Opening a page looks for real players, which lets go of the made-up one.
+        func plug() async { try? await Task.sleep(for: .milliseconds(600)); while cards.busy != nil { try? await Task.sleep(for: .milliseconds(50)) }; cards.cards = [card]; cards.cardID = card.id; cards.log = log }
+        store.filter = .dapMusic; await plug()
         for (name, x) in [("on", 644.0), ("not on", 876), ("waiting", 1108)] { await click(w, x, 96); await shot(w, "tile \(name)") }  // the tiles above the list
         await click(w, 412, 96)
         for style in Style.allCases {  // the other palettes, and a color of one's own
@@ -146,7 +148,7 @@ import AppKit
             store.filter = .all; await shot(w, "\(t.rawValue) albums"); store.filter = .skipped; await shot(w, "\(t.rawValue) not included"); store.filter = .needs; await shot(w, "\(t.rawValue) needs work")
             store.filter = .newPlaylist; await shot(w, "\(t.rawValue) playlist")
             for (f, name) in [(Filter.sync, "sync"), (.dapMusic, "dap music"), (.dapLists, "dap playlists")] {
-                store.filter = f; await shot(w, "\(t.rawValue) \(name)")
+                store.filter = f; await plug(); await shot(w, "\(t.rawValue) \(name)")
                 w.setContentSize(NSSize(width: 960, height: 700)); await shot(w, "\(t.rawValue) \(name) narrow"); w.setContentSize(NSSize(width: 1240, height: 800))
             }
             for wide in [920.0, 560] { let o = window(SyncPage(store: store, lists: lists, s: cards).settings.padding(20).frame(maxHeight: .infinity, alignment: .top).background(Backdrop()), wide, wide > 600 ? 480 : 900); await shot(o, "\(t.rawValue) sync settings \(Int(wide))"); o.close() }

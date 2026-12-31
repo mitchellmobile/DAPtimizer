@@ -283,7 +283,7 @@ public class SyncPage : UserControl
         if (App.Store.Filter.Page == Page.DapMusic)
         {
             var n = S.Log is { } g ? g.New + g.Changed + g.Leaving : 0; var only = n > 0 && S.Log is { Leaving: 0, Lists.Length: 0 };  // a check covers playlists and removing too
-            return Review(only ? $"{Say.Plural(n, "song")} to sync" : S.Log?.Text ?? S.Card?.Name ?? "No card for this DAP yet", only ? $"Review and Sync {Say.Plural(n, "Song")}" : "Review and Sync", Ready, () => { App.Store.Filter = Filter.Sync; return App.Format is { } f ? S.Check(f.Id) : Task.CompletedTask; });
+            return Review(n > 0 ? Say.Plural(n, "song") + (S.Log!.Lists.Length > 0 ? $" and {Say.Plural(S.Log.Lists.Length, "playlist")}" : "") + " to sync" : S.Log?.Text ?? S.Card?.Name ?? "No card for this DAP yet", only ? $"Review and Sync {Say.Plural(n, "Song")}" : "Review and Sync", Ready, () => { App.Store.Filter = Filter.Sync; return App.Format is { } f ? S.Check(f.Id) : Task.CompletedTask; });
         }
         if (App.Store.Filter.Page == Page.DapLists)
         {
