@@ -179,7 +179,7 @@ struct FlashSheet: View {
             if f.asksNow { GridRow { Text("On it now"); Picker("On it now", selection: $f.now) { ForEach(f.player.playlists) { Text($0.name).tag($0.id) } }.labelsHidden() } }
             GridRow { Text("Install"); Picker("Install", selection: $f.choice) { ForEach(f.player.firmware?.choices ?? []) { Text($0.name).tag($0) } }.labelsHidden() }
         }.disabled(f.busy != nil)
-        Text("\(f.choice.note) By \(f.choice.by).").font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+        Text(f.choice.note).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
         if f.way == nil {
             box(warn: true) { Text(f.player.firmware?.stuck ?? "This can't be installed over what's on the player now.") }
         } else if let busy = f.busy {
