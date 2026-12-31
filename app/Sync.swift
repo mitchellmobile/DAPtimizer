@@ -321,7 +321,13 @@ final class SyncStore {
         if let failure, !(stopping && failure == "Stopped.") { error = failure }
     }
 
+    /// Busy with more than a look for players, which takes a moment and starts by itself.
+    var working: Bool { busy != nil && busy != "Looking for players" }
+    /// So a click during such a look waits for it, and isn't lost.
+    private func looked() async { while busy == "Looking for players" { try? await Task.sleep(for: .milliseconds(50)) } }
+
     func check(_ library: String?, _ firmware: String, only: [SavedList] = []) async {
+        await looked()
         guard busy == nil else { return }
         plan = nil; self.only = only
         guard let library, let file = request(library, firmware) else { return }
@@ -344,6 +350,7 @@ final class SyncStore {
 
     /// `itself` is a sync nobody pressed a button for. It only adds songs and updates the app's own copies.
     func sync(_ library: String?, _ firmware: String, itself: Bool = false) async {
+        await looked()
         guard let library, busy == nil, plan != nil || itself, let file = request(library, firmware, itself: itself) else { return }
         copying = true
         let id = cardID, sent = itself ? [] : only.map(\.file)
@@ -365,6 +372,7 @@ final class SyncStore {
 
     /// Finishes a sync that was cut short. If that would now replace or remove anything new, the preview is shown instead.
     func resume(_ library: String?, _ lists: PlaylistStore) async {
+        await looked()
         guard busy == nil, let u = card?.unfinished else { return }
         if !u.only.isEmpty && !lists.loaded { await lists.load(library) }
         let f = u.firmware ?? firmware
@@ -379,6 +387,7 @@ final class SyncStore {
 
     /// Looks for music on the player that isn't in the library. Only reads the card.
     func look(_ library: String?) async {
+        await looked()
         guard let library, let card, busy == nil, let file = list(["card": card.path, "log": keepLog]) else { return }
         var got: Found?
         await run("find", "Looking for new music", library, file) { e in
@@ -409,6 +418,7 @@ final class SyncStore {
 
     /// Looks at what formatting the card would erase, and then asks. Only reads the card.
     func askToErase(_ library: String?) async {
+        await looked()
         guard let library, let card, card.connected, busy == nil, let file = list(["card": card.path, "id": card.id]) else { return }
         var got: Wipe?
         await run("contents", "Looking at the card", library, file) { e in
@@ -421,6 +431,7 @@ final class SyncStore {
 
     /// Formats the card after the person agreed. It keeps its DAP and settings.
     func erase(_ library: String?, _ w: Wipe) async {
+        await looked()
         guard let library, busy == nil, let file = list(["card": w.path, "id": w.id, "mark": w.mark]) else { return }
         saving?.cancel()
         copying = true; erasing = true
@@ -450,7 +461,7 @@ final class SyncStore {
 
 /// Opens the Sync page with what copying these playlists would do. Nothing is copied before the person clicks Sync there.
 @MainActor func sendToPlayer(_ l: [SavedList], _ store: Store, _ lists: PlaylistStore, _ s: SyncStore) {
-    guard s.busy == nil, store.phase != .working else { return lists.say("Wait until the app has finished what it's doing.") }
+    guard !s.working, store.phase != .working else { return lists.say("Wait until the app has finished what it's doing.") }
     if s.card?.connected != true { s.cardID = s.cards.first { $0.connected && store.dap.cards.contains($0.id) }?.id ?? s.cardID }
     guard s.card?.connected == true else {
         // Each firmware reads its own folder, so never guess when the DAP that's loaded isn't the one plugged in.
@@ -905,8 +916,8 @@ struct SyncPage: View {
                     ForEach(shown) { l in
                         let state = state(l), stuck = s.log?.stuck.contains(l.name) == true, can = state != "on" && !stuck
                         HStack(spacing: 12) {
-                            Toggle(isOn: Binding(get: { !stuck && s.ticked.contains(l.file) }, set: { if $0 { s.ticked.insert(l.file) } else { s.ticked.remove(l.file) } })) { Text(l.name) }
-                                .labelsHidden().toggleStyle(Tick()).disabled(stuck || s.busy != nil).accessibilityLabel(l.name)
+                            Toggle(isOn: Binding(get: { !stuck && s.ticked.contains(l.file) }, set: { if $0 { s.ticked.insert(l.file) } else { s.ticked.remove(l.file) } })) { EmptyView() }
+                                .labelsHidden().toggleStyle(Tick()).disabled(stuck || s.working).accessibilityLabel(l.name)
                             Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
                             entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"), lines: 2)
                             Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
@@ -942,7 +953,7 @@ struct SyncPage: View {
             Spacer()
             Button("Check All") { s.ticked.formUnion(keys) }.disabled(on == keys.count)
             Button("Uncheck All") { s.ticked.subtract(keys) }.disabled(on == 0)
-        }.controlSize(.small).disabled(s.busy != nil).padding(.horizontal, 20).padding(.vertical, 9)
+        }.controlSize(.small).disabled(s.working).padding(.horizontal, 20).padding(.vertical, 9)
     }
 
     func listsHeading(_ l: SyncLog, _ all: [SavedList]) -> some View {
