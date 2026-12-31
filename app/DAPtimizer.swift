@@ -514,6 +514,7 @@ struct Grid: View {
     }
 
     var albums: some View {
+      ScrollViewReader { reader in
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 22)], spacing: 26) {
                 ForEach(store.visible) { album in
@@ -521,7 +522,7 @@ struct Grid: View {
                         if NSEvent.modifierFlags.contains(.command) {
                             store.selection.formSymmetricDifference([album.id])
                         } else {
-                            store.selection = [album.id]
+                            store.selection = store.selection == [album.id] ? [] : [album.id]  // a second click closes the details
                         }
                     } label: { Tile(album: album, selected: store.selection.contains(album.id)) }
                     .buttonStyle(.plain)
@@ -540,12 +541,18 @@ struct Grid: View {
             }
             .padding(24)
         }
+        // opening or closing the details changes how many covers fit beside each other, so the one that was clicked is kept in sight
+        .onChange(of: store.selection) { old, new in
+            guard old.isEmpty != new.isEmpty, let id = new.first ?? old.first else { return }
+            Task { try? await Task.sleep(for: .milliseconds(50)); reader.scrollTo(id) }
+        }
         .overlay {
             if store.library == nil { welcome }
             else if let why = store.unavailable { problem("Can't open this library", "externaldrive.badge.exclamationmark", why) }
             else if store.albums.isEmpty && store.hasLoaded && store.filter != .skipped { problem("No music found", "music.note", "There are no songs this app can update in \(store.libraryName).") }
             else if store.visible.isEmpty && store.hasLoaded { empty }
         }
+      }
     }
 
     var welcome: some View {
@@ -655,13 +662,6 @@ struct Details: View {
         Group {
             if chosen.count == 1, let a = chosen.first { one(a) }
             else if chosen.count > 1 { many(chosen) }
-            else if !store.albums.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "square.stack").font(.ui(size: 34, weight: .light)).foregroundStyle(.faint)
-                    Text("Pick an album to see what it needs").foregroundStyle(.quiet)
-                    Text("Hold Command to pick several").font(.ui(size: 13.5)).foregroundStyle(.faint)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else { Color.clear }
         }
     }
 
@@ -822,7 +822,7 @@ struct Main: View {
                     HStack(spacing: 0) {
                         if let artist { ArtistPage(store: store, lists: lists, name: artist).id(artist).frame(minWidth: 340, maxWidth: .infinity) }
                         else { Grid(store: store, lists: lists).frame(minWidth: 320, maxWidth: .infinity).spot("albums") }
-                        if artist == nil || !store.selected.isEmpty {
+                        if !store.selected.isEmpty {  // the covers have the whole width until an album is picked
                             Divider()
                             Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)
                         }

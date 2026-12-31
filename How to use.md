@@ -134,6 +134,8 @@ Open **Music health** in the sidebar, under **Library maintenance**, to see how 
 
 To change the order of the albums, choose **Album title** or **Artist name** next to **Sort by**. The app remembers your choice.
 
+Click an album to open its details on the right. Click it again to close them, so more covers fit. To pick several albums, hold Command (Ctrl on Windows and Linux) and click each one.
+
 ## Looking at one artist
 
 Click an artist in the sidebar to see their name, their covers and all of their songs, sorted by album. Click a cover or a song to open the album's details on the right, and click it again to close them. The details close when you go to a page that doesn't have that album.
@@ -295,7 +297,7 @@ The playlist goes in the folder that the selected player and firmware read, list
 Two pages under **Sync DAP** show how your player compares to your library, plugged in or not. The numbers beside them in the sidebar count what's on the player now. Click a tile at the top of either page to choose what's listed.
 
 - **DAP music** lists your artists and albums, and whether they're on your DAP (your portable player), partly on it or not on it. The tiles are **All music**, **On your DAP**, **Not on your DAP** and **Waiting to sync**. **Waiting to sync** is what the next sync would add, update or remove, so new songs are in **Not on your DAP** as well.
-- **DAP playlists** lists your saved playlists. **On your DAP** means the player has the playlist as it is now. **Changed since sync** means the player has an older version. **Not synced yet** means it isn't on the player.
+- **DAP playlists** lists your saved playlists. **On your DAP** means the player has the playlist as it is now. **Changed since sync** means the player has an older version. **Not synced yet** means it isn't on the player. **Can't sync** means the player can't have it, and the line under its name says why. For example, it has too many songs for the firmware, or the card has its own playlist with that name.
 
 **Review and Sync** at the bottom shows what would be copied before anything is. In **DAP playlists**, it takes the playlists that aren't up to date with their songs, and leaves the rest of the player alone. To copy just one, click **Sync** beside it.
 

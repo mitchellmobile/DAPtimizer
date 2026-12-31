@@ -114,6 +114,8 @@ public class SyncLog
     public string[] Lists = [];
     public string[][] Others = [];
     public Dictionary<string, string> Synced = [];  // playlists on the player: "on", or "changed" if the one in the library is different now
+    public Dictionary<string, string> Why = [];  // why a playlist isn't synced
+    public string[] Stuck = [];  // those that can't be, not even by themselves
     public int Here => States.Values.Count(v => v != "new");  // songs of the library that are on it
     public int ListsHere => Synced.Values.Count(v => v == "on");
     /// Whether a song of the library is on the player.
@@ -129,6 +131,15 @@ public class SyncLog
             if (Leaving > 0) t.Add(Say.Plural(Leaving, "file") + " to remove");
             if (Lists.Length > 0) t.Add(Say.Plural(Lists.Length, "playlist"));
             return t.Count == 0 ? "Nothing waiting to sync" : Say.List(t) + " waiting to sync";
+        }
+    }
+    /// The same in a few words, for the bar at the bottom.
+    public string Brief
+    {
+        get
+        {
+            var n = New + Changed + Leaving; string[] t = [.. n > 0 ? [Say.Plural(n, "song")] : Array.Empty<string>(), .. Lists.Length > 0 ? [Say.Plural(Lists.Length, "playlist")] : Array.Empty<string>()];
+            return t.Length == 0 ? "Nothing waiting to sync" : string.Join(" and ", t) + " to sync";
         }
     }
 }

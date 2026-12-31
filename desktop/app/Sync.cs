@@ -150,6 +150,7 @@ public class SyncStore
         {
             Seen = DateTimeOffset.FromUnixTimeSeconds(e.Long("seen")).LocalDateTime, Songs = e.Int("songs"), New = e.Int("new"), Changed = e.Int("changed"), Leaving = e.Int("leaving"),
             States = e.GetProperty("states").As<Dictionary<string, string>>() ?? [], Lists = e.Strs("lists"), Others = e.Lists("others"), Synced = e.GetProperty("synced").As<Dictionary<string, string>>() ?? [],
+            Why = e.GetProperty("why").As<Dictionary<string, string>>() ?? [], Stuck = e.Strs("stuck"),
         };
     }
 

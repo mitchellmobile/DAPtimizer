@@ -15,6 +15,8 @@ public class AlbumPage : UserControl
     readonly HashSet<string> open = [], more = [];
     SongInfo[] songs = []; string? songsOf, problem; bool loaded; int reading;
 
+    string? picked; int shownColumns;  // the album whose details were open last, and how many covers were beside each other
+
     public AlbumPage(Guide guide, MainWindow window)
     {
         this.window = window; this.guide = guide;
@@ -30,8 +32,9 @@ public class AlbumPage : UserControl
         g.Children.Add(Upright().In(1));
         g.Children.Add(new Part(() => (App.Store.Selection, App.Store.Albums, App.Store.Phase, songs, loaded, problem, (open.Count, more.Count), App.Store.Filter.Page == Page.Artist), () =>
         {
-            // an artist's page has the whole width until an album is picked
-            var none = App.Store.Filter.Page == Page.Artist && App.Store.Selected.Length == 0;
+            // the covers have the whole width until an album is picked
+            var none = App.Store.Selected.Length == 0;
+            if (!none) picked = App.Store.Selected[0].Id;
             g.ColumnDefinitions[1].Width = new(none ? 0 : 1); g.ColumnDefinitions[2].Width = new(none ? 0 : 340);
             return none ? null : Details();
         }).In(2));
@@ -80,6 +83,10 @@ public class AlbumPage : UserControl
             for (var i = 0; i < row.Length; i++) g.Children.Add(new Tile(row[i]).In(i));
             return g;
         })));
+        // opening or closing the details changes how many covers fit beside each other, so the one that was clicked is kept in sight
+        var at = Array.FindIndex(l, a => a.Id == picked);
+        if (columns != shownColumns && at >= 0) { var row = at / columns; Avalonia.Threading.Dispatcher.UIThread.Post(() => grid.ScrollIntoView(row), Avalonia.Threading.DispatcherPriority.Loaded); }
+        shownColumns = columns;
         return grid.Loose();
     }
 
@@ -100,8 +107,7 @@ public class AlbumPage : UserControl
     {
         var chosen = App.Store.Selected;
         if (chosen.Length == 1) return One(chosen[0]);
-        if (chosen.Length > 1) return Many(chosen);
-        return App.Store.Albums.Length == 0 ? new Panel() : Message("grid", "Pick an album", "You'll see what it needs here. Hold Ctrl to pick several.");
+        return Many(chosen);
     }
 
     Control One(Album a)
@@ -248,8 +254,8 @@ public class Tile : UserControl
         Content = new Border { Background = Clear, Child = Col(6, ring, Col(2, Text(a.Title), small ? null : Text(a.Artist, 12, Soft)).At(new(5, 0))) };
         Focusable = true; Cursor = new(StandardCursorType.Hand); VerticalAlignment = VerticalAlignment.Top;
         this.Named($"{a.Title}, {a.Artist}, {(a.NeedsWork ? "needs work" : "ready")}", $"{a.Title} by {a.Artist}");
-        PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left && new Rect(Bounds.Size).Contains(e.GetPosition(this))) App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control), small); };
-        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control), small); e.Handled = true; } };
+        PointerReleased += (_, e) => { if (e.InitialPressMouseButton == MouseButton.Left && new Rect(Bounds.Size).Contains(e.GetPosition(this))) App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control), true); };
+        KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { App.Store.Select(a.Id, e.KeyModifiers.HasFlag(KeyModifiers.Control), true); e.Handled = true; } };
         PointerEntered += (_, _) => cover.Opacity = .88; PointerExited += (_, _) => cover.Opacity = 1;
         // A right-click on one of several picked albums means all of them.
         this.Drags(() => Move.Of(a)).Menu(() => [a.NeedsWork ? Item("Apply Changes to This Album", () => _ = App.Store.Optimize([a]), App.Store.Phase == Phase.Idle) : null,

@@ -118,7 +118,7 @@ public class Library
         SelectionChanged?.Invoke();
     }
 
-    /// A second click on an artist's page closes the details.
+    /// A second click closes the details.
     public void Select(string id, bool also, bool closes = false)
     {
         var s = also ? new HashSet<string>(Selection) : [];

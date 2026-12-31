@@ -542,6 +542,25 @@ def playlists_on_the_player():
     save("Own", 3)
     w.sync()
     check("a playlist left out for the card's own isn't called synced, and isn't waiting", "Own" not in log()["synced"] and not log()["lists"], log())
+    check("it says why", "its own playlist" in log()["why"].get("Own", "") and log()["stuck"] == ["Own"] and list(log()["why"]) == ["Own"], log())
+    save("Own", 2, 3)
+    check("also after it was changed here", log()["stuck"] == ["Own"] and not log()["lists"], log())
+    w.sync(only=["_explaylist_data/New.m3u"])
+    check("and after another one was synced", log()["stuck"] == ["Own"], log())
+    (w.lib / "_explaylist_data/Gone.m3u").write_text("../Band/Album/missing.flac\n")
+    check("one without any songs says so", "in your library" in log()["why"].get("Gone", "") and "Gone" in log()["stuck"] and "Gone" not in log()["lists"], log())
+    (w.lib / "_explaylist_data/Gone.m3u").unlink()
+    save("Fresh", 1)
+    unticked = w.run("sync.py", "log", req={"id": card["id"], "settings": {"picks": [], "firmware": "q2-pod", "playlists": True, "remove": True}})["log"]
+    check("one whose songs aren't ticked says so, and can still be synced by itself", "ticked" in unticked["why"].get("Fresh", "") and "Fresh" not in unticked["stuck"] + unticked["lists"], unticked)
+    (w.lib / "_explaylist_data/Fresh.m3u").unlink()
+    long = w.run("sync.py", "log", req={"id": card["id"], "settings": {"firmware": "neo-ce", "playlists": True}})["log"]
+    check("a firmware's limits aren't in the way of short ones", not long["why"], long)
+    (w.lib / "Playlists").mkdir(exist_ok=True)
+    (w.lib / "Playlists/Long.m3u").write_text("../Band/Album/01.flac\n" * 160)
+    long = w.run("sync.py", "log", req={"id": card["id"], "settings": {"firmware": "neo-ce", "playlists": True}})["log"]
+    check("one that's too long for the firmware says so", "up to 150" in long["why"].get("Long", "") and long["stuck"] == ["Long"] and "Long" not in long["lists"], long)
+    (w.lib / "Playlists/Long.m3u").unlink()
     w.sync(playlists=False, remove=True, agreed=9)
     check("removed playlists don't count anymore", log()["synced"] == {}, log())
 

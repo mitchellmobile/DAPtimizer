@@ -61,7 +61,9 @@ async Task Main_()
     Ok(App.Store.Albums.Length == 12, $"12 albums ({App.Store.Albums.Length})");
     await Shot("albums");
     var tiles = All().OfType<Tile>().ToArray(); Ok(tiles.Length > 0, "covers are shown");
-    await Click(tiles[0], "first album"); await Wait(() => All().OfType<Button>().Any(x => (Avalonia.Automation.AutomationProperties.GetName(x) ?? "").EndsWith("hide tags")), "the tags"); await Shot("one album");
+    Ok(App.Store.Selection.Count == 0 && All().OfType<Tile>().Select(t => t.TranslatePoint(new(), w)?.X).Distinct().Count() > 3, "the covers have the whole width until one is picked");
+    await Click(tiles[0], "first album"); await Task.Delay(400); await Click(All().OfType<Tile>().First(), "first album again"); await Task.Delay(400); Ok(App.Store.Selection.Count == 0, "a second click closes the details");
+    await Click(All().OfType<Tile>().First(), "first album"); await Wait(() => All().OfType<Button>().Any(x => (Avalonia.Automation.AutomationProperties.GetName(x) ?? "").EndsWith("hide tags")), "the tags"); await Shot("one album");
     await Click(All().OfType<Tile>().ElementAt(1), "second album", RawInputModifiers.Control); Ok(App.Store.Selection.Count == 2, "Ctrl picks several"); await Shot("two albums");
     var tile = All().OfType<Tile>().First();
     await Click(tile, "right-click", 0, MouseButton.Right); await Shot("menu"); w.KeyPress(Key.Escape, 0, PhysicalKey.Escape, null); await Task.Delay(200);
@@ -282,7 +284,7 @@ async Task BrowsePart()
     await Press($"Not included, {S.Skipped.Length:N0}"); await Task.Delay(300); Ok(S.Filter.Page == Page.Skipped, "and Not included"); await Shot("health not included"); S.Filter = Filter.All; await Task.Delay(300);
     string[] Shown() => [.. All().OfType<Tile>().OrderBy(t => t.TranslatePoint(default, w)!.Value.Y).ThenBy(t => t.TranslatePoint(default, w)!.Value.X).Select(t => t.Id)];
     var first = Shown(); Ok(first.SequenceEqual(S.Albums.OrderBy(x => x.Title, Say.Order).ThenBy(x => x.Artist, Say.Order).Take(first.Length).Select(x => x.Id)), "albums are sorted by title");
-    await Press("Artist name"); await Task.Delay(400); var second = Shown(); Ok(second.SequenceEqual(S.Albums.Take(second.Length).Select(x => x.Id)) && Settings.Now.SortByArtist, "or by artist"); await Shot("health by artist"); await Press("Album title"); w.Width = 960; await Task.Delay(500); Ok(!Says(Say.Plural(S.Albums.Length, "album")) && Find("Album title, chosen") != null, "a small window keeps the sorting"); await Shot("health small"); w.Width = 1240; await Task.Delay(500);
+    await Press("Artist name"); await Task.Delay(400); var second = Shown(); Ok(second.SequenceEqual(S.Albums.Take(second.Length).Select(x => x.Id)) && Settings.Now.SortByArtist, "or by artist"); await Shot("health by artist"); await Press("Album title"); w.Width = 960; await Task.Delay(500); Ok(Says(Say.Plural(S.Albums.Length, "album")), "a small window has room for the count"); S.Select(S.Albums[^1].Id, false); await Task.Delay(500); Ok(All().OfType<Tile>().Any(t => t.Id == S.Albums[^1].Id), "the picked album stays in sight"); Ok(!Says(Say.Plural(S.Albums.Length, "album")) && Find("Album title, chosen") != null, "with an album picked it keeps the sorting"); await Shot("health small"); w.Width = 1240; await Task.Delay(500);
     S.Search = S.Albums[0].Title; App.Changed(); await Task.Delay(300); Ok(Says($"{Say.Plural(S.Visible.Length, "album")} found"), "a search says how many it found"); S.Search = ""; App.Changed();
     await Press("Sync DAP"); await Wait(() => App.Cards.Busy == null, "the sync page"); Ok(S.Filter == Filter.Sync && All().OfType<TextBlock>().Any(t => t.Text == "Sync DAP" && t.FontWeight == Avalonia.Media.FontWeight.Bold), "Sync DAP opens the sync page"); await Shot("sync dap");
     foreach (var (name, f) in new[] { ("DAP music", Filter.DapMusic), ("DAP playlists", Filter.DapLists) }) { w.MouseMove(new(700, 640)); await Task.Delay(400); await Press(name);  /* away from the tip of the row above */ await Task.Delay(300); Ok(S.Filter == f && All().OfType<TextBlock>().Any(t => t.Text == name && t.FontWeight == Avalonia.Media.FontWeight.Bold), name + " opens its page"); await Shot(name.ToLower()); }
@@ -326,6 +328,10 @@ async Task SyncPart()
         {
             await Press($"{tile}, {count:N0}"); Ok(Find($"{tile}, {count:N0}, chosen") != null, $"{tile} shows {count}"); await Shot("lists " + tile);
         }
+        // one that can't be synced says why, and has no Sync button
+        var stuck = App.Lists.Saved[0].Name; fake.Synced = []; fake.Lists = []; fake.Stuck = [stuck]; fake.Why = new() { [stuck] = "The card has its own playlist with this name" };
+        App.Cards.Log = null; App.Changed(); await Task.Delay(100); App.Cards.Log = fake; App.Changed(); await Task.Delay(400);
+        Ok(All().OfType<TextBlock>().Any(t => t.Text?.EndsWith(". " + fake.Why[stuck] + ".") == true) && All().OfType<TextBlock>().Any(t => t.Text == "Can't sync") && Find("Sync " + stuck) == null, "a playlist that can't be synced says why"); await Shot("list stuck");
         Ok(Find("Sync " + App.Lists.Saved[0].Name) == null && App.Lists.Saved.Skip(1).All(l => Find("Sync " + l.Name) != null), "only playlists that aren't up to date have a Sync button");
         foreach (var look in new[] { "light", "material", "material-dark", "retro", "dark" })
         {

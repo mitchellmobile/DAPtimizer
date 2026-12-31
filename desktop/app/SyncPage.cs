@@ -110,7 +110,7 @@ public class SyncPage : UserControl
     static SavedList[] Mine => [.. App.Lists.Saved.GroupBy(l => l.Name).Select(g => g.FirstOrDefault(l => l.File.StartsWith(App.Format?.Folder + "/")) ?? g.First())];
     static string State(SavedList l) => S.Log?.Synced.GetValueOrDefault(l.Name) ?? "off";
     /// Those a sync would bring up to date. One that was left out, such as for a playlist of the card's own, doesn't keep asking.
-    static SavedList[] Due => [.. Mine.Where(l => State(l) != "on" && (!S.Playlists || S.Log?.Lists.Contains(l.Name) != false))];
+    static SavedList[] Due => [.. Mine.Where(l => State(l) != "on" && S.Log?.Stuck.Contains(l.Name) != true && (!S.Playlists || S.Log?.Lists.Contains(l.Name) != false))];
 
     Control Playlists()
     {
@@ -121,10 +121,10 @@ public class SyncPage : UserControl
         rows.Show(shown.Length == 0 ? [() => Text(q != "" ? "Nothing here matches your search" : showLists switch { "on" => "None of your playlists are up to date on your DAP", "changed" => "Nothing changed since the last sync", _ => "All your playlists have been synced" }, 12.5, Soft).At(new(8))]
             : shown.Select(l => (Func<Control>)(() =>
             {
-                var state = State(l);
-                (string, string, IBrush)? how = S.Log == null ? null : state == "on" ? OnDap : state == "changed" ? ("sync", "Changed since sync", Amber) : ("minus", "Not synced yet", Soft);
-                return new Grid { ColumnDefinitions = new("34,*,70") }.With(Icon("list", 18, Amber).LeftSide(), Entry(l.Name, Say.Plural(l.Paths.Length, "song") + (l.Missing.Length == 0 ? "" : $", {l.Missing.Length} not in your library"), how).In(1),
-                    state == "on" ? null : Button("Sync", () => S.Send(l), "small").If(S.Busy == null).Named("Sync " + l.Name).In(2)).At(new(8, 5));
+                var state = State(l); var stuck = S.Log?.Stuck.Contains(l.Name) == true; var why = S.Log?.Why.GetValueOrDefault(l.Name);
+                (string, string, IBrush)? how = S.Log == null ? null : stuck ? ("warning", "Can't sync", Coral) : state == "on" ? OnDap : state == "changed" ? ("sync", "Changed since sync", Amber) : ("minus", "Not synced yet", Soft);
+                return new Grid { ColumnDefinitions = new("34,*,70") }.With(Icon("list", 18, Amber).LeftSide(), Entry(l.Name, Say.Plural(l.Paths.Length, "song") + (l.Missing.Length == 0 ? "" : $", {l.Missing.Length} not in your library") + (why == null ? "" : $". {why}."), how).In(1),
+                    state == "on" || stuck ? null : Button("Sync", () => S.Send(l), "small").If(S.Busy == null).Named("Sync " + l.Name).In(2)).At(new(8, 5));
             })));
         (string, IBrush, string, int, string, bool, Action) View(string id, string icon, IBrush color, string name, int n, string tip) => (icon, color, name, n, tip, showLists == id, () => { showLists = id; App.Changed(); });
         var on = all.Count(l => State(l) == "on");
@@ -283,14 +283,14 @@ public class SyncPage : UserControl
         if (App.Store.Filter.Page == Page.DapMusic)
         {
             var n = S.Log is { } g ? g.New + g.Changed + g.Leaving : 0; var only = n > 0 && S.Log is { Leaving: 0, Lists.Length: 0 };  // a check covers playlists and removing too
-            return Review(n > 0 ? Say.Plural(n, "song") + (S.Log!.Lists.Length > 0 ? $" and {Say.Plural(S.Log.Lists.Length, "playlist")}" : "") + " to sync" : S.Log?.Text ?? S.Card?.Name ?? "No card for this DAP yet", only ? $"Review and Sync {Say.Plural(n, "Song")}" : "Review and Sync", Ready, () => { App.Store.Filter = Filter.Sync; return App.Format is { } f ? S.Check(f.Id) : Task.CompletedTask; });
+            return Review(S.Log?.Brief ?? S.Card?.Name ?? "No card for this DAP yet", only ? $"Review and Sync {Say.Plural(n, "Song")}" : "Review and Sync", Ready, () => { App.Store.Filter = Filter.Sync; return App.Format is { } f ? S.Check(f.Id) : Task.CompletedTask; });
         }
         if (App.Store.Filter.Page == Page.DapLists)
         {
             var due = Due; var can = due.Length > 0 && App.Format is { Works: true } && S.Card?.Connected == true && App.Store.Phase != Phase.Working;
             return Review(due.Length == 0 ? "No playlists waiting to sync" : $"{Say.Plural(due.Length, "playlist")} to sync", due.Length == 0 ? "Review and Sync" : $"Review and Sync {Say.Plural(due.Length, "Playlist")}", can, () => S.Send(due));
         }
-        var big = S.Plan is { } p ? !p.Fits ? "Not enough room on the card" : p.Work ? $"{Say.Size(p.Bytes)} to copy" : "The card is up to date" : S.Log?.Text ?? S.Card?.Name ?? "No card for this DAP yet";
+        var big = S.Plan is { } p ? !p.Fits ? "Not enough room on the card" : p.Work ? $"{Say.Size(p.Bytes)} to copy" : "The card is up to date" : S.Log?.Brief ?? S.Card?.Name ?? "No card for this DAP yet";
         return Bar(Wide(BarText(big, S.Card?.Connected == false ? $"Connect {Daps.Now.Name} to sync" : $"For {Daps.Now.Name}"), S.Plan == null ? null : Button("Back to Settings", () => { S.Plan = null; App.Changed(); }), S.Card?.Connected == true ? Button("Eject", S.Eject) : null,
             S.Plan == null ? Button("Check the Card", () => App.Format is { } f ? S.Check(f.Id) : Task.CompletedTask, "warm").If(Ready) : Button("Sync", Go, "warm").If(Ready && S.Plan is { Fits: true, Work: true })));
     }

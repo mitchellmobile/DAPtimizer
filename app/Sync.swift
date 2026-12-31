@@ -31,6 +31,7 @@ struct SyncLog {
     var seen = Date.distantPast, songs = 0, new = 0, changed = 0, leaving = 0
     var states: [String: String] = [:], lists: [String] = [], others: [[String]] = []
     var synced: [String: String] = [:]   // playlists on the player: "on", or "changed" if the one in the library is different now
+    var why: [String: String] = [:], stuck: Set<String> = []   // why a playlist isn't synced, and those that can't be, not even by themselves
     var here: Int { states.values.reduce(0) { $0 + ($1 == "new" ? 0 : 1) } }   // songs of the library that are on it
     var listsHere: Int { synced.values.reduce(0) { $0 + ($1 == "on" ? 1 : 0) } }
     /// Whether a song of the library is on the player.
@@ -40,6 +41,12 @@ struct SyncLog {
         let t = [new > 0 ? plural(new, "new song") : nil, changed > 0 ? "\(plural(changed, "changed song"))" : nil, leaving > 0 ? "\(plural(leaving, "file")) to remove" : nil,
                  lists.count > 0 ? plural(lists.count, "playlist") : nil].compactMap { $0 }
         return t.isEmpty ? "Nothing waiting to sync" : t.formatted(.list(type: .and)) + " waiting to sync"
+    }
+    /// The same in a few words, for the bar at the bottom.
+    var brief: String {
+        let n = new + changed + leaving
+        let t = [n > 0 ? plural(n, "song") : nil, lists.count > 0 ? plural(lists.count, "playlist") : nil].compactMap { $0 }
+        return t.isEmpty ? "Nothing waiting to sync" : t.joined(separator: " and ") + " to sync"
     }
 }
 
@@ -214,7 +221,8 @@ final class SyncStore {
         guard let e = await ask("log", library, chosen.map { ["id": id, "settings": $0] } ?? ["id": id, "fit": (Daps.shared.owner(id) ?? dap).fit]), let seen = (e["seen"] as? NSNumber)?.doubleValue, seen > 0 else { return nil }
         let i = { (k: String) in e[k] as? Int ?? 0 }
         return SyncLog(seen: Date(timeIntervalSince1970: seen), songs: i("songs"), new: i("new"), changed: i("changed"), leaving: i("leaving"),
-                       states: e["states"] as? [String: String] ?? [:], lists: e["lists"] as? [String] ?? [], others: e["others"] as? [[String]] ?? [], synced: e["synced"] as? [String: String] ?? [:])
+                       states: e["states"] as? [String: String] ?? [:], lists: e["lists"] as? [String] ?? [], others: e["others"] as? [[String]] ?? [], synced: e["synced"] as? [String: String] ?? [:],
+                       why: e["why"] as? [String: String] ?? [:], stuck: Set(e["stuck"] as? [String] ?? []))
     }
 
     func forget() {
@@ -686,10 +694,10 @@ struct SyncPage: View {
     }
 
     enum Mark {
-        case on, part(String), off(String)
-        var text: String { switch self { case .on: "On your DAP"; case .part(let t), .off(let t): t } }
-        var icon: String { switch self { case .on: "checkmark.circle"; case .part: "arrow.triangle.2.circlepath"; case .off: "minus.circle" } }
-        var color: Color { switch self { case .on: .mint2; case .part: .amber; case .off: .quiet } }
+        case on, stuck, part(String), off(String)
+        var text: String { switch self { case .on: "On your DAP"; case .stuck: "Can't sync"; case .part(let t), .off(let t): t } }
+        var icon: String { switch self { case .on: "checkmark.circle"; case .stuck: "exclamationmark.triangle"; case .part: "arrow.triangle.2.circlepath"; case .off: "minus.circle" } }
+        var color: Color { switch self { case .on: .mint2; case .stuck: .coral; case .part: .amber; case .off: .quiet } }
     }
 
     /// Two lines on the left, and how it stands on the right.
@@ -826,7 +834,7 @@ struct SyncPage: View {
     }
     func state(_ l: SavedList) -> String { s.log?.synced[l.name] ?? "off" }
     /// Those a sync would bring up to date. One that was left out, such as for a playlist of the card's own, doesn't keep asking.
-    var due: [SavedList] { mine.filter { l in state(l) != "on" && (!s.playlists || s.log?.lists.contains(l.name) != false) } }
+    var due: [SavedList] { mine.filter { l in state(l) != "on" && s.log?.stuck.contains(l.name) != true && (!s.playlists || s.log?.lists.contains(l.name) != false) } }
 
     @ViewBuilder var playlists: some View {
         let all = mine, q = store.search.trimmingCharacters(in: .whitespaces)
@@ -839,11 +847,11 @@ struct SyncPage: View {
                 Divider()
                 List {
                     ForEach(shown) { l in
-                        let state = state(l)
+                        let state = state(l), stuck = s.log?.stuck.contains(l.name) == true, can = state != "on" && !stuck
                         HStack(spacing: 12) {
                             Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
-                            entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library"), s.log == nil ? nil : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"))
-                            Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(state == "on" ? 0 : 1).accessibilityHidden(state == "on").allowsHitTesting(state != "on")
+                            entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"))
+                            Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
                         }
                     }
                     if shown.isEmpty { Text(!q.isEmpty ? "Nothing here matches your search" : showLists == "on" ? "None of your playlists are up to date on your DAP" : showLists == "changed" ? "Nothing changed since the last sync" : "All your playlists have been synced").foregroundStyle(.quiet) }
@@ -946,7 +954,7 @@ struct SyncPage: View {
                 Button("Resume") { store.filter = .sync; Task { await s.resume(store.library, lists) } }.buttonStyle(WarmButton()).disabled(store.phase == .working)
             } else if store.filter == .dapMusic {
                 let l = s.log, n = l.map { $0.new + $0.changed + $0.leaving } ?? 0, only = l.map { $0.leaving + $0.lists.count == 0 } ?? false  // a check covers playlists and removing too
-                review(n > 0 ? plural(n, "song") + (l?.lists.isEmpty == false ? " and \(plural(l!.lists.count, "playlist"))" : "") + " to sync" : l?.text ?? s.card?.name ?? "No card for this DAP yet", n > 0 && only ? "Review and Sync \(plural(n, "Song"))" : "Review and Sync", ready) {
+                review(l?.brief ?? s.card?.name ?? "No card for this DAP yet", n > 0 && only ? "Review and Sync \(plural(n, "Song"))" : "Review and Sync", ready) {
                     guard let f = firmware else { return }
                     store.filter = .sync; Task { await s.check(store.library, f.id) }
                 }
@@ -956,7 +964,7 @@ struct SyncPage: View {
                        !l.isEmpty && firmware?.works == true && s.card?.connected == true && store.phase != .working) { sendToPlayer(l, store, lists, s) }
             } else {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.text ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16)).lineLimit(1).minimumScaleFactor(0.75)
+                    Text(s.plan.map { !$0.fits ? "Not enough room on the card" : $0.work ? "\(size($0.bytes)) to copy" : "The card is up to date" } ?? s.log?.brief ?? s.card?.name ?? "No card for this DAP yet").font(.ui(size: 16)).lineLimit(1).minimumScaleFactor(0.75)
                     Text(s.card?.connected == false ? "Connect \(store.dap.name) to sync" : "For \(store.dap.name)").font(.ui(size: 14)).foregroundStyle(.quiet)
                 }
                 Spacer()
