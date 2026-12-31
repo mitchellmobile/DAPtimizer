@@ -54,7 +54,7 @@ public class AlbumPage : UserControl
         var by = Settings.Now.SortByArtist; var n = s.Visible.Length;
         var words = page == Page.Skipped ? s.Skipped.Length == 0 ? "" : "These were left as they are." : Say.Plural(n, "album") + (s.Search.Trim() == "" ? "" : " found");
         var line = Wide(Text(words, color: Soft), page == Page.Skipped ? null : Text("Sort by", color: Soft), page == Page.Skipped ? null : Segments([("Album title", !by, () => Sort(false)), ("Artist name", by, () => Sort(true))]));
-        line.MinHeight = 34;
+        line.MinHeight = 34; line.SizeChanged += (_, e) => line.Children[0].IsVisible = page == Page.Skipped || e.NewSize.Width >= 340;  // sorting comes first in a small window
         return new Border { Padding = new(24, 16, 24, 12), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Col(12, Tiles([.. l]), line) };
     }
 

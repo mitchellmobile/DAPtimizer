@@ -562,16 +562,19 @@ struct HealthTiles: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             ViewThatFits(in: .horizontal) { rows(5); if !store.attention.isEmpty { rows(3) }; rows(2) }
-            HStack(spacing: 10) {
-                Text(summary).foregroundStyle(.quiet).lineLimit(1)
-                Spacer(minLength: 0)
-                if store.filter != .skipped {
-                    Text("Sort by").foregroundStyle(.quiet).fixedSize().accessibilityHidden(true)
-                    Picker("Sort by", selection: $store.byArtist) { Text("Album title").tag(false); Text("Artist name").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                }
+            ViewThatFits(in: .horizontal) {  // sorting comes first in a small window
+                HStack(spacing: 10) { Text(summary).foregroundStyle(.quiet).fixedSize(); Spacer(minLength: 0); sorting }
+                HStack(spacing: 10) { Spacer(minLength: 0); sorting }
             }.frame(minHeight: 26)
         }
         .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
+    }
+
+    @ViewBuilder private var sorting: some View {
+        if store.filter != .skipped {
+            Text("Sort by").foregroundStyle(.quiet).fixedSize().accessibilityHidden(true)
+            Picker("Sort by", selection: $store.byArtist) { Text("Album title").tag(false); Text("Artist name").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
     }
 
     var summary: String {
