@@ -48,7 +48,7 @@ The Shanling settings other than the Q2's come from specifications, manuals and 
 - **Gather music:** copies songs scattered over several folders and drives into one.
 - **Undo** for optimizing runs.
 
-[How to use](How%20to%20use.md) explains every feature.
+[How to use](How%20to%20use.md) explains every feature. The [changelog](CHANGELOG.md) lists what changed in each version.
 
 ## Status
 
