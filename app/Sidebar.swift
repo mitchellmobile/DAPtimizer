@@ -145,7 +145,7 @@ struct PlayerCard: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(store.player?.name ?? "").font(.ui(size: 17))
                             Text(store.player?.note ?? "").fixedSize(horizontal: false, vertical: true)
-                        }.font(.ui(size: 15)).foregroundStyle(Color.plain).padding(16).frame(width: 270, alignment: .leading)
+                        }.font(.ui(size: 15)).foregroundStyle(Color.plain).padding(16).frame(width: 270, alignment: .leading).background(Color.raised)
                     }
             }
             DapMenu(store: store).disabled(cards.copying || store.phase == .working).spot("player")

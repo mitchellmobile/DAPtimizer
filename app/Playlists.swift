@@ -230,7 +230,7 @@ struct PickList: View {
                 .controlSize(.small).fixedSize().accessibilityLabel("\(title): \(label)")
                 .popover(isPresented: $open, arrowEdge: .trailing) {
                     VStack(spacing: 8) {
-                        TextField("Find", text: $find).textFieldStyle(.roundedBorder)
+                        TextField("Find", text: $find).textFieldStyle(.roundedBorder).onSubmit { open = false }
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 2) {
                                 ForEach(items.filter { find.isEmpty || $0.0.localizedStandardContains(find) }, id: \.0) { name, n in
@@ -245,7 +245,7 @@ struct PickList: View {
                             Spacer()
                             Button("OK") { open = false }.keyboardShortcut(.defaultAction)  // what was ticked already counts
                         }
-                    }.padding(12).frame(width: 270)
+                    }.foregroundStyle(Color.plain).padding(12).frame(width: 270).background(Color.raised)  // the system's own can be dark in a light theme
                 }
         }
     }
