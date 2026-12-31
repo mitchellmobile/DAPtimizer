@@ -485,7 +485,7 @@ struct SyncPage: View {
 
     var firmwares: [PlaylistFormat] { store.player?.playlists ?? [] }
     var firmware: PlaylistFormat? { store.format }
-    var ready: Bool { s.card?.connected == true && s.busy == nil && store.phase != .working && (s.everything || !s.picks.isEmpty) }
+    var ready: Bool { s.card?.connected == true && !s.working && store.phase != .working && (s.everything || !s.picks.isEmpty) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -606,7 +606,7 @@ struct SyncPage: View {
                     }.labelsHidden().frame(maxWidth: 170, alignment: .trailing)
                 }
                 row("Format", s.card?.locked == true ? "The card is read-only" : "Erases everything on the card") {
-                    Button("Format Card…") { Task { await s.askToErase(store.library) } }.controlSize(.small).disabled(s.card?.connected != true || s.card?.locked == true || s.busy != nil || store.phase == .working)
+                    Button("Format Card…") { Task { await s.askToErase(store.library) } }.controlSize(.small).disabled(s.card?.connected != true || s.card?.locked == true || s.working || store.phase == .working)
                 }
             }
             row("Firmware", "Decides where playlists go") {
@@ -636,7 +636,7 @@ struct SyncPage: View {
             }.disabled(s.card == nil)
             if s.card != nil && (s.bring || s.card?.seen ?? 0 > 0) {
                 HStack {
-                    if s.bring { Button("Find New Music") { Task { await s.look(store.library) } }.disabled(s.card?.connected != true || s.busy != nil || store.phase == .working) }
+                    if s.bring { Button("Find New Music") { Task { await s.look(store.library) } }.disabled(s.card?.connected != true || s.working || store.phase == .working) }
                     if s.card?.seen ?? 0 > 0 { Button("Forget This Player") { s.forget() }.help("Deletes the log and choices kept on this Mac. Nothing on the player changes.") }
                 }.controlSize(.small)
             }
@@ -920,7 +920,7 @@ struct SyncPage: View {
                                 .labelsHidden().toggleStyle(Tick()).disabled(stuck || s.working).accessibilityLabel(l.name)
                             Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
                             entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"), lines: 2)
-                            Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
+                            Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.working).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
                         }
                     }
                     if shown.isEmpty { Text(!q.isEmpty ? "Nothing here matches your search" : showLists == "on" ? "None of your playlists are up to date on your DAP" : showLists == "changed" ? "Nothing changed since the last sync" : "All your playlists have been synced").foregroundStyle(.quiet) }
@@ -1027,7 +1027,7 @@ struct SyncPage: View {
 
     var bar: some View {
         HStack(spacing: 16) {
-            if let b = s.busy {
+            if s.working, let b = s.busy {
                 VStack(alignment: .leading, spacing: 7) {
                     Text(s.stopping ? "Stopping" : b).font(.ui(size: 15)).lineLimit(1).monospacedDigit()
                     Meter(value: s.progress ?? 0.02)
