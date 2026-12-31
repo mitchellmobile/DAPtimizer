@@ -1203,6 +1203,41 @@ def playlists_need_an_import_on_the_q2():
 
 
 @test
+def formatting_a_card():
+    for kind in ("exfat", "fat32"):
+        w = World()
+        w.card = image(kind)
+        flac(w.lib / "Ann/Album/01.flac", "Mine", "Ann")
+        w.sync()
+        own = w.card / "Own/Album/01.flac"
+        own.parent.mkdir(parents=True)
+        flac(own, "Only here", "Bob")
+        (w.card / "notes.txt").write_text("hello")
+        card = w.run("sync.py", "cards")["cards"]["cards"][0]
+        w.run("sync.py", "choose", req={"id": card["id"], "settings": {"picks": ["Ann\x01Album"], "firmware": "q2-pod"}})
+        ask = {"card": card["path"], "id": card["id"]}
+        files = lambda: sorted(p.name for p in w.card.rglob("*") if p.is_file() and p.name[0] != "." and "." not in str(p.relative_to(w.card))[:1])
+        before = files()
+        r = w.run("sync.py", "contents", req=ask)["contents"]
+        check(f"{kind}: it says what would be lost", (r["songs"], r["only"], r["unread"]) == (2, 1, 0) and r["files"] >= 1 and files() == before, r)
+        e = w.run("sync.py", "erase", req={**ask, "id": "another", "mark": r["mark"]})
+        check(f"{kind}: another card is never erased", "erased" not in e and "nothing was erased" in e["error"]["text"] and files() == before, e)
+        (w.card / "new.txt").write_text("just added")
+        e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
+        check(f"{kind}: nothing is erased when files changed since", "erased" not in e and "changed since" in e["error"]["text"] and (w.card / "new.txt").exists() and own.exists(), e)
+        r = w.run("sync.py", "contents", req=ask)["contents"]
+        e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
+        check(f"{kind}: formatting empties it", e.get("erased", {}).get("path") == str(w.card) and files() == [], e)
+        now = w.run("sync.py", "cards")["cards"]["cards"]
+        check(f"{kind}: it keeps its format, name and settings", len(now) == 1 and (now[0]["fs"], now[0]["name"], now[0]["id"]) == (card["fs"], card["name"], e["erased"]["id"]) and now[0]["settings"]["picks"] == ["Ann\x01Album"] and not now[0]["seen"], now)
+        check(f"{kind}: the library isn't changed", (w.lib / "Ann/Album/01.flac").exists())
+        s = w.sync()["synced"]
+        check(f"{kind}: and it can be synced again", s["new"] == 1 and not s["problems"], s)
+        e = w.run("sync.py", "contents", req={"card": str(w.lib), "id": card["id"]})
+        check(f"{kind}: a folder or another drive is refused", "contents" not in e and "nothing was erased" in e["error"]["text"], e)
+
+
+@test
 def playlists_bring_all_their_songs():
     w = World()
     w.card = image("exfat")

@@ -4,7 +4,7 @@ An app that gets a music library ready for Shanling players that don't run Andro
 
 **To use it:** open DAPtimizer, choose your music folder, set up your DAP (your portable player), then optimize one album, several (hold Command) or all of them. For one album, click **Apply to This Album**. For more, click **Review Changes**: it lists what will change in each album, and nothing happens until you click **Apply**. If you use Swinsian, quit it first.
 
-The music folder can be on the Mac or an external drive. Optimizing only works on your library, never on a player or its card. Only **Sync** writes music to a card, and it can also bring music from a player into your library if you turn that on.
+The music folder can be on the Mac or an external drive. Optimizing only works on your library, never on a player or its card. Only **Sync** writes music to a card, and only **Format Card** erases one. Sync can also bring music from a player into your library if you turn that on.
 
 **The first time on another Mac:** the app isn't signed with an Apple developer account, so macOS blocks it. Try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway.
 
@@ -302,6 +302,14 @@ Two pages under **Sync DAP** show how your player compares to your library, plug
 **Review and Sync** at the bottom shows what would be copied before anything is. In **DAP playlists**, it takes the playlists that aren't up to date with their songs, and leaves the rest of the player alone. To copy just one, click **Sync** beside it.
 
 The lists are what the app saw last time, so changes made by something else show up at the next check. Both pages need **Track what's synced**.
+
+### Format a card
+
+To erase a card and start fresh, connect it, open **Sync DAP**, and click **Format Card…** under **Card and firmware**. Before anything is erased, the app tells you how many songs and other files are on the card, and how many of those songs aren't in your library. To keep those songs, cancel and use **Bring music in from this player** first.
+
+**Formatting erases everything on the card and can't be undone.** Your library isn't changed. The card keeps its format, exFAT or FAT32, and the app still knows which DAP it belongs to and how you sync it. On Windows, the Format window of Windows opens, and you click **Start** there. On a player that shows up as a drive, the player's own files on that drive are erased too.
+
+The app only formats memory cards and other removable drives, never the drive your library is on.
 
 ### Three switches for each player
 

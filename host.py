@@ -111,6 +111,24 @@ if not WINDOWS:
                 "fs": d.get("FilesystemType"), "image": bus == "Disk Image", "card": bool(bus == "Secure Digital" or (d.get("RemovableMedia") and bus != "Disk Image")),
                 "writable": d.get("WritableVolume", True)}
 
+    def erase(path, fs, name):
+        """Formats the drive with this top folder, and only that part of the disk. Returns its new top folder, or raises an OSError that says why not."""
+        dev = plistlib.loads(subprocess.run(["/usr/sbin/diskutil", "info", "-plist", str(path)], capture_output=True).stdout).get("DeviceNode", "")
+        if not re.fullmatch(r"/dev/disk\d+(s\d+)?", dev):
+            raise OSError("macOS couldn't find the card.")
+        r = subprocess.run(["/usr/sbin/diskutil", "eraseVolume", {"exfat": "ExFAT", "msdos": "MS-DOS FAT32"}[fs], name, dev], capture_output=True, text=True)
+        if r.returncode:
+            raise OSError((r.stderr.strip() or r.stdout.strip()).splitlines()[-1:][0] if (r.stderr + r.stdout).strip() else "macOS didn't say why.")
+        for _ in range(100):  # it's connected again a moment later
+            try:
+                top = plistlib.loads(subprocess.run(["/usr/sbin/diskutil", "info", "-plist", dev], capture_output=True).stdout).get("MountPoint")
+            except Exception:
+                top = None
+            if top and os.path.ismount(top):
+                return Path(top)
+            time.sleep(.2)
+        raise OSError("It was erased, but it didn't connect again. Unplug it and connect it again.")
+
     def space(path):
         """(free, total, block size) in bytes."""
         st = os.statvfs(path)
@@ -311,6 +329,21 @@ else:
                 "fs": {"exfat": "exfat", "fat32": "msdos", "fat": "msdos"}.get(fs.value.lower(), fs.value.lower()), "image": image,
                 "card": not image and (bus in (BUS_SD, BUS_MMC) or removable or _GetDriveType(top) == REMOVABLE), "writable": not flags.value & 0x80000}
 
+    def erase(path, fs, name):
+        """Opens the Format window of Windows for this drive, which needs no administrator for a memory card and asks once more itself."""
+        top = _top(path)
+        u, s = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32")
+        u.GetForegroundWindow.restype, u.GetForegroundWindow.argtypes = w.HWND, ()
+        s.SHFormatDrive.restype, s.SHFormatDrive.argtypes = w.DWORD, (w.HWND, w.UINT, w.UINT, w.UINT)
+        said = s.SHFormatDrive(u.GetForegroundWindow(), ord(top[0].upper()) - 65, 0xFFFF, 1)  # the usual size, and quick
+        if said >= 0xFFFFFFFD:  # an error, closed without formatting, or a drive that can't be formatted
+            raise OSError("Windows didn't format it." if said != 0xFFFFFFFE else "The Format window was closed.")
+        for _ in range(100):
+            if mounted(top):
+                return Path(top)
+            time.sleep(.2)
+        raise OSError("It was formatted, but it didn't connect again. Unplug it and connect it again.")
+
     def space(path):
         use, sectors, size, a, b = shutil.disk_usage(path), w.DWORD(), w.DWORD(), w.DWORD(), w.DWORD()
         ok = _GetDiskFreeSpace(_top(path), ctypes.byref(sectors), ctypes.byref(size), ctypes.byref(a), ctypes.byref(b))
@@ -419,6 +452,36 @@ if LINUX:
         label = _name("by-label", dev) or Path(path).name
         return {"id": _name("by-uuid", dev) or f"{label}-{total}", "name": label, "fs": {"vfat": "msdos"}.get(fs, fs), "image": image,
                 "card": not image and (_read(disk / "removable") == "1" or _read(disk / "device/type") == "SD"), "writable": "ro" not in options}
+
+    def erase(path, fs, name):
+        """Formats the drive with this top folder, and only that part of the disk, the way the file manager does. Returns its new top folder."""
+        dev = _mounted_drives().get(str(path), ("",))[0]
+        if not dev.startswith("/dev/"):
+            raise OSError("The system couldn't find the card.")
+        dev = os.path.realpath(dev)
+        def ask(*args):
+            try:
+                r = subprocess.run(args, capture_output=True, text=True)
+            except FileNotFoundError:
+                raise OSError(f"{args[0]} is needed for this, and it isn't installed.")
+            if r.returncode:
+                raise OSError((r.stderr.strip() or "The system didn't say why.").splitlines()[-1])
+        ask("udisksctl", "unmount", "-b", dev)
+        node = "".join(c if c.isascii() and c.isalnum() else f"_{ord(c):02x}" for c in os.path.basename(dev))
+        try:
+            ask("gdbus", "call", "--system", "--timeout", "900", "--dest", "org.freedesktop.UDisks2", "--object-path", f"/org/freedesktop/UDisks2/block_devices/{node}",
+                "--method", "org.freedesktop.UDisks2.Block.Format", {"exfat": "exfat", "msdos": "vfat"}[fs], f"{{'label': <'{name}'>, 'update-partition-type': <true>}}")
+        except OSError:
+            subprocess.run(["udisksctl", "mount", "-b", dev], capture_output=True)  # nothing was erased if it couldn't start
+            raise
+        for i in range(50):
+            top = next((t for t, (d, *_) in _mounted_drives().items() if os.path.realpath(d) == dev), None)
+            if top:
+                return Path(top)
+            if i % 10 == 5:  # the file manager often does this by itself
+                subprocess.run(["udisksctl", "mount", "-b", dev], capture_output=True)
+            time.sleep(.2)
+        raise OSError("It was erased, but it didn't connect again. Unplug it and connect it again.")
 
     def too_broad(p):
         s = str(p)

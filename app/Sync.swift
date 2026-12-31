@@ -58,6 +58,8 @@ struct Found {
     let albums: [Album], have, unreadable: Int, free: Int64
 }
 
+/// What's on a card that the person may want to format.
+struct Wipe { let id, name, path, fs, mark: String; let total, used: Int64; let songs, files, only, unread: Int }
 struct Brought { let new: Int; let problems: [String]; let stopped: Bool }
 
 @MainActor @Observable
@@ -87,6 +89,9 @@ final class SyncStore {
     var done: SyncDone?
     var busy: String?
     var copying = false
+    var erasing = false
+    var wipe: Wipe?      // waiting for the person to agree
+    var wiped: String?   // the card that was just formatted
     var stopping = false
     var progress: Double?
     var error: String?
@@ -400,6 +405,38 @@ final class SyncStore {
         brought = result
     }
 
+    /// Looks at what formatting the card would erase, and then asks. Only reads the card.
+    func askToErase(_ library: String?) async {
+        guard let library, let card, card.connected, busy == nil, let file = list(["card": card.path, "id": card.id]) else { return }
+        var got: Wipe?
+        await run("contents", "Looking at the card", library, file) { e in
+            guard e["type"] as? String == "contents", let id = e["id"] as? String, let mark = e["mark"] as? String else { return }
+            let i = { (k: String) in e[k] as? Int ?? 0 }
+            got = Wipe(id: id, name: e["name"] as? String ?? "", path: card.path, fs: e["fs"] as? String ?? "", mark: mark, total: (e["total"] as? NSNumber)?.int64Value ?? 0, used: (e["used"] as? NSNumber)?.int64Value ?? 0, songs: i("songs"), files: i("files"), only: i("only"), unread: i("unread"))
+        }
+        if let got { wipe = got }
+    }
+
+    /// Formats the card after the person agreed. It keeps its DAP and settings.
+    func erase(_ library: String?, _ w: Wipe) async {
+        guard let library, busy == nil, let file = list(["card": w.path, "id": w.id, "mark": w.mark]) else { return }
+        saving?.cancel()
+        copying = true; erasing = true
+        var name: String?
+        await run("erase", "Formatting \(w.name)", library, file) { e in
+            guard e["type"] as? String == "erased", let id = e["id"] as? String else { return }
+            name = e["name"] as? String ?? w.name
+            Daps.shared.noted(w.id, as: id)   // it has a new ID now, and is still this DAP's
+            self.announced.insert(id); self.here.insert(id)   // so an automatic sync waits for the next connection
+        }
+        copying = false; erasing = false
+        if let onFinish { onFinish(); return }
+        plan = nil; found = nil; log = nil
+        await findCards(library)
+        await note()
+        wiped = name
+    }
+
     func stop() { stopping = true; try? stdin?.write(contentsOf: Data("stop\n".utf8)) }
 
     func eject() {
@@ -472,10 +509,22 @@ struct SyncPage: View {
             Text("\(plural(s.brought?.new ?? 0, "song")) added to \(store.libraryName)." + ((s.brought?.new ?? 0) > 0 ? " Optimize the new albums before you sync them." : "")
                  + ((s.brought?.problems.isEmpty ?? true) ? "" : "\n\n" + s.brought!.problems.prefix(6).joined(separator: "\n")))
         }
+        .alert("Erase \(s.wipe?.name ?? "the card")?", isPresented: Binding(get: { s.wipe != nil }, set: { if !$0 { s.wipe = nil } }), presenting: s.wipe) { w in
+            Button("Erase Card", role: .destructive) { Task { await s.erase(store.library, w) } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text(warning($0)) }
+        .alert("\(s.wiped ?? "The card") is formatted", isPresented: Binding(get: { s.wiped != nil }, set: { if !$0 { s.wiped = nil } })) { Button("OK") {} } message: { Text("It's empty now, and still belongs to \(s.dap.name). To copy your music, click Check the Card.") }
         .alert("Something went wrong", isPresented: Binding(get: { s.error != nil }, set: { if !$0 { s.error = nil } })) { Button("OK") {} } message: { Text(s.error ?? "") }
     }
 
     func start() { if let f = firmware { Task { await s.sync(store.library, f.id) } } }
+
+    func warning(_ w: Wipe) -> String {
+        var t = w.songs + w.files == 0 ? "The card looks empty. Formatting erases anything that's still on it." : "Everything on it is erased: \([w.songs > 0 ? plural(w.songs, "song") : nil, w.files > 0 ? plural(w.files, w.songs > 0 ? "other file" : "file") : nil].compactMap { $0 }.joined(separator: " and ")), \(size(w.used)) in all."
+        if w.only > 0 { t += "\n\n\(plural(w.only, "song")) \(w.only == 1 ? "isn't" : "aren't") in your library, so you'd lose \(w.only == 1 ? "it" : "them"). To keep \(w.only == 1 ? "it" : "them"), cancel, and then use Bring music in from this player." }
+        if w.unread > 0 { t += "\n\n\(plural(w.unread, "song")) couldn't be read, so the app can't tell if you have \(w.unread == 1 ? "it" : "them")." }
+        return t + "\n\nThe \(size(w.total)) card stays \(w.fs == "exfat" ? "exFAT" : "FAT32"). Your library isn't changed. This can't be undone."
+    }
 
     var summary: String {
         guard let d = s.done else { return "" }
@@ -489,7 +538,8 @@ struct SyncPage: View {
     // MARK: Sync DAP
 
     @ViewBuilder var main: some View {
-        if s.copying, s.plan == nil, s.found == nil {
+        if s.erasing { ContentUnavailableView("Formatting the card", systemImage: "sdcard", description: Text("Keep it connected until this is done.")) }
+        else if s.copying, s.plan == nil, s.found == nil {
             ContentUnavailableView("Syncing \(store.dap.name)", systemImage: "arrow.triangle.2.circlepath", description: Text("Adding new songs and updating the ones the app copied. Keep the player connected."))
         }
         else if let f = s.found { bringing(f) }
@@ -541,6 +591,9 @@ struct SyncPage: View {
                         if s.card == nil { Text("Choose a card").tag(String?.none) }
                         ForEach(s.usable) { Text($0.name + ($0.connected ? store.daps.owner($0.id) == nil ? " (new)" : "" : s.usable.count > 1 ? " (not connected)" : "")).tag(Optional($0.id)) }  // the line beside it says so too
                     }.labelsHidden().frame(maxWidth: 170, alignment: .trailing)
+                }
+                row("Format", s.card?.locked == true ? "The card is read-only" : "Erases everything on the card") {
+                    Button("Format Card…") { Task { await s.askToErase(store.library) } }.controlSize(.small).disabled(s.card?.connected != true || s.card?.locked == true || s.busy != nil || store.phase == .working)
                 }
             }
             row("Firmware", "Decides where playlists go") {
@@ -936,7 +989,7 @@ struct SyncPage: View {
                     Text(s.stopping ? "Stopping" : b).font(.ui(size: 15)).lineLimit(1).monospacedDigit()
                     Meter(value: s.progress ?? 0.02)
                 }
-                Button("Stop") { s.stop() }.disabled(s.stopping).controlSize(.large)
+                if !s.erasing { Button("Stop") { s.stop() }.disabled(s.stopping).controlSize(.large) }
             } else if store.filter == .sync, let f = s.found {
                 let picked = f.albums.filter { s.wanted.contains($0.id) }, n = picked.reduce(0) { $0 + $1.paths.count }
                 VStack(alignment: .leading, spacing: 2) {

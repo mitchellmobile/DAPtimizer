@@ -50,6 +50,9 @@ public class SyncPage : UserControl
                 ? Set_("Card", $"Connect {Daps.Now.Name} or its memory card. It has to be formatted as exFAT or FAT32.", Button("Look Again", S.Watch, "small").If(S.Busy == null))
                 : Set_("Card", S.Card is { } c ? $"{Say.Size(c.Free)} free of {Say.Size(c.Total)}{(c.Connected ? "" : " when last connected")}{(c.Locked ? ". The card is read-only." : "")}" : "Choose the one to sync to",
                     Choose("Card", S.Usable, c => c.Id == S.CardId, c => { if (Daps.Owner(c.Id) == null) S.Claim(c, Daps.Now.Id); else S.Open(c); }).Wid(170))),
+            new Part(() => (S.Usable.Length == 0, S.Card, S.Busy == null, App.Store.Phase == Phase.Working), () => S.Usable.Length == 0 ? null
+                : Set_("Format", S.Card?.Locked == true ? "The card is read-only" : "Erases everything on the card",
+                    Button("Format Card…", () => _ = S.Format(), "small").If(S.Card is { Connected: true, Locked: false } && S.Busy == null && App.Store.Phase != Phase.Working))),
             new Part(() => (Daps.Now, S.Layout, App.Store.Name), () => Col(14,
                 Set_("Firmware", "Decides where playlists go", Choose("Firmware", App.Store.Player.Playlists, f => f.Id == App.Format?.Id, f => App.ChooseFormat(f.Id))),
                 Set_("Folders", S.Layout == "clean" ? "Music, Artist, Album, 01 Title" : S.Layout == "same" ? $"The folders you have in {App.Store.Name}" : "Matches the card if it already has your music",
@@ -80,6 +83,7 @@ public class SyncPage : UserControl
     {
         if (App.Store.Filter.Page == Page.DapMusic) return Music();
         if (App.Store.Filter.Page == Page.DapLists) return Playlists();
+        if (S.Erasing) return Message("sync", "Formatting the card", "Keep it connected until this is done.");
         if (S.Copying && S.Plan == null && S.Found == null) return Message("sync", $"Syncing {Daps.Now.Name}", "Adding new songs and updating the ones the app copied. Keep the player connected.");
         if (S.Found is { } f) { rows.Show(Bringing(f)); return rows.Loose(); }
         if (S.Plan is { } p) { rows.Show(Preview(p)); return rows.Loose(); }
@@ -273,7 +277,7 @@ public class SyncPage : UserControl
     // ---------- the bar ----------
     Control Bottom()
     {
-        if (S.Busy != null) return Busy(() => S.Stopping ? "Stopping" : S.Busy ?? "", () => S.Progress, Button("Stop", S.Stop).If(!S.Stopping));
+        if (S.Busy != null) return Busy(() => S.Stopping ? "Stopping" : S.Busy ?? "", () => S.Progress, S.Erasing ? null : Button("Stop", S.Stop).If(!S.Stopping));
         if (App.Store.Filter == Filter.Sync && S.Found is { } f)
         {
             FoundAlbum[] picked = [.. f.Albums.Where(a => S.Wanted.Contains(a.Id))]; var n = picked.Sum(a => a.Paths.Length);

@@ -48,6 +48,7 @@ async Task Main_()
     w.Begin(); await Task.Delay(500);
     var short_ = args.Length > 1 && args[1] == "sync"; if (short_) { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await SyncPart(); return; }
     if (args.Length > 1 && args[1] == "fixes") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FixesPart(); return; }
+    if (args.Length > 1 && args[1] == "format") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FormatPart(args[2]); return; }
     if (args.Length > 1 && args[1] == "daps") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DapsPart(args[2], args[3]); return; }
     if (args.Length > 1 && args[1] == "details") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DetailsPart(); return; }
     if (args.Length > 1 && args[1] == "firmware") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FirmwarePart(args[2]); return; }
@@ -184,6 +185,18 @@ async Task DetailsPart()
     Ok(Says("1 song Shanling Q2 can't play") && Says("1 song may not play"), "songs the player can't play stand out"); await Click(All().OfType<Button>().FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == "Show"), "Show"); await Task.Delay(300); Ok(Says("doesn't play AIFF"), "with the reason"); await Shot("format check");
 }
 /// Named DAPs, with two pretend cards that take turns being connected.
+async Task FormatPart(string top)
+{
+    var C = App.Cards; bool Says(string t) => All().OfType<TextBlock>().Any(x => x.Text?.Contains(t) == true); var note = Path.Combine(top, "notes.txt"); var file = Path.Combine(top, "DAPtimizer.txt");
+    App.Store.Filter = Filter.Sync; await Task.Delay(400); Ok(Find("Format Card…") == null, "without a card there's nothing to format");
+    Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_CARD", top); await Wait(() => C.Busy == null, "the last look"); _ = C.Watch(); await Wait(() => Says("Which DAP is"), "whose card it is"); await Press("Shanling Q2"); await Wait(() => C.Busy == null && File.Exists(file), "the card file");
+    File.WriteAllText(note, "hello"); await Shot("format row"); await Press("Format Card…"); await Wait(() => Find("Erase Card") != null, "the question"); await Shot("format question"); Ok(Says("1 file") && Says("can't be undone"), "it says what's on the card");
+    await Press("Cancel"); await Task.Delay(500); Ok(File.Exists(note) && C.Busy == null, "Cancel leaves the card alone");
+    await Press("Format Card…"); await Wait(() => Find("Erase Card") != null, "the question"); await Press("Erase Card"); await Wait(() => Says("is formatted"), "formatting"); await Shot("formatted"); Ok(!File.Exists(note), "Erase Card empties it");
+    await Press("OK"); Ok(C.Card is { Connected: true } c && Daps.Now.Cards.SequenceEqual([c.Id]) && File.Exists(file) && !Says("Which DAP is"), "and it's still the same DAP's, without asking again");
+    foreach (var look in new[] { "light", "material", "retro", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("format row " + look); }
+}
+
 async Task DapsPart(string one, string two)
 {
     var C = App.Cards; bool Says(string t) => All().OfType<TextBlock>().Any(x => x.Text?.Contains(t) == true); string Needs() => string.Join(' ', Daps.Options(Daps.List));

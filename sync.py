@@ -140,6 +140,68 @@ def adopt(card, me):
             f.replace(q.CACHE / f"{n}-{me}.json")
 
 
+# ---------- formatting a card ----------
+def erasable(library, req):
+    """The card to format, if it's the one that was asked for and a memory card or a player. Any other drive is refused, whatever is on it."""
+    card = read_card(req["card"], library) if host.mounted(req["card"]) else None
+    if not card or card["id"] != req["id"]:
+        raise q.Halt("That card isn't connected any more, so nothing was erased.")
+    if card["locked"]:
+        raise q.Halt("The card is read-only. If it has a small lock switch, slide it off.")
+    top = Path(card["path"])
+    if os.environ.get("DAPTIMIZER_TEST_CARD") != str(top) and not (host.drive(top) or {}).get("card"):
+        raise q.Halt(f"{card['name']} isn't a memory card or another removable drive, so DAPtimizer won't format it. Nothing was erased.")
+    if any(mount_of(p) == top for p in (library, Path(__file__).parent, CARDS.parent, q.CACHE) if p.exists()):
+        raise q.Halt(f"DAPtimizer or its own files are on {card['name']}, so it can't be formatted. Nothing was erased.")
+    return card
+
+
+def on_card(card):
+    """Every file on the card, and a mark that changes when any of them does."""
+    there = contents(Path(card["path"]))
+    return there, q.sha(json.dumps(sorted(there.values())).encode())
+
+
+def before_erasing(library, req):
+    """What would be lost: only reads the card."""
+    card = erasable(library, req)
+    q.progress("Looking at the card")
+    there, mark = on_card(card)
+    songs, files = pl.index(library), memory(card)["files"]
+    have = {s["path"] for s in songs}
+    known = {fold(r) for r, v in files.items() if len(v) > 3 and v[3] in have and fold(r) in there and there[fold(r)][1] == v[0]}
+    music, mine = {k for k in there if is_song(k)}, owned(songs)
+    tags = read_there(Path(card["path"]), card, there, known, False)
+    q.emit(type="contents", id=card["id"], name=card["name"], fs=card["fs"], total=card["total"], used=card["total"] - card["free"], songs=len(music), files=len(there) - len(music),
+           only=sum(not mine(t) for t in tags.values()), unread=len(music) - len(tags) - len(known & music), mark=mark)
+
+
+def erase(library, req):
+    """Formats a card as what it is now. Everything on it is lost, so it has to be the same card with the same files as when the person agreed."""
+    q.only_one()
+    card = erasable(library, req)
+    q.progress(f"Formatting {card['name']}")
+    if on_card(card)[1] != req["mark"]:
+        raise q.Halt("The files on the card have changed since you looked, so nothing was erased. Try again.")
+    name = re.sub(r"[^A-Za-z0-9 _-]", "", card["name"])[:11].strip()
+    if not name or name.upper() in ("NO NAME", "UNTITLED"):
+        name = "MUSIC"
+    m = memory(card)
+    try:
+        top = host.erase(Path(card["path"]), card["fs"], name.upper() if card["fs"] == "msdos" else name)
+    except OSError as x:
+        raise q.Halt(f"The card couldn't be formatted. {x}")
+    new = read_card(top, library)
+    if not new:
+        raise q.Halt("The card was formatted, but not as exFAT or FAT32, which the player needs. Format it again.")
+    (CARDS / f"{card['id']}.json").unlink(missing_ok=True)  # nothing it says is on the card any more
+    for n in ("card", "same"):
+        (q.CACHE / f"{n}-{card['id']}.json").unlink(missing_ok=True)
+    if m["settings"]:
+        remember(new, {"settings": m["settings"], "files": {}, "log": None, "unfinished": None})
+    q.emit(type="erased", id=new["id"], name=new["name"], path=new["path"])
+
+
 def cards(library):
     out = []
     for p in host.mounts():
@@ -1149,7 +1211,7 @@ def bring(library, req):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("folder")
-    a.add_argument("do", choices=["cards", "plan", "sync", "log", "choose", "find", "bring", "covers", "tag"])
+    a.add_argument("do", choices=["cards", "plan", "sync", "log", "choose", "find", "bring", "covers", "tag", "contents", "erase"])
     a.add_argument("--list")
     opt = a.parse_args()
     q.JSON = True
@@ -1175,6 +1237,8 @@ def main():
                 show_log(library, req)
             elif opt.do == "tag":
                 tag_card(library, req)
+            elif opt.do in ("contents", "erase"):
+                (before_erasing if opt.do == "contents" else erase)(library, req)
             elif opt.do == "covers":
                 make_covers(library, req)
             elif opt.do in ("find", "bring"):

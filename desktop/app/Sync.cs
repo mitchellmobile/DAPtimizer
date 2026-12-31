@@ -17,6 +17,7 @@ public class SyncStore
     public string? Busy;
     public bool Copying, Stopping;
     /// Busy with more than a quick look at which drives are connected.
+    public bool Erasing;
     public bool Working => Busy is not (null or "Looking for players");
     public double? Progress;
     SyncPlan? plan;
@@ -369,6 +370,42 @@ public class SyncStore
         if (b.New > 0) { _ = App.Store.Scan(); await App.Lists.Load(); Refresh(); }
         var text = $"{Say.Plural(b.New, "song")} added to {App.Store.Name}." + (b.New > 0 ? " Optimize the new albums before you sync them." : "") + (b.Problems.Length == 0 ? "" : "\n\n" + string.Join("\n", b.Problems.Take(6)));
         if (await App.Ask(b.Stopped ? "Stopped" : "Music brought in", text, b.New > 0 ? ["OK", "Show What Needs Work"] : ["OK"]) == "Show What Needs Work") App.Store.Filter = Filter.Needs;
+    }
+
+    /// Looks at what formatting the card would erase, asks, and then formats it. The card keeps its DAP and settings.
+    public async Task Format()
+    {
+        await Looked();
+        if (Busy != null || Card is not { Connected: true } card || App.Store.Folder == null) return;
+        JsonElement? got = null;
+        await Run("contents", "Looking at the card", new { card = card.Path, id = card.Id }, e => { if (e.Str("type") == "contents") got = e.Clone(); });
+        if (got is not { } w || App.Closing) return;
+        int songs = w.Int("songs"), files = w.Int("files"), only = w.Int("only"), unread = w.Int("unread");
+        var t = songs + files == 0 ? "The card looks empty. Formatting erases anything that's still on it."
+            : $"Everything on it is erased: {string.Join(" and ", new[] { songs > 0 ? Say.Plural(songs, "song") : "", files > 0 ? Say.Plural(files, songs > 0 ? "other file" : "file") : "" }.Where(x => x != ""))}, {Say.Size(w.Long("used"))} in all.";
+        if (only > 0) t += $"\n\n{Say.Plural(only, "song")} {(only == 1 ? "isn't" : "aren't")} in your library, so you'd lose {(only == 1 ? "it" : "them")}. To keep {(only == 1 ? "it" : "them")}, cancel, and then use Bring music in from this player.";
+        if (unread > 0) t += $"\n\n{Say.Plural(unread, "song")} couldn't be read, so the app can't tell if you have {(unread == 1 ? "it" : "them")}.";
+        var kind = w.Str("fs") == "exfat" ? "exFAT" : "FAT32";
+        t += $"\n\nThe {Say.Size(w.Long("total"))} card " + (OperatingSystem.IsWindows() ? $"is {kind} now. Windows opens its own Format window next, where you choose {kind} and click Start." : $"stays {kind}.") + " Your library isn't changed. This can't be undone.";
+        if (await App.Ask($"Erase {w.Str("name")}?", t, ["Cancel", "Erase Card"]) != "Erase Card") return;
+        await Looked();
+        if (Busy != null) return;
+        saving++;
+        Copying = Erasing = true;
+        string? name = null;
+        await Run("erase", "Formatting " + w.Str("name"), new { card = card.Path, id = card.Id, mark = w.Str("mark") }, e =>
+        {
+            if (e.Str("type") != "erased") return;
+            name = e.Str("name");
+            Daps.Noted(card.Id, e.Str("id"));  // it has a new ID now, and is still this DAP's
+            announced.Add(e.Str("id")); here.Add(e.Str("id"));  // so an automatic sync waits for the next connection
+        });
+        Copying = Erasing = false; Plan = null; Found = null; Log = null;
+        App.Changed();
+        if (App.Closing) return;
+        await FindCards();
+        await Note();
+        if (name != null) await App.Ask($"{name} is formatted", $"It's empty now, and still belongs to {Dap.Name}. To copy your music, click Check the Card.", ["OK"]);
     }
 
     public void Stop() { Stopping = true; stop?.Invoke(); App.Changed(); }
