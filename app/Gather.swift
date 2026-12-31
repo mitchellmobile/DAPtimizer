@@ -163,7 +163,7 @@ struct GatherPage: View {
     func use() {
         store.filter = .needs
         if g.target == store.library { Task { await store.scan() } }
-        else { store.albums = []; store.hasLoaded = false; store.unavailable = nil; store.selection = []; store.library = g.target }
+        else { store.open(g.target) }
     }
 
     // MARK: Where to look

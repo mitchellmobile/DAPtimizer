@@ -39,7 +39,11 @@ public class TheApp : Application
 }
 
 /// A row of the sidebar. One without a page is a title, and one that folds hides the rows under it.
-record SideRow(string Label, string Icon, int Count, Filter? Filter, SavedList? List = null, bool Folds = false, bool Hidden = false);
+record SideRow(string Label, string Icon, int Count, Filter? Filter, SavedList? List = null, bool Folds = false, bool Hidden = false, bool Nested = false)
+{
+    /// Music health stays the open row whichever of its tiles is chosen.
+    public bool Opens(Filter f) => Filter == f || Filter == Filter.All && f.IsHealth;
+}
 
 public class MainWindow : Window
 {
@@ -76,6 +80,7 @@ public class MainWindow : Window
             var ctrl = e.KeyModifiers == KeyModifiers.Control;
             if (ctrl && e.Key == Key.O) { e.Handled = true; await ChooseFolder(); }
             else if (ctrl && e.Key == Key.F) { e.Handled = true; search.Focus(); }
+            else if (e.Key == Key.Escape && App.Store.Selection.Count > 0) { e.Handled = true; App.Store.Unpick(); }
             else if (e.Key == Key.F5 && App.Store.Phase == Phase.Idle) { e.Handled = true; await App.Store.Scan(); }
         };
         Closing += OnClosing;
@@ -84,10 +89,10 @@ public class MainWindow : Window
         side.ContainerPrepared += (_, e) => { if (e.Container is ListBoxItem i && side.Items[e.Index] is SideRow r) { i.IsEnabled = r.Filter != null || r.Folds; i.Opacity = 1; } };
         side.SelectionChanged += (_, _) =>
         {
-            if (side.SelectedItem is SideRow { Filter: { } f }) { App.Store.Filter = f; return; }
+            if (side.SelectedItem is SideRow { Filter: { } f }) { if (!((SideRow)side.SelectedItem).Opens(App.Store.Filter)) App.Store.Filter = f; return; }
             if (side.SelectedItem is not SideRow || filling) return;
             // the arrow keys skip titles
-            var rows = side.Items.OfType<SideRow>().ToList(); int was = rows.FindIndex(r => r.Filter == App.Store.Filter), at = side.SelectedIndex, step = at > was ? 1 : -1;
+            var rows = side.Items.OfType<SideRow>().ToList(); int was = rows.FindIndex(r => r.Opens(App.Store.Filter)), at = side.SelectedIndex, step = at > was ? 1 : -1;
             while (at >= 0 && at < rows.Count && rows[at].Filter == null) at += step;
             Dispatcher.UIThread.Post(() => side.SelectedIndex = at >= 0 && at < side.ItemCount ? at : was);
         };
@@ -141,7 +146,7 @@ public class MainWindow : Window
         reshape?.Invoke();
         update(); notice.Update(); slow.Update(); guide.Update();
         if ((search.Text ?? "") != App.Store.Search) search.Text = App.Store.Search;
-        search.PlaceholderText = App.Store.Filter.IsPlaylist ? "Add a song" : "Album or artist";
+        search.PlaceholderText = App.Store.Filter.IsPlaylist ? "Add a song" : App.Store.Filter.Page == Page.DapLists ? "Playlist" : "Album or artist";
         ShowSide();
     }
 
@@ -164,7 +169,7 @@ public class MainWindow : Window
         var right = new DockPanel();
         var top = TopBar(); DockPanel.SetDock(top, Dock.Top);
         right.Children.Add(top);
-        right.Children.Add(new Part(() => App.Store.Filter.IsPlaylist ? 1 : App.Store.Filter.Page switch { Page.Sync => 2, Page.Gather => 3, Page.Options => 4, _ => 0 }, () => App.Store.Filter.IsPlaylist ? new PlaylistPage(guide, this) : App.Store.Filter.Page == Page.Sync ? new SyncPage(guide) : App.Store.Filter.Page == Page.Gather ? new GatherPage(guide, this) : App.Store.Filter.Page == Page.Options ? new OptimizePage(guide) : new AlbumPage(guide, this)));
+        right.Children.Add(new Part(() => App.Store.Filter.IsPlaylist ? 1 : App.Store.Filter.Page switch { Page.Sync or Page.DapMusic or Page.DapLists => 2, Page.Gather => 3, Page.Options => 4, _ => 0 }, () => App.Store.Filter.IsPlaylist ? new PlaylistPage(guide, this) : App.Store.Filter.IsDap ? new SyncPage(guide) : App.Store.Filter.Page == Page.Gather ? new GatherPage(guide, this) : App.Store.Filter.Page == Page.Options ? new OptimizePage(guide) : new AlbumPage(guide, this)));
         Grid.SetColumn(right, 1);
         g.Children.Add(left); g.Children.Add(right);
         return g;
@@ -174,10 +179,10 @@ public class MainWindow : Window
     {
         var title = new Part(() => (App.Store.Filter, App.Lists.Saved), () => Text(App.Store.Filter.Page switch
         {
-            Page.All => "All albums", Page.Needs => "Needs work", Page.Ready => "Ready", Page.Attention => "Needs attention", Page.Skipped => "Not included", Page.Artist => "Artist",
-            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
+            Page.All or Page.Needs or Page.Ready or Page.Attention or Page.Skipped => "Music health", Page.Artist => "Artist",
+            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync DAP", Page.DapMusic => "DAP music", Page.DapLists => "DAP playlists", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
         }, 17));
-        var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.Page is Page.Sync or Page.Gather or Page.Options ? null : Row(4,
+        var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.IsDap || App.Store.Filter.Page is Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.IsDap || App.Store.Filter.Page is Page.Gather or Page.Options ? null : Row(4,
             Ui.Button(Icon("undo"), ConfirmUndo, "plain").Named("Undo last run", "Undo the last run").If(App.Store.UndoDate != null && App.Store.Phase == Phase.Idle),
             Ui.Button(Icon("refresh"), App.Store.Scan, "plain").Named("Check again", "Check the library again (F5)").If(App.Store.Phase == Phase.Idle && App.Store.Folder != null)));
         var help = Ui.Button(Icon("info"), guide.Start, "plain").Named("Show the guide", "Show the guide");
@@ -200,12 +205,23 @@ public class MainWindow : Window
         return new Border
         {
             Background = Look.Retro ? Avalonia.Media.Brushes.Black : Look.Now.Bright ? Raised : Fill, BorderBrush = Line, BorderThickness = new(Look.Now.Bright || Look.Retro ? 1 : 0), [Avalonia.Controls.Documents.TextElement.ForegroundProperty] = Look.Retro ? Amber : Bright, CornerRadius = R(12), Padding = new(14), Margin = new(10, 12, 10, 8),
-            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder, dapsOpen), () => Col(11,
+            Child = new Part(() => (App.Store.Phase == Phase.Working, App.Cards.Copying, Daps.List, Daps.Now, App.Store.Folder, dapsOpen, App.Store.Filter.IsDap ? App.Store.Filter.Page : Page.All, App.Cards.Log), () => Col(11,
                 Wide(Text("Your DAP", 12.6, Soft), info.Loose()),
-                guide.Spot("player", DapMenu().If(!App.Cards.Copying)),
+                guide.Spot("player", DapMenu().If(!App.Cards.Copying && App.Store.Phase != Phase.Working)),
+                App.Store.Folder == null ? null : Col(1, DapRow(Filter.Sync, "sync", "Sync DAP", 0, "Copy your music and playlists to your player"),
+                    DapRow(Filter.DapMusic, "note", "DAP music", App.Cards.Log?.Here ?? 0, "Which songs are on your player"), DapRow(Filter.DapLists, "list", "DAP playlists", App.Cards.Log?.ListsHere ?? 0, "Which playlists are on your player")),
                 Divider(),
-                guide.Spot("folder", Wide(Col(2, Text("Music folder", 12.6, Soft), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 13.6)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music"))).If(App.Store.Phase != Phase.Working)),
+                guide.Spot("folder", Wide(Col(2, Text("Music folder", 12.6, Soft), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 13.6)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music").If(App.Store.Phase != Phase.Working)))),
         };
+    }
+
+    /// Sync DAP and the two pages under it. Filled in and bold when it's open, like the rows below the card.
+    static Control DapRow(Filter f, string icon, string text, int count, string tip)
+    {
+        var on = App.Store.Filter == f;
+        var b = Ui.Button(new Border { Background = on ? Picked : Clear, CornerRadius = Look.Material ? R(20) : R(7), Padding = new(f == Filter.Sync ? 8 : 18, 6, 8, 6), Child = new Grid { ColumnDefinitions = new("30,*,Auto") }.With(Icon(icon, 18, on ? OnPicked : Amber).LeftSide(), Text(text, 16, on ? OnPicked : null, bold: on).In(1),
+            count == 0 ? null : Text(count.ToString("N0"), 12.6, on ? OnPicked : Soft).In(2)) }, () => App.Store.Filter = f, "plain").Stretch().Named(text, tip);
+        b.HorizontalContentAlignment = HorizontalAlignment.Stretch; b.Padding = new(0); return b;
     }
 
     static async Task Install()
@@ -232,24 +248,23 @@ public class MainWindow : Window
     }
 
     // ---------- the sidebar ----------
+    const string Care = "Library maintenance";
+    static bool InCare(Filter f) => f.IsHealth || f.Page is Page.Gather or Page.Options;
+
     void ShowSide()
     {
         var s = App.Store; var draft = App.Lists.Draft(Filter.New).Entries.Count;
-        bool noLists = Settings.Now.HidePlaylists, noArtists = Settings.Now.HideArtists;
+        bool noCare = Settings.Now.HideMaintenance, noLists = Settings.Now.HidePlaylists, noArtists = Settings.Now.HideArtists;
         // a folded part shows in bold that the open page is inside
-        var key = (s.Albums, s.Skipped, s.Folder, App.Lists.Saved, draft, noLists, noArtists, (noLists && s.Filter.IsPlaylist, noArtists && s.Filter.Page == Page.Artist));
+        var key = (s.Albums, s.Skipped, s.Folder, App.Lists.Saved, draft, (noCare, noLists, noArtists), (noCare && InCare(s.Filter), noLists && s.Filter.IsPlaylist, noArtists && s.Filter.Page == Page.Artist));
         if (!Equals(key, sideKey))
         {
             sideKey = key;
-            List<SideRow> l = [new("Library", "", 0, null), new("Needs work", "wand", s.Needs.Length, Filter.Needs), new("Ready", "checked", s.Ready.Length, new(Page.Ready))];
-            if (s.Attention.Length > 0) l.Add(new("Needs attention", "warning", s.Attention.Length, new(Page.Attention)));
-            if (s.Skipped.Length > 0) l.Add(new("Not included", "minus", s.Skipped.Length, new(Page.Skipped)));
-            l.Add(new("All albums", "grid", s.Albums.Length, Filter.All));
-            l.Add(new("Gather music", "gather", 0, Filter.Gather));
-            l.Add(new("Optimization settings", "sliders", 0, Filter.Options));
+            List<SideRow> l = [new(Care, "", 0, null, Folds: true, Hidden: noCare)];
+            if (!noCare) l.AddRange([new("Gather music", "gather", 0, Filter.Gather, Nested: true), new("Music health", "health", s.Albums.Length, Filter.All, Nested: true), new("Optimization settings", "sliders", 0, Filter.Options, Nested: true)]);
             if (s.Folder != null)
             {
-                l.AddRange([new("Player", "", 0, null), new("Sync", "sync", 0, Filter.Sync), new("Playlists", "", App.Lists.Saved.Length, null, Folds: true, Hidden: noLists)]);
+                l.Add(new("Playlists", "", App.Lists.Saved.Length, null, Folds: true, Hidden: noLists));
                 if (!noLists) l.AddRange([new("New playlist", "plus", draft, Filter.New), new("Import a list", "import", 0, Filter.Import)]);
                 if (!noLists) l.AddRange(App.Lists.Saved.Select(x => new SideRow(x.Name, "list", x.Paths.Length, new(Page.Playlist, x.File), x)));
             }
@@ -259,7 +274,7 @@ public class MainWindow : Window
             filling = true; side.ItemsSource = l; filling = false;
             if (at.Y > 0) Dispatcher.UIThread.Post(() => { if (side.Scroll is ScrollViewer v) v.Offset = at; }, DispatcherPriority.Loaded);
         }
-        var row = side.Items.OfType<SideRow>().FirstOrDefault(r => r.Filter == s.Filter);
+        var row = side.Items.OfType<SideRow>().FirstOrDefault(r => r.Opens(s.Filter));
         if (!Equals(side.SelectedItem, row)) side.SelectedItem = row;
     }
 
@@ -267,22 +282,22 @@ public class MainWindow : Window
     {
         if (r.Folds)
         {
-            var holds = r.Hidden && (r.Label == "Artists" ? App.Store.Filter.Page == Page.Artist : App.Store.Filter.IsPlaylist);
+            var holds = r.Hidden && (r.Label == Care ? InCare(App.Store.Filter) : r.Label == "Artists" ? App.Store.Filter.Page == Page.Artist : App.Store.Filter.IsPlaylist);
             var f = Ui.Button(Wide(Text(r.Label, 12.6, holds ? null : Soft, bold: holds), r.Hidden && r.Count > 0 ? Text(r.Count.ToString("N0"), 12.6, Soft) : null, Icon(r.Hidden ? "right" : "down", 13, Soft)), () =>
             {
-                if (r.Label == "Artists") Settings.Now.HideArtists = !r.Hidden; else Settings.Now.HidePlaylists = !r.Hidden;
+                if (r.Label == Care) Settings.Now.HideMaintenance = !r.Hidden; else if (r.Label == "Artists") Settings.Now.HideArtists = !r.Hidden; else Settings.Now.HidePlaylists = !r.Hidden;
                 Settings.Now.Save(); App.Changed();
             }, "plain").Stretch().Named((r.Hidden ? "Show " : "Hide ") + r.Label.ToLowerInvariant());
             f.HorizontalContentAlignment = HorizontalAlignment.Stretch; f.Padding = new(8, 5); f.Margin = new(0, 8, 0, 0);
             return f;
         }
-        if (r.Filter == null) return Text(r.Label, 12.6, Soft).At(new(8, 14, 8, 4));
         // the style of the open row sets the color and weight, see Ui.Styles
         TextBlock Word(string text, double size, string part) { var t = new TextBlock { Text = text, FontSize = size, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; t.Classes.Add(part); return t; }
         var name = Word(r.Label, 16, "name"); var picture = r.Icon == "" ? null : new Border { Child = Icon(r.Icon, 18), HorizontalAlignment = HorizontalAlignment.Left }; picture?.Classes.Add("icon");
         var row = Wide(r.Icon == "" ? name : new Grid { ColumnDefinitions = new("30,*") }.With(picture, name.In(1)), r.Count > 0 ? Word(r.Count.ToString("N0"), 14.4, "count") : null);
-        var b = new Border { Child = row, Padding = new(8, 6), CornerRadius = R(7), Background = Clear };
-        if (r.Filter.Page == Page.Artist)
+        var b = new Border { Child = row, Padding = new(r.Nested ? 18 : 8, 6, 8, 6), CornerRadius = R(7), Background = Clear };
+        if (r.Filter == Filter.All) b.Tapped += (_, _) => App.Store.Filter = Filter.All;  // back to all music from one of the tiles
+        if (r.Filter!.Page == Page.Artist)
         {
             Move All() => new([.. App.Store.Albums.Where(a => a.Artist == r.Label).SelectMany(a => a.Songs)], r.Label, r.Label);
             b.TakesArtist(r.Label).Drags(All).Menu(() => [AddToPlaylist(() => All().Songs), ChangeArtist(All)]);

@@ -10,6 +10,7 @@ public record Album(string Id, string[] Keys, int Discs, string Base, string Tit
     bool NoCover, string[] Apart, string? Whole)  // Apart: the discs that belong together, itself included, but show as separate albums
 {
     public bool NeedsWork => Changes.Length > 0;
+    public bool IsReady => !NeedsWork && Warnings.Length == 0;
 }
 
 public record PlaylistFormat(string Id, string Name, string Folder, string Style, int Max, int Folders, string Note, string? Ext = null)
@@ -30,13 +31,17 @@ public record Player(string Id, string Maker, string Name, string Screen, int Co
 public record Skipped(string Path, string Reason);
 public record Report(int Changed, int Covers, string[] Problems, bool Stopped, bool Undone);
 
-public enum Page { All, Needs, Ready, Attention, Skipped, Artist, NewPlaylist, ImportList, Playlist, Sync, Gather, Options }
+public enum Page { All, Needs, Ready, Attention, Skipped, Artist, NewPlaylist, ImportList, Playlist, Sync, DapMusic, DapLists, Gather, Options }
 
 /// What the window shows. `Name` is the artist, or the file of a playlist.
 public record Filter(Page Page, string Name = "")
 {
+    /// The pages behind the tiles of Music health.
+    public bool IsHealth => Page is Page.All or Page.Needs or Page.Ready or Page.Attention or Page.Skipped;
+    /// Sync DAP and the two pages under it.
+    public bool IsDap => Page is Page.Sync or Page.DapMusic or Page.DapLists;
     public bool IsPlaylist => Page is Page.NewPlaylist or Page.ImportList or Page.Playlist;
-    public static readonly Filter All = new(Page.All), Needs = new(Page.Needs), New = new(Page.NewPlaylist), Import = new(Page.ImportList), Sync = new(Page.Sync), Gather = new(Page.Gather), Options = new(Page.Options);
+    public static readonly Filter All = new(Page.All), Needs = new(Page.Needs), New = new(Page.NewPlaylist), Import = new(Page.ImportList), Sync = new(Page.Sync), DapMusic = new(Page.DapMusic), DapLists = new(Page.DapLists), Gather = new(Page.Gather), Options = new(Page.Options);
 }
 
 public record Song(string Path, string Title, string Artist, string Album, string By, string[] Genres, int Year, int Secs, int Disc, int Track, string Key, double? Depth, int Prefer, long Bytes = 0, double? Hit = null)
@@ -108,6 +113,11 @@ public class SyncLog
     public Dictionary<string, string> States = [];
     public string[] Lists = [];
     public string[][] Others = [];
+    public Dictionary<string, string> Synced = [];  // playlists on the player: "on", or "changed" if the one in the library is different now
+    public Dictionary<string, string> Why = [];  // why a playlist isn't synced
+    public string[] Stuck = [];  // those that can't be, not even by themselves
+    public int Here => States.Values.Count(v => v != "new");  // songs of the library that are on it
+    public int ListsHere => Synced.Values.Count(v => v == "on");
     /// Whether a song of the library is on the player.
     public bool Has(string path) => States.GetValueOrDefault(path) is { } v && v != "new";
     public bool Waiting => New + Changed + Leaving + Lists.Length > 0;
@@ -121,6 +131,15 @@ public class SyncLog
             if (Leaving > 0) t.Add(Say.Plural(Leaving, "file") + " to remove");
             if (Lists.Length > 0) t.Add(Say.Plural(Lists.Length, "playlist"));
             return t.Count == 0 ? "Nothing waiting to sync" : Say.List(t) + " waiting to sync";
+        }
+    }
+    /// The same in a few words, for the bar at the bottom.
+    public string Brief
+    {
+        get
+        {
+            var n = New + Changed + Leaving; string[] t = [.. n > 0 ? [Say.Plural(n, "song")] : Array.Empty<string>(), .. Lists.Length > 0 ? [Say.Plural(Lists.Length, "playlist")] : Array.Empty<string>()];
+            return t.Length == 0 ? "Nothing waiting to sync" : string.Join(" and ", t) + " to sync";
         }
     }
 }

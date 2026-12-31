@@ -368,6 +368,41 @@ def inspect(data):
     return SEEN[h]
 
 
+class Facts(dict):
+    """What was read from each song and picture of a library, so checking it again only reads the files that changed."""
+    VERSION = 1  # goes up when Song or Pic reads something else or differently
+
+    def __init__(self, library):
+        self.store, self.new = CACHE / f"facts-{sha(str(library).encode())[:10]}.json", {}
+        self.fresh = False  # whether anything had to be read
+        try:
+            old = json.loads(self.store.read_text(encoding="utf-8"))
+            super().__init__(old["files"] if old["v"] == self.VERSION else {})
+        except Exception:
+            super().__init__()
+
+    def of(self, path, read):
+        """The facts about a file: what `read` returns, or what it returned when the file was the same."""
+        st = os.stat(path)
+        stamp, key = [st.st_mtime_ns, st.st_size], str(path)
+        if key not in self or self[key][0] != stamp:
+            self[key], self.fresh = [stamp, read()], True
+        self.new[key] = self[key]
+        return self.new[key][1]
+
+    def changed(self):
+        return self.fresh or len(self.new) != len(self)
+
+    def keep(self):
+        try:
+            write_file(self.store, json.dumps({"v": self.VERSION, "files": self.new}).encode())
+        except (OSError, RuntimeError, Halt):
+            pass  # everything is read again next time
+
+
+FACTS = None  # only while the app checks the library. Changing files always reads them
+
+
 class Pic:
     """A picture on disk. Only its facts are kept, so a big library does not fill the memory."""
     __slots__ = ("path", "index", "type", "sha", "side", "plain")
@@ -376,6 +411,21 @@ class Pic:
         self.path, self.index, self.type, self.sha = path, index, typ, sha(data)
         info = inspect(data)
         self.side, self.plain = info or (0, False)
+
+    @classmethod
+    def known(cls, path, index, facts):
+        p = cls.__new__(cls)
+        p.path, p.index, (p.type, p.sha, p.side, p.plain) = path, index, facts
+        return p
+
+    @classmethod
+    def file(cls, path):
+        """A picture that is a file of its own."""
+        read = lambda: cls(path, None, 3, path.read_bytes()).facts()
+        return cls.known(path, None, FACTS.of(path, read) if FACTS is not None else read())
+
+    def facts(self):
+        return [self.type, self.sha, self.side, self.plain]
 
     def data(self):
         return self.path.read_bytes() if self.index is None else Track(self.path).pics()[self.index][1]
@@ -515,6 +565,9 @@ def search_cover(artist, album, songs=9):
         except urllib.error.HTTPError as x:
             if x.code in (403, 429, 503):  # Apple allows about 20 searches a minute
                 BUSY[site] = time.time() + 60
+            continue
+        except OSError:  # no answer. Waiting for one again at every album would take very long
+            BUSY[site] = time.time() + 60
             continue
         except Exception:
             continue
@@ -813,17 +866,23 @@ def undo(library):
 # ---------- working out what an album needs ----------
 class Song:
     """The facts about one file."""
+    KEEP = ("album", "by", "length", "artist", "full", "have", "disc", "track", "untidy")
+
     def __init__(self, path):
-        t = Track(path)
-        first = lambda k: next((v.strip() for v in t.get(k) if v.strip()), "")
-        self.path, self.album, self.by, self.length = Path(path), first("album"), first("albumartist"), t.length
-        self.artist, self.full = t.get("artist"), t.get(FULL)
-        self.have = {k: t.get(k)[0] for k in RG if t.get(k)}
-        self.disc, self.track = (int(m[0]) if (m := re.match(r"\d+", first(k))) else 0 for k in ("discnumber", "tracknumber"))
-        self.untidy = t.untidy()
-        self.pics = [Pic(self.path, i, typ, d) for i, (typ, d) in enumerate(t.pics())]
+        self.path = Path(path)
+        facts, pics = FACTS.of(self.path, self.read) if FACTS is not None else self.read()
+        for k, v in zip(self.KEEP, facts):
+            setattr(self, k, v)
+        self.pics = [Pic.known(self.path, i, p) for i, p in enumerate(pics)]
         readable = [p for p in self.pics if p.side]
         self.front = next((p for p in readable if p.type == 3), readable[0] if readable else None)
+
+    def read(self):
+        t = Track(self.path)
+        first = lambda k: next((v.strip() for v in t.get(k) if v.strip()), "")
+        disc, track = (int(m[0]) if (m := re.match(r"\d+", first(k))) else 0 for k in ("discnumber", "tracknumber"))
+        return [[first("album"), first("albumartist"), t.length, t.get("artist"), t.get(FULL), {k: t.get(k)[0] for k in RG if t.get(k)}, disc, track, t.untidy()],
+                [Pic(self.path, i, typ, d).facts() for i, (typ, d) in enumerate(t.pics())]]
 
 
 class Album:
@@ -839,7 +898,7 @@ class Album:
         self.saved, self.sources = [], {}
         for p in sorted((path / "Artwork").glob("Original *")):
             try:
-                self.saved.append(Pic(p, None, 3, p.read_bytes()))
+                self.saved.append(Pic.file(p))
             except OSError:
                 pass
         self.saved = [p for p in self.saved if p.side]
@@ -850,7 +909,7 @@ class Album:
         for n in sorted(os.listdir(folder)):
             p = folder / n
             if n[0] != "." and p.stem.lower() in COVER_NAMES and p.suffix.lower() in COVER_EXTS and p.is_file() and not p.is_symlink():
-                pic = Pic(p, None, 3, p.read_bytes())
+                pic = Pic.file(p)
                 if pic.side:
                     out.append(pic)
                 else:
@@ -920,14 +979,24 @@ def short(path, library):
     return str(p.relative_to(library)) if p.is_relative_to(library) else str(p)
 
 
-def walk(root):
-    """Like os.walk, but stays on this drive and out of apps, hidden folders and folders starting with "_"."""
+def plain_name(name):
+    """Whether a name is proper text. On Linux it can be any bytes, and those can't be passed on to the app."""
+    try:
+        return bool(name.encode())
+    except UnicodeEncodeError:
+        return False
+
+
+def walk(root, odd=None):
+    """Like os.walk, but stays on this drive and out of apps, hidden folders and folders starting with "_". `odd` collects what has a name that isn't text."""
     device = os.stat(root).st_dev
     for d, ds, fs in os.walk(root):
         d = Path(d)
-        ds[:] = sorted(x for x in ds if x[0] not in "._" and not host.skip_folder(x) and not x.endswith((".app", ".musiclibrary", ".photoslibrary", ".logicx", ".band"))
+        if odd is not None:
+            odd += [d / x for x in ds + fs if not plain_name(x)]
+        ds[:] = sorted(x for x in ds if x[0] not in "._" and plain_name(x) and not host.skip_folder(x) and not x.endswith((".app", ".musiclibrary", ".photoslibrary", ".logicx", ".band"))
                        and host.same_drive(d / x, device))
-        yield d, ds, sorted(f for f in fs if f[0] != "." and not (d / f).is_symlink())
+        yield d, ds, sorted(f for f in fs if f[0] != "." and plain_name(f) and not (d / f).is_symlink())
 
 
 def group(songs):
@@ -960,8 +1029,8 @@ def read_folder(d, files, opt, skipped):
 
 
 def scan(library, opt):
-    todo, skipped, albums = [], [], []
-    for d, ds, fs in walk(library):
+    todo, skipped, albums, odd = [], [], [], []
+    for d, ds, fs in walk(library, odd):
         if any(f.lower().endswith(UNFINISHED) for f in fs):
             skipped.append((d, "Download not finished"))
             continue
@@ -971,8 +1040,11 @@ def scan(library, opt):
             skipped.append((d, f"{n} {kind} file{'s' * (n > 1)}, a type this app can't update"))
         if music:
             todo.append((d, music))
+    for x in odd:
+        if x.is_dir() or x.suffix.lower() in KINDS:
+            skipped.append((Path(os.fsencode(x).decode("utf-8", "replace")), "Its name has characters this app can't read. Rename it to include it"))
     for x in sorted(library.glob("_*")):
-        if x.is_dir() and any(f.suffix.lower() in KINDS for f in x.rglob("*")):
+        if plain_name(x.name) and x.is_dir() and any(f.suffix.lower() in KINDS for f in x.rglob("*")):
             skipped.append((x, 'Folders starting with "_" are left alone'))
     for i, (d, music) in enumerate(todo, 1):
         progress(f"Looking at folder {i} of {len(todo)}", i, len(todo))
@@ -1335,7 +1407,12 @@ def drop_old_thumbs(days=90):
 
 
 def app_scan(library, opt):
+    global FACTS
+    FACTS = Facts(library)
     albums, skipped = scan(library, opt)
+    if not STOP.is_set() and FACTS.changed():
+        FACTS.keep()
+    FACTS = None
     songs = lambda n: f"{n} song{'s' * (n != 1)}"
     groups = sets(albums)
     apart = separate_discs(groups)

@@ -36,12 +36,12 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Main window, running the engine | `DAPtimizer.swift` | `Main.cs`, `Library.cs`, `Engine.cs` |
 | Saved DAPs, their settings and cards | `Profiles.swift` | `Profiles.cs` |
 | Sidebar, DAP menu | `Sidebar.swift` | `Main.cs` |
-| Album grid and details | `DAPtimizer.swift`, `Tags.swift` | `Albums.cs` |
+| Music health (tiles, sorting, album grid) and details | `DAPtimizer.swift`, `Tags.swift` | `Albums.cs` |
 | An artist's page | `Artist.swift` | `ArtistPage.cs` |
 | Choosing covers, combining discs, optimization settings page | `Optimize.swift` | `Optimize.cs` |
 | Playlists | `Playlists.swift`, `Add.swift` | `Playlists.cs`, `PlaylistPage.cs` |
 | Choosing songs for a playlist | `PlaylistPicker.swift` | `Mix.cs` |
-| Sync | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
+| Sync DAP, DAP music, DAP playlists | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
 | Installing firmware | `Flash.swift` | `Flash.cs` |
 | Gather music | `Gather.swift` | `Gather.cs` |
 | Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |
@@ -69,13 +69,13 @@ tests/app_checks.sh                                                   # Mac app 
 tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
 ```
 
-`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `sync`, `looks` or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks` or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
 
 The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
 
 ## Rules
 
-- **Only Sync may write to a player or card.** There are two exceptions. One is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. The other is a firmware file (`put` in `firmware.py`), copied only after the user clicked Flash, and only if it isn't made for another player. For a Q2, `put` also adds the unpacked update (`recovery-update`), for installing with the player's buttons. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
+- **Only Sync may write to a player or card.** There are three exceptions. One is `DAPtimizer.txt`, a small file that says which DAP a card belongs to (`tag` in `sync.py`), written only after the user said whose card it is. Another is a firmware file (`put` in `firmware.py`), copied only after the user clicked Flash, and only if it isn't made for another player. For a Q2, `put` also adds the unpacked update (`recovery-update`), for installing with the player's buttons. The third is **Format Card** (`erase` in `sync.py`): only removable drives, only after the user saw what's on the card and clicked Erase Card, and never when its files changed in between. Everything else works on the library. Keep the refusal in `check_library()` in `daptimizer.py`.
 - Sync shows a preview first, asks before replacing files it didn't copy, and removes only its own unchanged files, only when that's turned on.
 - Bringing music in only reads the player. Gather only reads the originals.
 - Installing firmware stays simple: one Flash button that does everything, then one picture or a few steps. No Wi-Fi, no helper on the card.
@@ -83,7 +83,7 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 - Never try things out on the user's real library or card. For tests set `DAPTIMIZER_TEST_STATE` to a temporary folder and `DAPTIMIZER_TEST_CARD` to a test card or `/nowhere`.
 - Players are the ones in `players.json`, grouped by `maker`. Add others only when asked. Every firmware needs its own ID, because cards are matched to a DAP by it. AI playlists are left for later.
 - Each saved DAP has its own settings and cards. The library suits all of them (largest covers, fullest names), and Sync fits the copy. Loading a DAP must never change the library. A new setting that differs per DAP goes in `Dap` and in its `fit`.
-- New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`.
+- New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`. Anything a person would notice also gets a line in `CHANGELOG.md`, at the top under "Not released yet" (add that heading if it isn't there).
 - Visual changes go on all three systems. Keep text large, sidebar text most of all. Words are regular, and bold only points something out: the open row, an artist's name, trouble. Modern has a dark page and an iTunes-inspired light one with real contrast; Material You has both too; Original (`retro` in the code) is Winamp on Windows XP, and should look strongly vintage.
 - Colors are mixed from two per palette, the same way in `Tones` (`Theme.swift`) and `Palette` (`Look.cs`). Change both. Every palette, and any color a person picks, must leave words readable; the checks measure it.
 - The details on the right never show an album that isn't on the page.

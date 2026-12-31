@@ -41,7 +41,8 @@ public static class App
 
 public class Library
 {
-    public Album[] Albums = [];
+    Album[] albums = [], titled = [];
+    public Album[] Albums { get => albums; set { albums = value; titled = [.. value.OrderBy(a => a.Title, Say.Order).ThenBy(a => a.Artist, Say.Order)]; } }  // by artist, and the same albums by title
     public Skipped[] Skipped = [];
     public string? Folder = Settings.Now.Library;
     public string? Unavailable;  // why the chosen folder can't be used
@@ -76,7 +77,7 @@ public class Library
     }
 
     public Album[] Needs => [.. Albums.Where(a => a.NeedsWork)];
-    public Album[] Ready => [.. Albums.Where(a => !a.NeedsWork && a.Warnings.Length == 0)];
+    public Album[] Ready => [.. Albums.Where(a => a.IsReady)];
     public Album[] Attention => [.. Albums.Where(a => a.Warnings.Length > 0)];
     public Album[] Selected => [.. Albums.Where(a => Selection.Contains(a.Id))];
     public string[] Artists => [.. Albums.Select(a => a.Artist).Distinct().Order(Say.Order)];
@@ -87,11 +88,11 @@ public class Library
         set
         {
             if (filter == value) return;
-            if (filter.IsPlaylist != value.IsPlaylist) Search = "";
+            if (filter.IsPlaylist != value.IsPlaylist || (filter.Page == Page.DapLists) != (value.Page == Page.DapLists)) Search = "";
             filter = value;
             KeepVisible();
             if (value.IsPlaylist) App.Lists.Open(value);
-            if (value.Page == Page.Sync) App.Cards.Shown();
+            if (value.IsDap) App.Cards.Shown();
             App.Changed();
         }
     }
@@ -100,7 +101,8 @@ public class Library
     {
         get
         {
-            var l = Filter.Page switch { Page.All => Albums, Page.Needs => Needs, Page.Ready => Ready, Page.Attention => Attention, Page.Artist => [.. Albums.Where(a => a.Artist == Filter.Name)], _ => [] };
+            var all = Settings.Now.SortByArtist ? albums : titled;
+            Album[] l = Filter.Page switch { Page.All => all, Page.Needs => [.. all.Where(a => a.NeedsWork)], Page.Ready => [.. all.Where(a => a.IsReady)], Page.Attention => [.. all.Where(a => a.Warnings.Length > 0)], Page.Artist => [.. Albums.Where(a => a.Artist == Filter.Name)], _ => [] };
             var q = Search.Trim();
             return q == "" ? l : [.. l.Where(a => Say.Has(a.Title, q) || Say.Has(a.Artist, q))];
         }
@@ -116,7 +118,9 @@ public class Library
         SelectionChanged?.Invoke();
     }
 
-    /// A second click on an artist's page closes the details.
+    public void Unpick() { Selection = []; SelectionChanged?.Invoke(); App.Changed(); }
+
+    /// A second click closes the details.
     public void Select(string id, bool also, bool closes = false)
     {
         var s = also ? new HashSet<string>(Selection) : [];
@@ -133,6 +137,8 @@ public class Library
         if (path == Folder) { _ = Scan(); return; }
         Albums = []; Skipped = []; Selection = []; UndoDate = null; HasLoaded = false; Unavailable = null; Search = "";
         Filter = Filter.Needs;
+        if (Phase == Phase.Scanning) stop?.Invoke();  // nobody needs the old folder's albums anymore
+        Phase = Phase.Scanning; Progress = null; ProgressText = "Opening your library";  // until its songs and then its albums are read
         Folder = Settings.Now.Library = path;
         Settings.Now.Save();
         SettingsChanged(true);

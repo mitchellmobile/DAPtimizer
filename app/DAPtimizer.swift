@@ -19,6 +19,7 @@ struct Album: Identifiable, Hashable {
     var apart: [String] = []   // the discs this one belongs with, itself included, that show as separate albums
     var whole: String?         // what they'd be called together
     var needsWork: Bool { !changes.isEmpty }
+    var isReady: Bool { !needsWork && warnings.isEmpty }
 }
 
 struct Player: Decodable, Identifiable, Hashable {
@@ -43,14 +44,18 @@ struct Player: Decodable, Identifiable, Hashable {
     }
 }
 
-struct Settings: Hashable { var library: String?; var options: [String] }
+struct Settings: Hashable { var library: String?; var options: [String]; var opened = 0 }
 
 struct Skipped: Hashable { let path, reason: String }
 
 struct Report { let changed, covers: Int; let problems: [String]; let stopped: Bool; let undone: Bool }
 
-enum Filter: Hashable { case all, needs, ready, attention, skipped, artist(String), newPlaylist, importList, playlist(String), sync, gather, options
+enum Filter: Hashable { case all, needs, ready, attention, skipped, artist(String), newPlaylist, importList, playlist(String), sync, dapMusic, dapLists, gather, options
     var isPlaylist: Bool { switch self { case .newPlaylist, .importList, .playlist: true; default: false } }
+    /// The pages behind the tiles of Music health.
+    var isHealth: Bool { switch self { case .all, .needs, .ready, .attention, .skipped: true; default: false } }
+    /// Sync DAP and the two pages under it.
+    var isDap: Bool { switch self { case .sync, .dapMusic, .dapLists: true; default: false } }
     var artist: String? { if case .artist(let a) = self { a } else { nil } }
 }
 
@@ -58,7 +63,24 @@ enum Phase { case scanning, idle, working }
 
 @MainActor @Observable
 final class Store {
-    var albums: [Album] = []
+    var albums: [Album] = [] { didSet { sortOut() } }  // by artist
+    // What pages ask for on every redraw, worked out once for each check of the library.
+    private(set) var titled: [Album] = []  // the same albums, by title
+    private(set) var needs: [Album] = []
+    private(set) var ready: [Album] = []
+    private(set) var attention: [Album] = []
+    private(set) var artists: [String] = []
+    private(set) var folderCovers: [String: String] = [:]   // the small cover of each album folder
+    private var works: [String: [Album]] = [:]         // by artist
+    func albums(by artist: String) -> [Album] { works[artist] ?? [] }
+    private func sortOut() {
+        titled = albums.sorted { let c = $0.title.localizedStandardCompare($1.title); return c == .orderedSame ? $0.artist.localizedStandardCompare($1.artist) == .orderedAscending : c == .orderedAscending }
+        needs = albums.filter(\.needsWork); ready = albums.filter(\.isReady); attention = albums.filter { !$0.warnings.isEmpty }
+        works = Dictionary(grouping: albums, by: \.artist)
+        artists = works.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        folderCovers = Dictionary(albums.compactMap { a in a.thumb.map { (a.base, $0) } }, uniquingKeysWith: { a, _ in a })
+    }
+    var byArtist = UserDefaults.standard.bool(forKey: "sortByArtist") { didSet { UserDefaults.standard.set(byArtist, forKey: "sortByArtist") } }
     var skipped: [Skipped] = []
     var library = UserDefaults.standard.string(forKey: "library") { didSet { UserDefaults.standard.set(library, forKey: "library") } }
     var libraryName: String { library.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "" }
@@ -90,7 +112,8 @@ final class Store {
     var coverChoice: Int { get { dap.coverChoice } set { dap.coverChoice = newValue } }  // 0 fits the player
     /// The firmware of the loaded DAP, which decides where its playlists go.
     var format: PlaylistFormat? { dap.format }
-    var settings: Settings { Settings(library: library, options: options) }
+    private var opened = 0   // goes up with every folder that is opened, so going back to the one before is a change too
+    var settings: Settings { Settings(library: library, options: options, opened: opened) }
     private var options: [String] { daps.options + (online ? [] : ["--offline"]) + (level ? [] : ["--no-volume"]) }
 
     var editing: Dap?   // the DAP being added or changed
@@ -106,20 +129,17 @@ final class Store {
 
     @ObservationIgnored private var stdin: FileHandle?
 
-    var needs: [Album] { albums.filter(\.needsWork) }
-    var ready: [Album] { albums.filter { !$0.needsWork && $0.warnings.isEmpty } }
-    var attention: [Album] { albums.filter { !$0.warnings.isEmpty } }
-    var artists: [String] { Array(Set(albums.map(\.artist))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
-    var selected: [Album] { albums.filter { selection.contains($0.id) } }
+    var selected: [Album] { selection.isEmpty ? [] : albums.filter { selection.contains($0.id) } }
 
     var visible: [Album] {
+        let all = byArtist ? albums : titled
         let base: [Album] = switch filter {
-        case .all: albums
-        case .needs: needs
-        case .ready: ready
-        case .attention: attention
-        case .skipped, .newPlaylist, .importList, .playlist, .sync, .gather, .options: []
-        case .artist(let a): albums.filter { $0.artist == a }
+        case .all: all
+        case .needs: all.filter(\.needsWork)
+        case .ready: all.filter(\.isReady)
+        case .attention: all.filter { !$0.warnings.isEmpty }
+        case .skipped, .newPlaylist, .importList, .playlist, .sync, .dapMusic, .dapLists, .gather, .options: []
+        case .artist(let a): albums(by: a)
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return base }
@@ -142,12 +162,20 @@ final class Store {
         p.directoryURL = library.map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
         guard p.runModal() == .OK, let u = p.url else { return }
         if u.path == library { Task { await scan() }; return }
-        albums = []; skipped = []; selection = []; undoDate = nil; hasLoaded = false; unavailable = nil; filter = .needs; search = ""
-        library = u.path
+        filter = .needs; search = ""
+        open(u.path)
+    }
+
+    /// Starts over with another music folder. Its songs are read first and then its albums, and the bar at the bottom says so all along.
+    func open(_ folder: String) {
+        if phase == .scanning { try? stdin?.write(contentsOf: Data("stop\n".utf8)) }  // nobody needs the old folder's albums anymore
+        albums = []; skipped = []; selection = []; undoDate = nil; hasLoaded = false; unavailable = nil
+        phase = .scanning; progress = nil; progressText = "Opening your library"
+        library = folder; opened += 1
     }
 
     func scan() async {
-        guard library != nil else { phase = .idle; return }
+        guard let folder = library else { phase = .idle; return }
         phase = .scanning
         progress = nil
         progressText = "Looking through your library"
@@ -155,6 +183,7 @@ final class Store {
         unavailable = nil
         var ok = false
         await run(["--app", "scan"] + options) { e in
+            guard folder == self.library else { return }
             if e["type"] as? String == "album" {
                 found.append(Album(
                     id: e["id"] as? String ?? UUID().uuidString,
@@ -189,6 +218,7 @@ final class Store {
                 self.hasLoaded = true
             }
         }
+        guard folder == library else { return }  // another folder was chosen meanwhile, and its own check follows
         if !ok {  // show the reason in the window, with a way to pick another folder
             albums = []; skipped = []; selection = []; undoDate = nil
             unavailable = error ?? "Your library couldn't be read."
@@ -262,15 +292,17 @@ final class Store {
 
     private func run(_ args: [String], handle: @escaping ([String: Any]) -> Void) async {
         guard let library else { return }
-        let failure = await launch("daptimizer.py", library, args, started: { self.stdin = $0 }) { e, _ in
+        var mine: FileHandle?
+        let failure = await launch("daptimizer.py", library, args, started: { mine = $0; self.stdin = $0 }) { e, _ in
             if e["type"] as? String == "progress" {
+                guard library == self.library else { return }
                 self.progressText = e["text"] as? String ?? ""
                 let n = e["n"] as? Double ?? 0, total = e["total"] as? Double ?? 0
                 self.progress = total > 0 ? n / total : nil
             } else { handle(e) }
         }
-        stdin = nil
-        if let failure { error = failure }
+        if stdin === mine { stdin = nil }  // it may be another run's by now
+        if let failure, library == self.library { error = failure }
     }
 }
 
@@ -373,6 +405,7 @@ struct WaitingView: View {
     p.standardInput = input
     p.standardError = err
     do { try p.run() } catch { return error.localizedDescription }
+    _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)  // "stop" may come just after it ended, and would end the app too
     started(input.fileHandleForWriting)
     let errors = pieces(err.fileHandleForReading)
     let wait = Waiting.shared.start()
@@ -394,12 +427,12 @@ struct WaitingView: View {
 // MARK: - Look
 
 @MainActor enum Covers {
-    static let cache = NSCache<NSString, NSImage>()
+    static let cache = { let c = NSCache<NSString, NSImage>(); c.totalCostLimit = 250_000_000; return c }()  // some 350 covers
     static func image(_ path: String?) -> NSImage? {
         guard let path else { return nil }
         if let i = cache.object(forKey: path as NSString) { return i }
         guard let i = NSImage(contentsOfFile: path) else { return nil }
-        cache.setObject(i, forKey: path as NSString)
+        cache.setObject(i, forKey: path as NSString, cost: i.representations.reduce(0) { $0 + $1.pixelsWide * $1.pixelsHigh * 4 })
         return i
     }
 }
@@ -474,10 +507,14 @@ struct Grid: View {
     /// A right-click on one of several selected albums means all of them.
     func together(_ a: Album) -> [String] { store.selection.contains(a.id) ? store.visible.filter { store.selection.contains($0.id) }.flatMap(\.songs) : a.songs }
     var body: some View {
-        if store.filter == .skipped && store.search.isEmpty { SkippedList(store: store) } else { albums }
+        VStack(spacing: 0) {
+            if store.library != nil && store.unavailable == nil && store.hasLoaded && !(store.albums.isEmpty && store.skipped.isEmpty) { HealthTiles(store: store); Divider() }
+            if store.filter == .skipped && store.search.isEmpty && !store.skipped.isEmpty { SkippedList(store: store) } else { albums }
+        }
     }
 
     var albums: some View {
+      ScrollViewReader { reader in
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 210), spacing: 22)], spacing: 26) {
                 ForEach(store.visible) { album in
@@ -485,7 +522,7 @@ struct Grid: View {
                         if NSEvent.modifierFlags.contains(.command) {
                             store.selection.formSymmetricDifference([album.id])
                         } else {
-                            store.selection = [album.id]
+                            store.selection = store.selection == [album.id] ? [] : [album.id]  // a second click closes the details
                         }
                     } label: { Tile(album: album, selected: store.selection.contains(album.id)) }
                     .buttonStyle(.plain)
@@ -504,12 +541,18 @@ struct Grid: View {
             }
             .padding(24)
         }
+        // opening or closing the details changes how many covers fit beside each other, so the one that was clicked is kept in sight
+        .onChange(of: store.selection) { old, new in
+            guard old.isEmpty != new.isEmpty, let id = new.first ?? old.first else { return }
+            Task { try? await Task.sleep(for: .milliseconds(50)); reader.scrollTo(id) }
+        }
         .overlay {
             if store.library == nil { welcome }
             else if let why = store.unavailable { problem("Can't open this library", "externaldrive.badge.exclamationmark", why) }
-            else if store.albums.isEmpty && store.hasLoaded { problem("No music found", "music.note", "There are no songs this app can update in \(store.libraryName).") }
+            else if store.albums.isEmpty && store.hasLoaded && store.filter != .skipped { problem("No music found", "music.note", "There are no songs this app can update in \(store.libraryName).") }
             else if store.visible.isEmpty && store.hasLoaded { empty }
         }
+      }
     }
 
     var welcome: some View {
@@ -538,10 +581,55 @@ struct Grid: View {
         if !store.search.isEmpty {
             ContentUnavailableView.search(text: store.search)
         } else if store.filter == .needs {
-            ContentUnavailableView("Nothing left to optimize", systemImage: "checkmark.seal", description: Text(store.attention.isEmpty ? "Every album in your library is ready for \(store.daps.list.count > 1 ? "your DAPs" : store.dap.name)." : "Look under Needs attention for albums the app couldn't finish."))
+            ContentUnavailableView("Nothing left to optimize", systemImage: "checkmark.seal", description: Text(store.attention.isEmpty ? "Every album in your library is ready for \(store.daps.list.count > 1 ? "your DAPs" : store.dap.name)." : "Click Needs attention above for albums the app couldn't finish."))
+        } else if store.filter == .skipped {
+            ContentUnavailableView("Nothing was left out", systemImage: "checkmark.seal", description: Text("The app can update every song in \(store.libraryName)."))
         } else {
             ContentUnavailableView("No albums here", systemImage: "square.stack")
         }
+    }
+}
+
+/// How the library is doing: tiles that choose which albums show below, and how they're sorted.
+struct HealthTiles: View {
+    @Bindable var store: Store
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            TileRows {
+                ForEach(parts, id: \.filter) { p in
+                    CountTile(name: p.name, n: p.n, help: p.help, chosen: store.filter == p.filter) { store.filter = p.filter } icon: { Image(systemName: p.icon).font(.ui(size: 18)).foregroundStyle(p.color) }
+                }
+            }
+            HStack(spacing: 10) {
+                ViewThatFits(in: .horizontal) { Text(summary).foregroundStyle(.quiet).fixedSize(); Color.clear.frame(width: 0, height: 0) }  // sorting comes first in a small window
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                sorting
+            }.frame(minHeight: 26)
+        }
+        .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
+    }
+
+    @ViewBuilder private var sorting: some View {
+        if store.filter != .skipped {
+            Text("Sort by").foregroundStyle(.quiet).fixedSize().accessibilityHidden(true)
+            Picker("Sort by", selection: $store.byArtist) { Text("Album title").tag(false); Text("Artist name").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+        }
+    }
+
+    var summary: String {
+        if store.filter == .skipped { return store.skipped.isEmpty ? "" : "These were left as they are." }
+        let n = store.visible.count
+        return store.search.trimmingCharacters(in: .whitespaces).isEmpty ? plural(n, "album") : "\(plural(n, "album")) found"
+    }
+
+    private struct Part { let filter: Filter; let icon, name: String; let n: Int; let color: Color; let help: String }
+    private var parts: [Part] {
+        var l = [Part(filter: .all, icon: "square.grid.2x2", name: "All music", n: store.albums.count, color: .plain, help: "Every album in your library"),
+                 Part(filter: .needs, icon: "wand.and.stars", name: "Needs work", n: store.needs.count, color: .amber, help: "Albums the app can optimize"),
+                 Part(filter: .ready, icon: "checkmark.circle", name: "Ready", n: store.ready.count, color: .mint2, help: "Albums with nothing left to do")]
+        if !store.attention.isEmpty { l.append(Part(filter: .attention, icon: "exclamationmark.triangle", name: "Needs attention", n: store.attention.count, color: .coral, help: "Albums the app couldn't finish")) }
+        l.append(Part(filter: .skipped, icon: "minus.circle", name: "Not included", n: store.skipped.count, color: .quiet, help: "Files the app leaves as they are"))
+        return l
     }
 }
 
@@ -550,7 +638,6 @@ struct SkippedList: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                Text("These were left as they are.").foregroundStyle(.quiet)
                 ForEach(store.skipped, id: \.self) { s in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(s.path).font(.ui(size: 15)).textSelection(.enabled)
@@ -575,13 +662,6 @@ struct Details: View {
         Group {
             if chosen.count == 1, let a = chosen.first { one(a) }
             else if chosen.count > 1 { many(chosen) }
-            else if !store.albums.isEmpty {
-                VStack(spacing: 10) {
-                    Image(systemName: "square.stack").font(.ui(size: 34, weight: .light)).foregroundStyle(.faint)
-                    Text("Pick an album to see what it needs").foregroundStyle(.quiet)
-                    Text("Hold Command to pick several").font(.ui(size: 13.5)).foregroundStyle(.faint)
-                }.frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else { Color.clear }
         }
     }
 
@@ -729,7 +809,7 @@ struct Main: View {
             .navigationSplitViewColumnWidth(min: 250, ideal: 280, max: 340)
         } detail: {
             Group {
-                if store.filter == .sync {
+                if store.filter.isDap {
                     SyncPage(store: store, lists: lists, s: cards)
                 } else if store.filter == .gather {
                     GatherPage(store: store, g: gather).spot("page")
@@ -741,10 +821,14 @@ struct Main: View {
                     let artist = store.filter.artist.flatMap { store.artists.contains($0) ? $0 : nil }
                     HStack(spacing: 0) {
                         if let artist { ArtistPage(store: store, lists: lists, name: artist).id(artist).frame(minWidth: 340, maxWidth: .infinity) }
-                        else { Grid(store: store, lists: lists).frame(minWidth: 380, maxWidth: .infinity).spot("albums") }
-                        if artist == nil || !store.selected.isEmpty {
+                        else { Grid(store: store, lists: lists).frame(minWidth: 320, maxWidth: .infinity).spot("albums") }
+                        if !store.selected.isEmpty {  // the covers have the whole width until an album is picked
                             Divider()
                             Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)
+                                .overlay(alignment: .topTrailing) {
+                                    Button { store.selection = [] } label: { Image(systemName: "xmark").font(.ui(size: 12)).foregroundStyle(.white).frame(width: 26, height: 26).background(.black.opacity(0.65), in: Pill()).contentShape(Pill()) }
+                                        .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close the details (Esc)").accessibilityLabel("Close the details").padding(8)
+                                }
                         }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(store: store).spot("bar") }
@@ -754,7 +838,7 @@ struct Main: View {
             .navigationTitle(title)
             .toolbar {
                 ToolbarItemGroup {
-                    if !store.filter.isPlaylist && store.filter != .sync && store.filter != .gather && store.filter != .options {
+                    if !store.filter.isPlaylist && !store.filter.isDap && store.filter != .gather && store.filter != .options {
                     Button { confirmUndo = true } label: { Label("Undo Last Run", systemImage: "arrow.uturn.backward") }
                         .help("Undo the last run").disabled(store.undoDate == nil || store.phase != .idle).buttonStyle(.automatic)  // no plates here, the toolbar has its own
                     Button { Task { await store.scan() } } label: { Label("Check Again", systemImage: "arrow.clockwise") }
@@ -763,8 +847,8 @@ struct Main: View {
                     SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings and themes").buttonStyle(.automatic)
                 }
             }
-            .searchable(text: $store.search, prompt: store.filter.isPlaylist ? "Add a song" : "Album or artist")
-            .onChange(of: store.filter.isPlaylist) { store.search = "" }
+            .searchable(text: $store.search, prompt: store.filter.isPlaylist ? "Add a song" : store.filter == .dapLists ? "Playlist" : "Album or artist")
+            .onChange(of: [store.filter.isPlaylist, store.filter == .dapLists]) { store.search = "" }
         }
     }
 
@@ -806,6 +890,7 @@ struct Main: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in Task { try? await Task.sleep(for: .seconds(1)); await cards.watch(store.library, quiet: store.phase == .working) } }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in Task { await cards.watch(store.library, quiet: store.phase == .working) } }
         .onChange(of: Tour.shared.at) { _, n in if n == nil { Task { await cards.watch(store.library, quiet: store.phase == .working) } } }  // a player connected during the guide
+        .onChange(of: lists.saved) { if cards.plan == nil && cards.busy == nil { cards.refresh() } }  // a playlist that was changed isn't up to date on the player
         .onChange(of: cards.started) { _, on in if on { store.filter = .sync; cards.started = false } }
         .alert("\(cards.arrived?.name ?? "Your player") is connected", isPresented: Binding(get: { cards.arrived != nil }, set: { if !$0 { cards.arrived = nil } })) {
             Button(cards.arrived?.unfinished == nil ? "Review and Sync" : "Resume") {
@@ -841,8 +926,8 @@ struct Main: View {
     }
     var title: String {
         switch store.filter {
-        case .all: "All albums"; case .needs: "Needs work"; case .ready: "Ready"; case .attention: "Needs attention"; case .skipped: "Not included"; case .artist: "Artist"
-        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync"; case .gather: "Gather music"; case .options: "Optimization settings"
+        case .all, .needs, .ready, .attention, .skipped: "Music health"; case .artist: "Artist"
+        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync DAP"; case .dapMusic: "DAP music"; case .dapLists: "DAP playlists"; case .gather: "Gather music"; case .options: "Optimization settings"
         case .playlist(let f): lists.saved.first { $0.file == f }?.name ?? "Playlist"
         }
     }

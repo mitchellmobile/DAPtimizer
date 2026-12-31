@@ -22,7 +22,22 @@ struct Draft { var name = ""; var entries: [Entry] = []; var missing: [String] =
 
 @MainActor @Observable
 final class PlaylistStore {
-    var songs: [Song] = []
+    var songs: [Song] = [] { didSet { sortOut() } }
+    // What pages ask for on every redraw, worked out once for each reading of the songs.
+    private(set) var artists: [(String, Int)] = []
+    private(set) var genres: [(String, Int)] = []
+    /// Every album artist with their albums, both in order.
+    struct Shelf { let by: String; let albums: [(name: String, songs: [Song])] }
+    private(set) var shelves: [Shelf] = []
+    private var shelfOf: [String: Int] = [:]
+    func shelf(by artist: String) -> Shelf? { shelfOf[artist].map { shelves[$0] } }
+    private func sortOut() {
+        artists = counts(songs.map(\.artist)); genres = counts(songs.flatMap(\.genres))
+        shelves = Dictionary(grouping: songs, by: \.by).map { by, l in
+            Shelf(by: by, albums: Dictionary(grouping: l, by: \.album).map { (name: $0.key, songs: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+        }.sorted { $0.by.localizedStandardCompare($1.by) == .orderedAscending }
+        shelfOf = Dictionary(uniqueKeysWithValues: shelves.enumerated().map { ($0.element.by, $0.offset) })
+    }
     var saved: [SavedList] = []
     var unknown = 0
     var loaded = false
@@ -43,10 +58,8 @@ final class PlaylistStore {
     @ObservationIgnored private var visit = 0          // goes up when another library is chosen, so late answers can be told apart
     @ObservationIgnored private var reading = false    // the current job only reads, so it can be cut short
 
-    private struct Loaded: Decodable { let songs: [Song]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
+    private struct Loaded: Decodable, Sendable { var songs: [Song]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
 
-    var artists: [(String, Int)] { counts(songs.map(\.artist)) }
-    var genres: [(String, Int)] { counts(songs.flatMap(\.genres)) }
     private func counts(_ l: [String]) -> [(String, Int)] {
         Dictionary(l.map { ($0, 1) }, uniquingKeysWith: +).map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
@@ -66,8 +79,17 @@ final class PlaylistStore {
         guard library == self.library, !Task.isCancelled else { return }
         lookingUp = lookUp; reading = true
         defer { reading = false }
-        await run(lookUp ? "Looking up popularity" : "Reading your songs", [lookUp ? "popularity" : "songs"]) { e, line in
-            guard e["type"] as? String == "songs", let l = try? JSONDecoder().decode(Loaded.self, from: line) else { return }
+        var got: Data?
+        await run(lookUp ? "Looking up popularity" : "Reading your songs", [lookUp ? "popularity" : "songs"]) { e, line in if e["type"] as? String == "songs" { got = line } }
+        if let line = got, library == self.library {
+            busy = "Reading your songs"; running = library   // nothing else starts until these songs are in
+            let l = await Task.detached { () -> Loaded? in   // thousands of songs would hold up the window
+                guard var l = try? JSONDecoder().decode(Loaded.self, from: line) else { return nil }
+                for i in l.songs.indices { l.songs[i].version = isVersion(l.songs[i]); l.songs[i].filler = isFiller(l.songs[i]) }
+                return l
+            }.value
+            busy = nil; running = nil
+            guard let l, library == self.library else { lookingUp = false; return }
             self.songs = l.songs; self.saved = l.saved; self.unknown = l.unknown; self.loaded = true
             let now = Dictionary(l.songs.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
             self.drafts = self.drafts.mapValues { old in
@@ -208,7 +230,7 @@ struct PickList: View {
                 .controlSize(.small).fixedSize().accessibilityLabel("\(title): \(label)")
                 .popover(isPresented: $open, arrowEdge: .trailing) {
                     VStack(spacing: 8) {
-                        TextField("Find", text: $find).textFieldStyle(.roundedBorder)
+                        TextField("Find", text: $find).textFieldStyle(.roundedBorder).onSubmit { open = false }
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 2) {
                                 ForEach(items.filter { find.isEmpty || $0.0.localizedStandardContains(find) }, id: \.0) { name, n in
@@ -218,8 +240,12 @@ struct PickList: View {
                                 }
                             }.padding(.horizontal, 2)
                         }.frame(height: 280)
-                        Button("Clear") { chosen = [] }.disabled(chosen.isEmpty).frame(maxWidth: .infinity, alignment: .leading)
-                    }.padding(12).frame(width: 270)
+                        HStack {
+                            Button("Clear") { chosen = [] }.disabled(chosen.isEmpty)
+                            Spacer()
+                            Button("OK") { open = false }.keyboardShortcut(.defaultAction)  // what was ticked already counts
+                        }
+                    }.foregroundStyle(Color.plain).padding(12).frame(width: 270).background(Color.raised)  // the system's own can be dark in a light theme
                 }
         }
     }
@@ -387,7 +413,7 @@ struct PlaylistPage: View {
     }
 
     @ViewBuilder var list: some View {
-        let thumbs = Dictionary(store.albums.compactMap { a in a.thumb.map { (a.base, $0) } }, uniquingKeysWith: { a, _ in a })
+        let thumbs = store.folderCovers
         let cover = { (s: Song) -> String? in
             let f = (store.library ?? "") + "/" + s.folder
             return thumbs[f] ?? thumbs[(f as NSString).deletingLastPathComponent]
@@ -396,7 +422,7 @@ struct PlaylistPage: View {
         if !p.loaded {
             ProgressView(p.busy ?? "Reading your songs")
         } else if !q.isEmpty {
-            let hits = p.songs.filter { $0.title.localizedStandardContains(q) || $0.artist.localizedStandardContains(q) || $0.album.localizedStandardContains(q) }.prefix(200)
+            let hits = Array(p.songs.lazy.filter { $0.title.localizedStandardContains(q) || $0.artist.localizedStandardContains(q) || $0.album.localizedStandardContains(q) }.prefix(200))  // stops looking at 200
             if hits.isEmpty { ContentUnavailableView.search(text: q) } else {
                 let picked = hits.filter { ticked.contains($0.path) }
                 VStack(spacing: 0) {
@@ -404,7 +430,7 @@ struct PlaylistPage: View {
                     Text(picked.isEmpty ? plural(hits.count, "song") + (hits.count == 200 ? " shown" : "") : "\(picked.count) ticked").font(.ui(size: 14)).foregroundStyle(.quiet)
                     Spacer()
                     if !picked.isEmpty { Button("Clear") { ticked = [] } }
-                    Button(picked.isEmpty ? "Add All" : "Add \(plural(picked.count, "Song"))") { p.add((picked.isEmpty ? Array(hits) : Array(picked)).map(\.path), to: filter, store); ticked = [] }
+                    Button(picked.isEmpty ? "Add All" : "Add \(plural(picked.count, "Song"))") { p.add((picked.isEmpty ? hits : picked).map(\.path), to: filter, store); ticked = [] }
                 }.controlSize(.small).padding(.horizontal, 20).padding(.vertical, 10)
                 Divider()
                 List(hits) { s in
@@ -455,26 +481,26 @@ struct PlaylistPage: View {
     /// Saves what's on screen if it changed, then shows what syncing it would do.
     func send() {
         let d = draft.wrappedValue, f = filter
-        if case .playlist(let file) = f, let l = p.saved.first(where: { $0.file == file }), l.name == d.name, l.paths == d.entries.map(\.song.path) { return sendToPlayer(l, store, p, cards) }
+        if case .playlist(let file) = f, let l = p.saved.first(where: { $0.file == file }), l.name == d.name, l.paths == d.entries.map(\.song.path) { return sendToPlayer([l], store, p, cards) }
         guard let format else { return }
-        Task { if let l = await save(format, quiet: true) { sendToPlayer(l, store, p, cards) } }
+        Task { if let l = await save(format, quiet: true) { sendToPlayer([l], store, p, cards) } }
     }
 
     var bar: some View {
         let d = draft.wrappedValue, folders = Set(d.entries.map(\.song.folder)).count
-        return HStack(spacing: 14) {
+        return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.entries.isEmpty ? "Empty playlist" : "\(plural(d.entries.count, "song")), \(duration(d.entries.reduce(0) { $0 + $1.song.secs }))").font(.ui(size: 16))
                 if let f = format, !f.works { Text("This firmware can't read playlists").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.max > 0 && d.entries.count > f.max { Text("\(f.name) reads up to \(f.max) songs").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.folders > 0 && folders > f.folders { Text("\(f.name) reads songs from up to \(f.folders) folders").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else { Text("For \(store.dap.name)").font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-            }.lineLimit(1).layoutPriority(1)
-            Spacer()
+            }.lineLimit(2).minimumScaleFactor(0.85).layoutPriority(1)
+            Spacer(minLength: 0)
             Picker("Firmware", selection: Binding(get: { format?.id ?? "" }, set: { id in
                 store.dap.firmware = id
-            })) { ForEach(formats) { Text($0.name).tag($0.id) } }.fixedSize().help(format?.note ?? "")
-            TextField("Playlist name", text: draft.name).textFieldStyle(.roundedBorder).frame(minWidth: 110, maxWidth: 210)
+            })) { ForEach(formats) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize().help(format?.note ?? "")
+            TextField("Playlist name", text: draft.name).textFieldStyle(.roundedBorder).frame(minWidth: 90, maxWidth: 150)
             Group {
                 Button("Save") { if let format { Task { await save(format) } } }.controlSize(.large)
                 Button("Sync to Player") { send() }.buttonStyle(WarmButton()).help("Saves this playlist, then shows what will be copied to your player")

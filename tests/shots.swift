@@ -63,9 +63,14 @@ import AppKit
     }
     @MainActor static func run() async {
         let home = CommandLine.arguments[1], lib = home + "/Library music", dest = home + "/All my music"
-        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideArtists")
+        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideMaintenance"); UserDefaults.standard.removeObject(forKey: "sortByArtist"); UserDefaults.standard.removeObject(forKey: "hideArtists")
         let store = Store(), lists = PlaylistStore(), cards = SyncStore(), g = GatherStore()
         store.library = lib
+        try? FileManager.default.createDirectory(atPath: lib + "/_explaylist_data", withIntermediateDirectories: true)
+        for n in ["Evening", "Workout", "New Finds"] {  // one is synced, one has changed since, and one is new
+            let songs = (FileManager.default.enumerator(atPath: lib)?.compactMap { $0 as? String } ?? []).filter { $0.hasSuffix(".flac") || $0.hasSuffix(".mp3") || $0.hasSuffix(".m4a") }.sorted().prefix(4)
+            try? songs.map { "../" + $0 }.joined(separator: "\n").write(toFile: lib + "/_explaylist_data/\(n).m3u", atomically: true, encoding: .utf8)
+        }
         let w = window(Main(store: store, lists: lists, cards: cards, gather: g), 1240, 800), s = window(SettingsPage(), 680, 470)
         for _ in 0..<200 where !(store.hasLoaded && store.phase == .idle && lists.loaded) { try? await Task.sleep(for: .milliseconds(100)) }
         check("the library loads", !store.albums.isEmpty)
@@ -82,13 +87,18 @@ import AppKit
             check("an album that's still on the page stays open", store.selection == [b.id])
             store.search = a.title + " zzz"; check("a search lets go of what it hides", store.selection.isEmpty); store.search = ""; store.selection = [a.id]
         }
+        store.filter = .needs; check("Needs work shows only albums that need it", store.visible.count == store.needs.count && store.visible.allSatisfy(\.needsWork))
+        store.filter = .all; store.byArtist = false; let titles = store.visible.map(\.title)
+        check("albums are sorted by title", zip(titles, titles.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }, titles)
+        store.byArtist = true; let names = store.visible.map(\.artist)
+        check("or by artist", names.count == titles.count && zip(names, names.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }, names); store.byArtist = false
         // clicks in the sidebar: a row, then the menu of DAPs
-        if let list = Tour.shared.spots["sidebar"] { await click(w, list.midX, list.minY + 46); check("a row of the sidebar opens its page", store.filter == .needs, store.filter) }
+        if let list = Tour.shared.spots["sidebar"] { await click(w, list.midX, list.minY + 46); check("a row of the sidebar opens its page", store.filter == .gather, store.filter) }
         if let menu = Tour.shared.spots["player"] {
             await click(w, menu.midX, menu.minY + 16)
             let open = Tour.shared.spots["player"] ?? .zero
             check("the DAP menu opens", open.height > menu.height + 80, open)
-            await click(w, open.midX, open.maxY - 46); check("and can add a DAP", store.editing != nil && !Daps.shared.list.contains { $0.id == store.editing?.id })
+            await click(w, open.midX, open.maxY - 77); check("and can add a DAP", store.editing != nil && !Daps.shared.list.contains { $0.id == store.editing?.id })
             store.editing = nil; try? await Task.sleep(for: .seconds(1))
             check("then it closes", Tour.shared.spots["player"]?.height == menu.height, Tour.shared.spots["player"] ?? .zero)
         }
@@ -110,16 +120,20 @@ import AppKit
         while cards.busy != nil { try? await Task.sleep(for: .milliseconds(50)) }
         var log = SyncLog(); log.seen = .now
         for (i, x) in lists.songs.enumerated() { log.states[x.path] = i % 3 == 0 ? "new" : i == 1 ? "changed" : i == 2 ? "leaving" : "on" }
-        log.new = log.states.values.filter { $0 == "new" }.count; log.changed = 1; log.leaving = 1; log.songs = lists.songs.count - log.new
+        log.new = log.states.values.filter { $0 == "new" }.count; log.changed = 1; log.leaving = 1; log.synced = ["Evening": "on", "Workout": "changed"]; log.lists = ["Workout", "New Finds"]; log.songs = lists.songs.count - log.new
         cards.cards = [card]; Daps.shared.give(card, to: store.dap.id); cards.open(card); try? await Task.sleep(for: .milliseconds(300)); cards.log = log
         check("songs on the player are told from new ones", lists.songs.filter { log.has($0.path) }.count == log.songs, log.songs)
-        store.filter = .sync; try? await Task.sleep(for: .seconds(1))
-        for (name, x) in [("on", 840.0), ("not on", 993), ("waiting", 1147)] {  // the tiles above the list
-            for kind in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                if let e = NSEvent.mouseEvent(with: kind, location: NSPoint(x: x, y: 640), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: w.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) { w.sendEvent(e) }
-            }
-            await shot(w, "tile \(name)")
-        }
+        let dap = SyncPage(store: store, lists: lists, s: cards)
+        check("the sidebar counts what's on the player", log.here == log.songs && log.listsHere == 1, "\(log.here) \(log.listsHere)")
+        check("each playlist says how it stands", dap.mine.map { dap.state($0) } == ["on", "off", "changed"], dap.mine.map { "\($0.name) \(dap.state($0))" })
+        check("the button syncs only those that aren't up to date", dap.due.map(\.name) == ["New Finds", "Workout"], dap.due.map(\.name))
+        cards.log?.lists = ["Workout"]
+        check("one that was left out doesn't keep asking", dap.due.map(\.name) == ["Workout"], dap.due.map(\.name)); cards.log = log
+        // Opening a page looks for real players, which lets go of the made-up one.
+        func plug() async { try? await Task.sleep(for: .milliseconds(600)); while cards.busy != nil { try? await Task.sleep(for: .milliseconds(50)) }; cards.cards = [card]; cards.cardID = card.id; cards.log = log }
+        store.filter = .dapMusic; await plug()
+        for (name, x) in [("on", 644.0), ("not on", 876), ("waiting", 1108)] { await click(w, x, 96); await shot(w, "tile \(name)") }  // the tiles above the list
+        await click(w, 412, 96)
         for style in Style.allCases {  // the other palettes, and a color of one's own
             for i in 1...style.palettes.count {
                 for bright in style == .original ? [false] : [true, false] {
@@ -131,10 +145,13 @@ import AppKit
         }
         for t in Theme.allCases {
             Look.shared.theme = t
-            store.filter = .all; await shot(w, "\(t.rawValue) albums")
+            store.filter = .all; await shot(w, "\(t.rawValue) albums"); store.filter = .skipped; await shot(w, "\(t.rawValue) not included"); store.filter = .needs; await shot(w, "\(t.rawValue) needs work")
             store.filter = .newPlaylist; await shot(w, "\(t.rawValue) playlist")
-            store.filter = .sync; await shot(w, "\(t.rawValue) sync")
-            w.setContentSize(NSSize(width: 960, height: 700)); await shot(w, "\(t.rawValue) sync narrow"); w.setContentSize(NSSize(width: 1240, height: 800))
+            for (f, name) in [(Filter.sync, "sync"), (.dapMusic, "dap music"), (.dapLists, "dap playlists")] {
+                store.filter = f; await plug(); await shot(w, "\(t.rawValue) \(name)")
+                w.setContentSize(NSSize(width: 960, height: 700)); await shot(w, "\(t.rawValue) \(name) narrow"); w.setContentSize(NSSize(width: 1240, height: 800))
+            }
+            for wide in [920.0, 560] { let o = window(SyncPage(store: store, lists: lists, s: cards).settings.padding(20).frame(maxHeight: .infinity, alignment: .top).background(Backdrop()), wide, wide > 600 ? 480 : 900); await shot(o, "\(t.rawValue) sync settings \(Int(wide))"); o.close() }
             store.filter = .gather; await shot(w, "\(t.rawValue) gather")
             await shot(s, "\(t.rawValue) settings")
             let o = window(OptimizePage(store: store).form.background(Backdrop()), 800, 900); await shot(o, "\(t.rawValue) optimization"); o.close()

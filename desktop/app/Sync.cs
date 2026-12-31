@@ -12,11 +12,14 @@ public class SyncStore
     public string Firmware = "";
     public Found? Found;
     public HashSet<string> Wanted = [];
-    public SyncLog? Log;
-    public SavedList? Only;  // syncing one playlist and its songs instead of everything chosen
+    SyncLog? log;
+    public SyncLog? Log { get => log; set { log = value; Dropped = []; } }
+    public HashSet<string> Dropped = [];  // albums unticked just now, until the log says how they stand
+    public SavedList[] Only = [];  // syncing these playlists and their songs instead of everything chosen
     public string? Busy;
     public bool Copying, Stopping;
     /// Busy with more than a quick look at which drives are connected.
+    public bool Erasing;
     public bool Working => Busy is not (null or "Looking for players");
     public double? Progress;
     SyncPlan? plan;
@@ -90,7 +93,8 @@ public class SyncStore
     }
 
     public Card? Card => Cards.FirstOrDefault(c => c.Id == cardId);
-    public SyncPlan? Plan { get => plan; set { plan = value; if (value == null) Only = null; } }
+    public HashSet<string> Ticked = [];  // the files of playlists ticked in DAP playlists, to sync together. Replaced when it changes, so the page notices
+    public SyncPlan? Plan { get => plan; set { plan = value; if (value == null) Only = []; } }
     public string? CardId { get => cardId; set { if (cardId == value) return; cardId = value; Recall(); } }
 
     Dictionary<string, object?> Choices => new()
@@ -149,7 +153,8 @@ public class SyncStore
         return new()
         {
             Seen = DateTimeOffset.FromUnixTimeSeconds(e.Long("seen")).LocalDateTime, Songs = e.Int("songs"), New = e.Int("new"), Changed = e.Int("changed"), Leaving = e.Int("leaving"),
-            States = e.GetProperty("states").As<Dictionary<string, string>>() ?? [], Lists = e.Strs("lists"), Others = e.Lists("others"),
+            States = e.GetProperty("states").As<Dictionary<string, string>>() ?? [], Lists = e.Strs("lists"), Others = e.Lists("others"), Synced = e.GetProperty("synced").As<Dictionary<string, string>>() ?? [],
+            Why = e.GetProperty("why").As<Dictionary<string, string>>() ?? [], Stuck = e.Strs("stuck"),
         };
     }
 
@@ -262,14 +267,14 @@ public class SyncStore
         var r = Choices;
         r["card"] = Card!.Path; r["firmware"] = firmware; r["by_itself"] = itself;
         r["agreed"] = itself ? 0 : Plan?.Remove ?? 0; r["agreed_replace"] = itself ? 0 : Plan?.Theirs ?? 0;
-        r["only"] = itself || Only == null ? Array.Empty<string>() : [Only.File];
+        r["only"] = itself ? Array.Empty<string>() : [.. Only.Select(l => l.File)];
         return r;
     }
 
     /// A look for players takes a moment and starts by itself, so a click during one waits for it.
     async Task Looked() { while (Busy == "Looking for players") await Task.Delay(50); }
 
-    public async Task Check(string firmware, SavedList? only = null)
+    public async Task Check(string firmware, params SavedList[] only)
     {
         await Looked();
         if (Busy != null || Card == null || App.Store.Folder == null) return;
@@ -287,9 +292,9 @@ public class SyncStore
                 Skipped = e.Lists("skipped"), Cant = e.Lists("cant"), Doubt = e.Lists("doubt"), Bytes = e.Long("bytes"), Short = e.Long("short"), Fits = e.Yes("fits"), Approved = e.Yes("approved"),
             };
         });
-        if (got == null) { Only = null; App.Changed(); return; }
+        if (got == null) { Only = []; App.Changed(); return; }
         Found = null;
-        if (only == null) Layout = got.Layout;
+        if (only.Length == 0) Layout = got.Layout;
         plan = got;
         App.Changed();
         await FindCards();
@@ -301,7 +306,7 @@ public class SyncStore
         await Looked();
         if (Busy != null || Card == null || App.Store.Folder == null || Plan == null && !itself) return;
         Copying = true;
-        var id = Card.Id;
+        var id = Card.Id; string[] sent = itself ? [] : [.. Only.Select(l => l.File)];
         SyncDone? d = null;
         await Run("sync", "Getting started", Request(firmware, itself), e =>
         {
@@ -312,6 +317,7 @@ public class SyncStore
         App.Changed();
         if (App.Closing) return;
         await FindCards();
+        if (d?.Stopped == false) { Ticked = [.. Ticked.Except(sent)]; App.Changed(); }
         if (d?.Stopped != false) announced.Remove(id);  // so connecting it again is noticed
         if (d == null || itself && d.New + d.Updated + d.Playlists == 0 && d.Problems.Length == 0) return;  // nothing to say
         var t = $"{Say.Plural(d.New, "new song")}, {Say.Plural(d.Updated, "updated song")} and {Say.Plural(d.Playlists, "playlist")} copied.";
@@ -329,7 +335,7 @@ public class SyncStore
         if (Busy != null || Card?.Unfinished is not { } u) return;
         if (u.Only.Length > 0 && !App.Lists.Loaded) await App.Lists.Load();
         var f = u.Firmware ?? Firmware;
-        await Check(f, App.Lists.Saved.FirstOrDefault(l => u.Only.Contains(l.File)));
+        await Check(f, [.. App.Lists.Saved.Where(l => u.Only.Contains(l.File))]);
         if (Plan is { Approved: true, Fits: true }) await Sync(f);
     }
 
@@ -354,6 +360,7 @@ public class SyncStore
     /// Copies the ticked albums from the player to the library.
     public async Task BringIn()
     {
+        await Looked();
         if (Busy != null || Card == null || Found == null || App.Store.Folder == null) return;
         Copying = true;
         Brought? b = null;
@@ -370,11 +377,49 @@ public class SyncStore
         if (await App.Ask(b.Stopped ? "Stopped" : "Music brought in", text, b.New > 0 ? ["OK", "Show What Needs Work"] : ["OK"]) == "Show What Needs Work") App.Store.Filter = Filter.Needs;
     }
 
+    /// Looks at what formatting the card would erase, asks, and then formats it. The card keeps its DAP and settings.
+    public async Task Format()
+    {
+        await Looked();
+        if (Busy != null || Card is not { Connected: true } card || App.Store.Folder == null) return;
+        JsonElement? got = null;
+        await Run("contents", "Looking at the card", new { card = card.Path, id = card.Id }, e => { if (e.Str("type") == "contents") got = e.Clone(); });
+        if (got is not { } w || App.Closing) return;
+        int songs = w.Int("songs"), files = w.Int("files"), only = w.Int("only"), unread = w.Int("unread");
+        var t = songs + files == 0 ? $"The app found no songs or other files. Formatting also erases anything hidden, such as app data. {Say.Size(w.Long("used"))} is in use."
+            : $"Everything on it is erased: {string.Join(" and ", new[] { songs > 0 ? Say.Plural(songs, "song") : "", files > 0 ? Say.Plural(files, songs > 0 ? "other file" : "file") : "" }.Where(x => x != ""))}, {Say.Size(w.Long("used"))} in all.";
+        if (only > 0) t += $"\n\n{Say.Plural(only, "song")} {(only == 1 ? "isn't" : "aren't")} in your library, so you'd lose {(only == 1 ? "it" : "them")}. To keep {(only == 1 ? "it" : "them")}, cancel, and then use Bring music in from this player.";
+        if (unread > 0) t += $"\n\n{Say.Plural(unread, "song")} couldn't be read, so the app can't tell if you have {(unread == 1 ? "it" : "them")}.";
+        var kind = w.Str("fs") == "exfat" ? "exFAT" : "FAT32";
+        t += $"\n\nThe {Say.Size(w.Long("total"))} card " + (OperatingSystem.IsWindows() ? $"is {kind} now. Windows opens its own Format window next, where you choose {kind} and click Start." : $"stays {kind}.") + " Your library isn't changed. This can't be undone.";
+        if (await App.Ask($"Erase {w.Str("name")}?", t, ["Cancel", "Erase Card"]) != "Erase Card") return;
+        await Looked();
+        if (Busy != null) return;
+        saving++;
+        Copying = Erasing = true;
+        string? name = null;
+        await Run("erase", "Formatting " + w.Str("name"), new { card = card.Path, id = card.Id, mark = w.Str("mark") }, e =>
+        {
+            if (e.Str("type") != "erased") return;
+            name = e.Str("name");
+            Daps.Noted(card.Id, e.Str("id"));  // it has a new ID now, and is still this DAP's
+            announced.Add(e.Str("id")); here.Add(e.Str("id"));  // so an automatic sync waits for the next connection
+        });
+        Copying = Erasing = false; Plan = null; Found = null; Log = null;
+        App.Changed();
+        if (App.Closing) return;
+        await FindCards();
+        await Note();
+        if (name != null) await App.Ask($"{name} is formatted", $"It's empty now, and still belongs to {Dap.Name}. To copy your music, click Check the Card.", ["OK"]);
+    }
+
     public void Stop() { Stopping = true; stop?.Invoke(); App.Changed(); }
 
     public async Task Eject()
     {
-        if (Card is not { Connected: true } card || Busy != null) return;
+        var id = cardId;
+        await Looked();
+        if (Card is not { Connected: true } card || card.Id != id || Busy != null) return;
         Busy = "Ejecting " + card.Name; App.Changed();
         var gone = await Computer.Eject(card.Path);
         Busy = null; Plan = null; App.Changed();
@@ -382,8 +427,8 @@ public class SyncStore
         await FindCards();
     }
 
-    /// Opens the Sync page with what copying one playlist would do. Nothing is copied before the person clicks Sync there.
-    public async Task Send(SavedList l)
+    /// Opens the Sync page with what copying these playlists would do. Nothing is copied before the person clicks Sync there.
+    public async Task Send(params SavedList[] l)
     {
         await Looked();
         if (Busy != null || App.Store.Phase == Phase.Working) { App.Lists.Say("Wait until the app has finished what it's doing."); return; }

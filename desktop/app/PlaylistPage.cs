@@ -84,7 +84,9 @@ public class PlaylistPage : UserControl
         var rows = new RowList { Height = 290, Padding = new(0) }; var find = new TextBox { PlaceholderText = "Find" }.Named("Find in " + title.ToLowerInvariant());
         void Fill() => rows.Show(items.Where(x => string.IsNullOrWhiteSpace(find.Text) || Say.Has(x.Name, find.Text.Trim())).Select(x => (Func<Control>)(() => Check(Wide(Text(x.Name, 12.5), Text(x.Count.ToString(), 12, Soft)), chosen.Contains(x.Name), on => { if (on) chosen.Add(x.Name); else chosen.Remove(x.Name); }).Named(x.Name))));
         find.TextChanged += (_, _) => Fill();
-        var fly = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop, Content = Col(8, find, rows, Button("Clear", () => { chosen.Clear(); Fill(); }, "small")).Wid(270) };
+        var fly = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop };
+        find.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { fly.Hide(); e.Handled = true; } };
+        fly.Content = Col(8, find, rows, Wide(Button("Clear", () => { chosen.Clear(); Fill(); }, "small").LeftSide(), Button("OK", fly.Hide, "small"))).Wid(270);
         fly.Opening += (_, _) => Fill(); fly.Closed += (_, _) => Chose();
         b.Flyout = fly;
         return Wide(Head(title), b);
@@ -164,7 +166,7 @@ public class PlaylistPage : UserControl
     // ---------- saving ----------
     Control Bottom()
     {
-        var name = new TextBox { PlaceholderText = "Playlist name", Width = 190, VerticalAlignment = VerticalAlignment.Center }.Named("Playlist name");
+        var name = new TextBox { PlaceholderText = "Playlist name", Width = 150, VerticalAlignment = VerticalAlignment.Center }.Named("Playlist name");
         name.TextChanged += (_, _) => { if (name.IsFocused) P.Rename(F, name.Text ?? ""); };
         var text = new Part(() => (F, P.Edits, App.Format), () =>
         {

@@ -9,7 +9,9 @@ public class Notice(string text, Action? undo) { public string Text => text; pub
 public class PlaylistStore
 {
     public Song[] Songs = [];
-    public SavedList[] Saved = [];
+    SavedList[] saved = [];
+    /// A playlist that was changed isn't up to date on the player anymore, so what's known about that is read again.
+    public SavedList[] Saved { get => saved; private set { saved = value; if (App.Cards is { Busy: null, Plan: null } c) c.Refresh(); } }
     public int Unknown;
     public bool Loaded, LookingUp;
     public string? Busy;  // what it is doing, or null
