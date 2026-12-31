@@ -505,6 +505,7 @@ def make_plan(library, req):
         done = set()
         leaving = mine if req.get("remove") else set()
         on_it = {**{p: d for p, d in every.items() if fold(d) in there and fold(d) not in leaving}, **where}  # songs that stay on the card count too
+        by_path = {s["path"]: s for s in everything}
         for l in in_order((l for l in pl.saved(library, everything) if not only or l["file"] in only), firm):
             if fold(l["name"]) in done:
                 continue
@@ -512,7 +513,6 @@ def make_plan(library, req):
             dest = list_dest(firm, l["name"])
             old = there.get(fold(dest))
             dest = old[0] if old else dest
-            by_path = {s["path"]: s for s in everything}
             rows = [(by_path[p], on_it[p]) for p in l["paths"] if p in on_it]
             note = mem["files"].get(dest)
             ours_already = bool(old and note and note[0] == old[1] and abs(note[1] - old[2]) <= 2.1)
@@ -564,7 +564,8 @@ def make_plan(library, req):
         listed, missed = {**stay, **listed}, {**{n: v for n, v in (was.get("left") or {}).items() if n in stay}, **missed}
     mem["log"] = {"name": card["name"], "fs": card["fs"], "free": card["free"], "total": card["total"], "seen": time.time(), "rows": rows_now, "lists": listed, "left": missed} if req.get("log", True) else None
 
-    ours = [(r, v) for r, v in mem["files"].items() if fold(r) not in keep and fold(r) in there]
+    waiting = still_there(library, mem["files"], have)
+    ours = [(r, v) for r, v in mem["files"].items() if fold(r) not in keep and fold(r) in there and not waiting(v)]
     gone = [r for r, v in ours if there[fold(r)][1] == v[0] and abs(there[fold(r)][2] - v[1]) <= 2.1] if req.get("remove") else []
     block = card["block"] or 4096
     room = lambda n: -(-n // block) * block
@@ -583,6 +584,14 @@ def entries(path):
     lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines()
     out = [l.strip().replace("\\", "/") for l in lines if l.strip() and l[0] != "#"]
     return [f"../{re.sub('^([A-Za-z]:|/mnt/mmc)?/+', '', l)}" if re.match(r"([A-Za-z]:)?/", l) else l for l in out]
+
+
+def still_there(library, files, have):
+    """A test for what the app copied from songs that are in the music folder but can't be used right now: in a folder where a download
+    isn't finished, only online, or unreadable. They weren't taken out, so they stay on the player."""
+    held = {v[3] for v in files.values() if len(v) > 3 and v[3] and is_song(v[3]) and v[3] not in have and (library / v[3]).exists()}
+    folders = {os.path.dirname(p) for p in held}
+    return lambda v: len(v) > 3 and bool(v[3]) and (v[3] in held or not is_song(v[3]) and os.path.dirname(v[3]) in folders)
 
 
 def is_song(path):
@@ -643,14 +652,15 @@ def show_log(library, req):
             used.add(got[0])
         chosen = picks is None or pl.album_key(s) in picks
         if chosen and not got:
-            if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []):
+            if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []) and not (log["fs"] == "msdos" and s["bytes"] > BIGGEST_FAT):
                 states[s["path"]] = "new"
         elif got and chosen and not up_to_date(got[1][4], [*stamp_of(library / s["path"]), fit.recipe(s, needs)]) and (opts.get("update", True) or got[0] in m["files"]):
             states[s["path"]] = "changed"
         elif got:
             states[s["path"]] = "leaving" if not chosen and opts.get("remove") and got[0] in m["files"] else "on"
     gone = [d for d in log["rows"] if d not in used]
-    leaving = sum(d in m["files"] for d in gone) if opts.get("remove") else 0
+    held = still_there(library, m["files"], paths)
+    leaving = sum(d in m["files"] and not held(m["files"][d]) for d in gone) if opts.get("remove") else 0
     waiting, synced = [], {}
     for name, key in {l["name"]: list_key(l) for l in reversed(in_order(pl.saved(library, everything), firm))}.items():
         had, left = log["lists"].get(name), log.get("left") or {}

@@ -1463,6 +1463,77 @@ def firmware_inside_the_player():
         del os.environ["DAPTIMIZER_TEST_PLAYER"]
 
 
+@test
+def album_still_downloading_stays_on_the_player():
+    w = World(); w.card = image("exfat")
+    for i in (1, 2): flac(w.lib / f"Band/Album/0{i}.flac", f"Song {i}", track=i)
+    flac(w.lib / "Ann/Other/01.flac", "Else", "Ann", "Other")
+    w.sync()
+    (w.lib / "Band/Album/03.flac.part").write_bytes(b"x")
+    p = w.plan(remove=True)["plan"]
+    check("a folder that's still downloading isn't taken off the player", p["remove"] == 0, p["removed"])
+    card = json.loads(next((w.state / "cards").glob("*.json")).read_text())
+    l = w.run("sync.py", "log", req={"id": next((w.state / "cards").glob("*.json")).stem, "settings": {**card["settings"], "remove": True}})["log"]
+    check("nor does the log say so", l["leaving"] == 0, l)
+
+@test
+def names_that_are_not_text():
+    w = World()
+    if sys.platform == "darwin":
+        return  # macOS drives only take proper text
+    flac(w.lib / "Band/Album/01.flac", "Song")
+    os.rename(os.fsencode(w.lib / "Band/Album/01.flac"), os.fsencode(w.lib / "Band/Album") + b"/caf\xe9.flac")
+    flac(w.lib / "Band/Other/01.flac", "Fine", album="Other")
+    s, l = w.scan(), w.run("playlists.py", "songs")
+    check("the scan leaves out the file and says so", len(s["albums"]) == 1 and len(s["scanned"]["skipped"]) == 1, s)
+    check("the other songs can go in playlists", len(l["songs"]["songs"]) == 1, l)
+
+@test
+def cover_search_without_internet():
+    w = World()
+    out = inside(w, """
+import types, urllib.error, daptimizer as q
+asked = []
+def fetch(url):
+    asked.append(url); raise urllib.error.URLError(TimeoutError("timed out"))
+q.fetch = fetch
+for n in "First", "Second", "Third": q.search_cover("Band", n)
+print("asked", len(asked))
+""", w.lib)
+    check("a site that doesn't answer isn't asked for every album", "asked 2" in out, out)
+
+
+@test
+def second_scan_reads_only_what_changed():
+    w = World()
+    for i in (1, 2, 3):
+        flac(w.lib / f"Band/Album/0{i}.flac", f"Song {i}", track=i, picture=jpeg("navy", 320))
+    (w.lib / "Band/Album/cover.jpg").write_bytes(jpeg("navy", 320))
+    w.optimize()
+    first, again = w.scan(), w.scan()
+    check("a second scan says the same", first["albums"] == again["albums"] and first["scanned"] == again["scanned"], (first, again))
+    code = """
+import daptimizer as q
+read = []
+real = q.Track.__init__
+def init(self, path): read.append(Path(path).name); real(self, path)
+q.Track.__init__ = init
+sys.argv = ["x", sys.argv[1], "--app", "scan", "--offline"]
+q.os._exit = lambda n: None
+q.main()
+print("read", sorted(read))
+"""
+    check("and opens no songs", "read []" in inside(w, code, w.lib))
+    f = FLAC(w.lib / "Band/Album/02.flac"); size = os.path.getsize(f.filename)
+    f["artist"] = "Bond"; f.save()
+    out = inside(w, code, w.lib)
+    check("a song of the same size with other tags is read again", os.path.getsize(f.filename) == size and "read ['02.flac']" in out, out[-300:])
+    f["artist"] = "Band feat. Ann"; f.save()
+    check("and its change is found", any(c[0] == "artist" for c in w.scan()["albums"][0]["changes"]))
+    (w.lib / "Band/Album/cover.jpg").write_bytes(jpeg("red", 900))
+    check("so is a larger folder image", any(c[0] == "cover" for c in w.scan()["albums"][0]["changes"]))
+
+
 def main():
     print("Engine:", ENGINE)
     try:
