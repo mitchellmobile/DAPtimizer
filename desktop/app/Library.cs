@@ -135,6 +135,8 @@ public class Library
         if (path == Folder) { _ = Scan(); return; }
         Albums = []; Skipped = []; Selection = []; UndoDate = null; HasLoaded = false; Unavailable = null; Search = "";
         Filter = Filter.Needs;
+        if (Phase == Phase.Scanning) stop?.Invoke();  // nobody needs the old folder's albums anymore
+        Phase = Phase.Scanning; Progress = null; ProgressText = "Opening your library";  // until its songs and then its albums are read
         Folder = Settings.Now.Library = path;
         Settings.Now.Save();
         SettingsChanged(true);

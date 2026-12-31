@@ -654,6 +654,8 @@ struct SyncPage: View {
             .font(.ui(size: 14)).foregroundStyle(.quiet).padding(.horizontal, 20).padding(.vertical, 14).frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    @State private var unfolded: Set<String> = []  // artists whose albums are shown
+    @State private var unfoldedOthers = false
     struct Shelf: Identifiable { let by: String; let albums: [(name: String, songs: [Song])]; var id: String { by } }
 
     /// The artists and albums that have a song the tile and the search ask for, each with all of its songs.
@@ -666,10 +668,10 @@ struct SyncPage: View {
             }
             return q.isEmpty || x.by.localizedStandardContains(q) || x.album.localizedStandardContains(q)
         }
-        return Dictionary(grouping: lists.songs, by: \.by).compactMap { by, l in
-            let albums = Dictionary(grouping: l, by: \.album).filter { $0.value.contains(where: fits) }.map { (name: $0.key, songs: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-            return albums.isEmpty ? nil : Shelf(by: by, albums: albums)
-        }.sorted { $0.by.localizedStandardCompare($1.by) == .orderedAscending }
+        return lists.shelves.compactMap { x in
+            let albums = x.albums.filter { $0.songs.contains(where: fits) }
+            return albums.isEmpty ? nil : Shelf(by: x.by, albums: albums)
+        }
     }
 
     /// How an artist or album stands: its songs in words, and whether they're on the player.
@@ -707,8 +709,8 @@ struct SyncPage: View {
 
     /// Everything of theirs in the library, also songs the list is hiding right now.
     func move(_ shown: [Song], _ name: String, _ by: String) -> Move {
-        let albums = Set(shown.map(\.album))
-        return Move(songs: lists.songs.filter { $0.by == by && albums.contains($0.album) }.map { (store.library ?? "") + "/" + $0.path }, name: name, from: by)
+        let albums = Set(shown.map(\.album)), all = lists.shelf(by: by)?.albums ?? []
+        return Move(songs: all.filter { albums.contains($0.name) }.flatMap(\.songs).map { (store.library ?? "") + "/" + $0.path }, name: name, from: by)
     }
 
     /// Every ticked song, also those the list is hiding, and what isn't on the player yet. Covers aren't counted.
@@ -741,32 +743,63 @@ struct SyncPage: View {
         }.controlSize(.small).disabled(s.busy != nil).padding(.horizontal, 20).padding(.vertical, 9)
     }
 
-    func chooseList(_ all: [Shelf]) -> some View {
+    /// One row of the list. Only the rows on screen are made, so a library with thousands of artists opens as fast as a small one.
+    enum Row: Identifiable {
+        case artist(Shelf), album(String, String, [Song]), others(Int), other(Int, [String])
+        var id: String { switch self { case .artist(let x): "a" + x.by; case .album(let by, let name, _): "b" + by + "\u{1}" + name; case .others: "others"; case .other(let i, _): "o\(i)" } }
+    }
+    func rows(_ all: [Shelf]) -> [Row] {
+        var l: [Row] = []
+        for x in all {
+            l.append(.artist(x))
+            if unfolded.contains(x.by) { l += x.albums.map { .album(x.by, $0.name, $0.songs) } }
+        }
         let others = s.log?.others ?? []
-        return List {
-            ForEach(all) { shelf in
-                let keys = Set(shelf.albums.map { shelf.by + "\u{1}" + $0.name }), on = keys.intersection(s.picks).count
-                DisclosureGroup {
-                    ForEach(shelf.albums, id: \.name) { album in
-                        let how = standing(album.songs), name = album.name.isEmpty ? "Unknown Album" : album.name, m = move(album.songs, name, shelf.by)
-                        pick([shelf.by + "\u{1}" + album.name]) {
-                            entry(name, how.note, how.mark).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
-                        }
-                    }
-                } label: {
-                    let songs = shelf.albums.flatMap(\.songs), how = standing(songs), m = move(songs, shelf.by, shelf.by)
-                    pick(keys) {
-                        entry(shelf.by, how.note + (!s.everything && on > 0 && on < keys.count ? ", \(on) of \(plural(keys.count, "album")) ticked" : ""), how.mark)
-                            .takesArtist(shelf.by, store).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
-                    }
+        if show != "waiting" && show != "off" && !others.isEmpty && store.search.isEmpty {
+            l.append(.others(others.count))
+            if unfoldedOthers { l += others.enumerated().map { .other($0.offset, $0.element) } }
+        }
+        return l
+    }
+
+    func fold(_ open: Bool, _ what: String, _ act: @escaping () -> Void) -> some View {
+        Button(action: act) { Image(systemName: "chevron.right").font(.ui(size: 11)).rotationEffect(.degrees(open ? 90 : 0)).foregroundStyle(.quiet).frame(width: 20, height: 28).contentShape(Rectangle()) }
+            .buttonStyle(.plain).accessibilityLabel(what).accessibilityValue(open ? "Open" : "Closed")
+    }
+
+    @ViewBuilder func chooseRow(_ row: Row) -> some View {
+        switch row {
+        case .artist(let shelf):
+            let keys = Set(shelf.albums.map { shelf.by + "\u{1}" + $0.name }), on = keys.intersection(s.picks).count
+            let songs = shelf.albums.flatMap(\.songs), how = standing(songs), m = move(songs, shelf.by, shelf.by)
+            HStack(spacing: 4) {
+                fold(unfolded.contains(shelf.by), "Albums by \(shelf.by)") { if unfolded.remove(shelf.by) == nil { unfolded.insert(shelf.by) } }
+                pick(keys) {
+                    entry(shelf.by, how.note + (!s.everything && on > 0 && on < keys.count ? ", \(on) of \(plural(keys.count, "album")) ticked" : ""), how.mark)
+                        .takesArtist(shelf.by, store).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
                 }
             }
-            if show != "waiting" && show != "off" && !others.isEmpty && store.search.isEmpty {
-                DisclosureGroup("\(plural(others.count, "song")) on your DAP, not in your library") {
-                    ForEach(Array(others.enumerated()), id: \.offset) { x in
-                        VStack(alignment: .leading) { Text(x.element.first ?? ""); Text(x.element.dropFirst().filter { !$0.isEmpty }.joined(separator: ", ")).font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-                    }
-                }
+        case .album(let by, let title, let songs):
+            let how = standing(songs), name = title.isEmpty ? "Unknown Album" : title, m = move(songs, name, by)
+            pick([by + "\u{1}" + title]) {
+                entry(name, how.note, how.mark).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
+            }.padding(.leading, 44)
+        case .others(let n):
+            HStack(spacing: 4) {
+                fold(unfoldedOthers, "Songs on your DAP, not in your library") { unfoldedOthers.toggle() }
+                Text("\(plural(n, "song")) on your DAP, not in your library")
+                Spacer(minLength: 0)
+            }
+        case .other(_, let x):
+            VStack(alignment: .leading) { Text(x.first ?? ""); Text(x.dropFirst().filter { !$0.isEmpty }.joined(separator: ", ")).font(.ui(size: 13.5)).foregroundStyle(.quiet) }.padding(.leading, 44)
+        }
+    }
+
+    func chooseList(_ all: [Shelf]) -> some View {
+        ScrollView {
+          LazyVStack(alignment: .leading, spacing: 0) {
+            ForEach(rows(all)) { row in
+                VStack(alignment: .leading, spacing: 0) { chooseRow(row).padding(.vertical, 4); Divider().opacity(0.6) }.frame(maxWidth: .infinity, alignment: .leading)
             }
             if show == "waiting", let l = s.log {
                 let gone = l.leaving - l.states.values.reduce(0) { $0 + ($1 == "leaving" ? 1 : 0) }
@@ -778,7 +811,8 @@ struct SyncPage: View {
                 else if show == "off" { Text("Your whole library is on your DAP").foregroundStyle(.quiet) }
                 else if show == "waiting", let l = s.log, l.new + l.changed + l.leaving == 0 { Text("Nothing waiting to sync").foregroundStyle(.quiet) }
             }
-        }.scrollContentBackground(.hidden).font(.ui(size: 14))
+          }.padding(.horizontal, 18).padding(.vertical, 8)
+        }.font(.ui(size: 14))
     }
 
     // MARK: DAP playlists
@@ -982,20 +1016,50 @@ struct DapTiles: View {
     let tiles: [Tile]
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(tiles)
-            VStack(spacing: 8) { row(Array(tiles.prefix(2))); row(Array(tiles.dropFirst(2))) }
-        }
-    }
-
-    private func row(_ l: [Tile]) -> some View {
-        HStack(spacing: 8) {
-            ForEach(l) { t in
+        TileRows {
+            ForEach(tiles) { t in
                 CountTile(name: t.name, n: t.n, help: t.help, chosen: show == t.id) { show = t.id } icon: {
                     if let i = t.icon { Image(systemName: i).font(.ui(size: 18)).foregroundStyle(t.color) }
                     else { DapMark(kind: t.id).stroke(t.color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)) }
                 }
             }
+        }
+    }
+}
+
+/// Tiles in one row, or in rows of three or two when the page is too narrow for that. Each tile is made and measured just once.
+struct TileRows: Layout {
+    private let space: CGFloat = 8
+    func makeCache(subviews: Subviews) -> [CGSize] { subviews.map { $0.sizeThatFits(.unspecified) } }
+
+    private func wide(_ l: ArraySlice<CGSize>) -> CGFloat { l.reduce(0) { $0 + $1.width } + space * CGFloat(l.count - 1) }
+    private func rows(_ all: [CGSize], _ width: CGFloat) -> [Range<Int>] {
+        guard !all.isEmpty else { return [] }
+        func split(_ n: Int) -> [Range<Int>] { stride(from: 0, to: all.count, by: n).map { $0..<min($0 + n, all.count) } }
+        for n in all.count == 5 ? [5, 3] : [all.count] where split(n).allSatisfy({ wide(all[$0]) <= width }) { return split(n) }
+        return split(2)
+    }
+    /// Equal widths, except that a tile with a long name gets what it needs.
+    private func widths(_ l: ArraySlice<CGSize>, _ width: CGFloat) -> [CGFloat] {
+        var left = width - space * CGFloat(l.count - 1), n = l.count, fixed: [Int: CGFloat] = [:]
+        for i in l.indices.sorted(by: { l[$0].width > l[$1].width }) where n > 0 && l[i].width > left / CGFloat(n) { fixed[i] = l[i].width; left -= l[i].width; n -= 1 }
+        return l.indices.map { fixed[$0] ?? left / CGFloat(max(1, n)) }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) -> CGSize {
+        let width = proposal.width ?? wide(cache[...]), r = rows(cache, width)
+        return CGSize(width: max(width, r.map { wide(cache[$0]) }.max() ?? 0), height: r.reduce(0) { $0 + (cache[$1].map(\.height).max() ?? 0) } + space * CGFloat(max(0, r.count - 1)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout [CGSize]) {
+        var y = bounds.minY
+        for r in rows(cache, bounds.width) {
+            let height = cache[r].map(\.height).max() ?? 0
+            var x = bounds.minX
+            for (i, w) in zip(r, widths(cache[r], bounds.width)) {
+                subviews[i].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(width: w, height: height))
+                x += w + space
+            }
+            y += height + space
         }
     }
 }

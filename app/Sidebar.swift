@@ -122,7 +122,7 @@ struct SideFold: View {
 struct ArtistRow: View {
     let store: Store, lists: PlaylistStore, artist: String
     var body: some View {
-        let m = Move(songs: store.albums.filter { $0.artist == artist }.flatMap(\.songs), name: artist, from: artist)
+        let m = Move(songs: store.albums(by: artist).flatMap(\.songs), name: artist, from: artist)
         SideRow(artist, nil, .artist(artist), store)
             .takesArtist(artist, store).draggable(m.text) { MoveLabel(name: artist) }
             .contextMenu { AddToPlaylist(store: store, lists: lists, songs: m.songs); ChangeArtist(store: store, move: m) }

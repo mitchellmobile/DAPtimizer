@@ -22,7 +22,22 @@ struct Draft { var name = ""; var entries: [Entry] = []; var missing: [String] =
 
 @MainActor @Observable
 final class PlaylistStore {
-    var songs: [Song] = []
+    var songs: [Song] = [] { didSet { sortOut() } }
+    // What pages ask for on every redraw, worked out once for each reading of the songs.
+    private(set) var artists: [(String, Int)] = []
+    private(set) var genres: [(String, Int)] = []
+    /// Every album artist with their albums, both in order.
+    struct Shelf { let by: String; let albums: [(name: String, songs: [Song])] }
+    private(set) var shelves: [Shelf] = []
+    private var shelfOf: [String: Int] = [:]
+    func shelf(by artist: String) -> Shelf? { shelfOf[artist].map { shelves[$0] } }
+    private func sortOut() {
+        artists = counts(songs.map(\.artist)); genres = counts(songs.flatMap(\.genres))
+        shelves = Dictionary(grouping: songs, by: \.by).map { by, l in
+            Shelf(by: by, albums: Dictionary(grouping: l, by: \.album).map { (name: $0.key, songs: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+        }.sorted { $0.by.localizedStandardCompare($1.by) == .orderedAscending }
+        shelfOf = Dictionary(uniqueKeysWithValues: shelves.enumerated().map { ($0.element.by, $0.offset) })
+    }
     var saved: [SavedList] = []
     var unknown = 0
     var loaded = false
@@ -43,10 +58,8 @@ final class PlaylistStore {
     @ObservationIgnored private var visit = 0          // goes up when another library is chosen, so late answers can be told apart
     @ObservationIgnored private var reading = false    // the current job only reads, so it can be cut short
 
-    private struct Loaded: Decodable { let songs: [Song]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
+    private struct Loaded: Decodable, Sendable { var songs: [Song]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
 
-    var artists: [(String, Int)] { counts(songs.map(\.artist)) }
-    var genres: [(String, Int)] { counts(songs.flatMap(\.genres)) }
     private func counts(_ l: [String]) -> [(String, Int)] {
         Dictionary(l.map { ($0, 1) }, uniquingKeysWith: +).map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
@@ -66,8 +79,17 @@ final class PlaylistStore {
         guard library == self.library, !Task.isCancelled else { return }
         lookingUp = lookUp; reading = true
         defer { reading = false }
-        await run(lookUp ? "Looking up popularity" : "Reading your songs", [lookUp ? "popularity" : "songs"]) { e, line in
-            guard e["type"] as? String == "songs", let l = try? JSONDecoder().decode(Loaded.self, from: line) else { return }
+        var got: Data?
+        await run(lookUp ? "Looking up popularity" : "Reading your songs", [lookUp ? "popularity" : "songs"]) { e, line in if e["type"] as? String == "songs" { got = line } }
+        if let line = got, library == self.library {
+            busy = "Reading your songs"; running = library   // nothing else starts until these songs are in
+            let l = await Task.detached { () -> Loaded? in   // thousands of songs would hold up the window
+                guard var l = try? JSONDecoder().decode(Loaded.self, from: line) else { return nil }
+                for i in l.songs.indices { l.songs[i].version = isVersion(l.songs[i]); l.songs[i].filler = isFiller(l.songs[i]) }
+                return l
+            }.value
+            busy = nil; running = nil
+            guard let l, library == self.library else { lookingUp = false; return }
             self.songs = l.songs; self.saved = l.saved; self.unknown = l.unknown; self.loaded = true
             let now = Dictionary(l.songs.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
             self.drafts = self.drafts.mapValues { old in
@@ -387,7 +409,7 @@ struct PlaylistPage: View {
     }
 
     @ViewBuilder var list: some View {
-        let thumbs = Dictionary(store.albums.compactMap { a in a.thumb.map { (a.base, $0) } }, uniquingKeysWith: { a, _ in a })
+        let thumbs = store.folderCovers
         let cover = { (s: Song) -> String? in
             let f = (store.library ?? "") + "/" + s.folder
             return thumbs[f] ?? thumbs[(f as NSString).deletingLastPathComponent]
@@ -396,7 +418,7 @@ struct PlaylistPage: View {
         if !p.loaded {
             ProgressView(p.busy ?? "Reading your songs")
         } else if !q.isEmpty {
-            let hits = p.songs.filter { $0.title.localizedStandardContains(q) || $0.artist.localizedStandardContains(q) || $0.album.localizedStandardContains(q) }.prefix(200)
+            let hits = Array(p.songs.lazy.filter { $0.title.localizedStandardContains(q) || $0.artist.localizedStandardContains(q) || $0.album.localizedStandardContains(q) }.prefix(200))  // stops looking at 200
             if hits.isEmpty { ContentUnavailableView.search(text: q) } else {
                 let picked = hits.filter { ticked.contains($0.path) }
                 VStack(spacing: 0) {
@@ -404,7 +426,7 @@ struct PlaylistPage: View {
                     Text(picked.isEmpty ? plural(hits.count, "song") + (hits.count == 200 ? " shown" : "") : "\(picked.count) ticked").font(.ui(size: 14)).foregroundStyle(.quiet)
                     Spacer()
                     if !picked.isEmpty { Button("Clear") { ticked = [] } }
-                    Button(picked.isEmpty ? "Add All" : "Add \(plural(picked.count, "Song"))") { p.add((picked.isEmpty ? Array(hits) : Array(picked)).map(\.path), to: filter, store); ticked = [] }
+                    Button(picked.isEmpty ? "Add All" : "Add \(plural(picked.count, "Song"))") { p.add((picked.isEmpty ? hits : picked).map(\.path), to: filter, store); ticked = [] }
                 }.controlSize(.small).padding(.horizontal, 20).padding(.vertical, 10)
                 Divider()
                 List(hits) { s in

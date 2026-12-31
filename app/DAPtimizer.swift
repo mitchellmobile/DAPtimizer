@@ -63,8 +63,23 @@ enum Phase { case scanning, idle, working }
 
 @MainActor @Observable
 final class Store {
-    var albums: [Album] = [] { didSet { titled = albums.sorted { let c = $0.title.localizedStandardCompare($1.title); return c == .orderedSame ? $0.artist.localizedStandardCompare($1.artist) == .orderedAscending : c == .orderedAscending } } }  // by artist
+    var albums: [Album] = [] { didSet { sortOut() } }  // by artist
+    // What pages ask for on every redraw, worked out once for each check of the library.
     private(set) var titled: [Album] = []  // the same albums, by title
+    private(set) var needs: [Album] = []
+    private(set) var ready: [Album] = []
+    private(set) var attention: [Album] = []
+    private(set) var artists: [String] = []
+    private(set) var folderCovers: [String: String] = [:]   // the small cover of each album folder
+    private var works: [String: [Album]] = [:]         // by artist
+    func albums(by artist: String) -> [Album] { works[artist] ?? [] }
+    private func sortOut() {
+        titled = albums.sorted { let c = $0.title.localizedStandardCompare($1.title); return c == .orderedSame ? $0.artist.localizedStandardCompare($1.artist) == .orderedAscending : c == .orderedAscending }
+        needs = albums.filter(\.needsWork); ready = albums.filter(\.isReady); attention = albums.filter { !$0.warnings.isEmpty }
+        works = Dictionary(grouping: albums, by: \.artist)
+        artists = works.keys.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        folderCovers = Dictionary(albums.compactMap { a in a.thumb.map { (a.base, $0) } }, uniquingKeysWith: { a, _ in a })
+    }
     var byArtist = UserDefaults.standard.bool(forKey: "sortByArtist") { didSet { UserDefaults.standard.set(byArtist, forKey: "sortByArtist") } }
     var skipped: [Skipped] = []
     var library = UserDefaults.standard.string(forKey: "library") { didSet { UserDefaults.standard.set(library, forKey: "library") } }
@@ -113,11 +128,7 @@ final class Store {
 
     @ObservationIgnored private var stdin: FileHandle?
 
-    var needs: [Album] { albums.filter(\.needsWork) }
-    var ready: [Album] { albums.filter(\.isReady) }
-    var attention: [Album] { albums.filter { !$0.warnings.isEmpty } }
-    var artists: [String] { Array(Set(albums.map(\.artist))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
-    var selected: [Album] { albums.filter { selection.contains($0.id) } }
+    var selected: [Album] { selection.isEmpty ? [] : albums.filter { selection.contains($0.id) } }
 
     var visible: [Album] {
         let all = byArtist ? albums : titled
@@ -127,7 +138,7 @@ final class Store {
         case .ready: all.filter(\.isReady)
         case .attention: all.filter { !$0.warnings.isEmpty }
         case .skipped, .newPlaylist, .importList, .playlist, .sync, .dapMusic, .dapLists, .gather, .options: []
-        case .artist(let a): albums.filter { $0.artist == a }
+        case .artist(let a): albums(by: a)
         }
         let q = search.trimmingCharacters(in: .whitespaces)
         guard !q.isEmpty else { return base }
@@ -150,12 +161,20 @@ final class Store {
         p.directoryURL = library.map { URL(fileURLWithPath: $0) } ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask).first
         guard p.runModal() == .OK, let u = p.url else { return }
         if u.path == library { Task { await scan() }; return }
-        albums = []; skipped = []; selection = []; undoDate = nil; hasLoaded = false; unavailable = nil; filter = .needs; search = ""
-        library = u.path
+        filter = .needs; search = ""
+        open(u.path)
+    }
+
+    /// Starts over with another music folder. Its songs are read first and then its albums, and the bar at the bottom says so all along.
+    func open(_ folder: String) {
+        if phase == .scanning { try? stdin?.write(contentsOf: Data("stop\n".utf8)) }  // nobody needs the old folder's albums anymore
+        albums = []; skipped = []; selection = []; undoDate = nil; hasLoaded = false; unavailable = nil
+        phase = .scanning; progress = nil; progressText = "Opening your library"
+        library = folder
     }
 
     func scan() async {
-        guard library != nil else { phase = .idle; return }
+        guard let folder = library else { phase = .idle; return }
         phase = .scanning
         progress = nil
         progressText = "Looking through your library"
@@ -163,6 +182,7 @@ final class Store {
         unavailable = nil
         var ok = false
         await run(["--app", "scan"] + options) { e in
+            guard folder == self.library else { return }
             if e["type"] as? String == "album" {
                 found.append(Album(
                     id: e["id"] as? String ?? UUID().uuidString,
@@ -197,6 +217,7 @@ final class Store {
                 self.hasLoaded = true
             }
         }
+        guard folder == library else { return }  // another folder was chosen meanwhile, and its own check follows
         if !ok {  // show the reason in the window, with a way to pick another folder
             albums = []; skipped = []; selection = []; undoDate = nil
             unavailable = error ?? "Your library couldn't be read."
@@ -270,15 +291,17 @@ final class Store {
 
     private func run(_ args: [String], handle: @escaping ([String: Any]) -> Void) async {
         guard let library else { return }
-        let failure = await launch("daptimizer.py", library, args, started: { self.stdin = $0 }) { e, _ in
+        var mine: FileHandle?
+        let failure = await launch("daptimizer.py", library, args, started: { mine = $0; self.stdin = $0 }) { e, _ in
             if e["type"] as? String == "progress" {
+                guard library == self.library else { return }
                 self.progressText = e["text"] as? String ?? ""
                 let n = e["n"] as? Double ?? 0, total = e["total"] as? Double ?? 0
                 self.progress = total > 0 ? n / total : nil
             } else { handle(e) }
         }
-        stdin = nil
-        if let failure { error = failure }
+        if stdin === mine { stdin = nil }  // it may be another run's by now
+        if let failure, library == self.library { error = failure }
     }
 }
 
@@ -402,12 +425,12 @@ struct WaitingView: View {
 // MARK: - Look
 
 @MainActor enum Covers {
-    static let cache = NSCache<NSString, NSImage>()
+    static let cache = { let c = NSCache<NSString, NSImage>(); c.totalCostLimit = 250_000_000; return c }()  // some 350 covers. Those of a big library would take most of a gigabyte
     static func image(_ path: String?) -> NSImage? {
         guard let path else { return nil }
         if let i = cache.object(forKey: path as NSString) { return i }
         guard let i = NSImage(contentsOfFile: path) else { return nil }
-        cache.setObject(i, forKey: path as NSString)
+        cache.setObject(i, forKey: path as NSString, cost: i.representations.reduce(0) { $0 + $1.pixelsWide * $1.pixelsHigh * 4 })
         return i
     }
 }
@@ -563,10 +586,15 @@ struct HealthTiles: View {
     @Bindable var store: Store
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            ViewThatFits(in: .horizontal) { rows(5); if !store.attention.isEmpty { rows(3) }; rows(2) }
-            ViewThatFits(in: .horizontal) {  // sorting comes first in a small window
-                HStack(spacing: 10) { Text(summary).foregroundStyle(.quiet).fixedSize(); Spacer(minLength: 0); sorting }
-                HStack(spacing: 10) { Spacer(minLength: 0); sorting }
+            TileRows {
+                ForEach(parts, id: \.filter) { p in
+                    CountTile(name: p.name, n: p.n, help: p.help, chosen: store.filter == p.filter) { store.filter = p.filter } icon: { Image(systemName: p.icon).font(.ui(size: 18)).foregroundStyle(p.color) }
+                }
+            }
+            HStack(spacing: 10) {
+                ViewThatFits(in: .horizontal) { Text(summary).foregroundStyle(.quiet).fixedSize(); Color.clear.frame(width: 0, height: 0) }  // sorting comes first in a small window
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                sorting
             }.frame(minHeight: 26)
         }
         .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
@@ -593,19 +621,6 @@ struct HealthTiles: View {
         if !store.attention.isEmpty { l.append(Part(filter: .attention, icon: "exclamationmark.triangle", name: "Needs attention", n: store.attention.count, color: .coral, help: "Albums the app couldn't finish")) }
         l.append(Part(filter: .skipped, icon: "minus.circle", name: "Not included", n: store.skipped.count, color: .quiet, help: "Files the app leaves as they are"))
         return l
-    }
-    /// The tiles, with this many beside each other.
-    private func rows(_ wide: Int) -> some View {
-        let all = parts
-        return VStack(spacing: 8) {
-            ForEach(Array(stride(from: 0, to: all.count, by: wide)), id: \.self) { i in
-                HStack(spacing: 8) {
-                    ForEach(all[i..<min(i + wide, all.count)], id: \.filter) { p in
-                        CountTile(name: p.name, n: p.n, help: p.help, chosen: store.filter == p.filter) { store.filter = p.filter } icon: { Image(systemName: p.icon).font(.ui(size: 18)).foregroundStyle(p.color) }
-                    }
-                }
-            }
-        }
     }
 }
 
