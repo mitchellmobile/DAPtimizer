@@ -5,6 +5,7 @@ import AppKit
 struct Sidebar: View {
     @Bindable var store: Store
     let lists: PlaylistStore, cards: SyncStore
+    @AppStorage("hideMaintenance") private var hideMaintenance = false
     @AppStorage("hidePlaylists") private var hidePlaylists = false
     @AppStorage("hideArtists") private var hideArtists = false
 
@@ -27,17 +28,15 @@ struct Sidebar: View {
 
     var rows: some View {
         LazyVStack(alignment: .leading, spacing: 1) {
-            SideTitle("Library")
-            SideRow("Needs work", "wand.and.stars", .needs, store, count: store.needs.count)
-            SideRow("Ready", "checkmark.circle", .ready, store, count: store.ready.count)
-            if !store.attention.isEmpty { SideRow("Needs attention", "exclamationmark.triangle", .attention, store, count: store.attention.count) }
-            if !store.skipped.isEmpty { SideRow("Not included", "minus.circle", .skipped, store, count: store.skipped.count) }
-            SideRow("All albums", "square.grid.2x2", .all, store, count: store.albums.count)
-            SideRow("Gather music", "tray.and.arrow.down", .gather, store).help("Find music in different places and copy it into one folder")
-            SideRow("Optimization settings", "slider.horizontal.3", .options, store).help("What optimizing does to covers, artist names, volume and tags")
+            SideFold(text: "Library maintenance", count: 0, hidden: $hideMaintenance, holds: store.filter.isHealth || store.filter == .gather || store.filter == .options)
+            if !hideMaintenance {
+                Group {
+                    SideRow("Gather music", "tray.and.arrow.down", .gather, store, nested: true).help("Find music in different places and copy it into one folder")
+                    SideRow("Music health", "waveform.path.ecg", .all, store, count: store.albums.count, nested: true).help("Which albums are ready and which need work")
+                    SideRow("Optimization settings", "slider.horizontal.3", .options, store, nested: true).help("What optimizing does to covers, artist names, volume and tags")
+                }
+            }
             if store.library != nil {
-                SideTitle("Player")
-                SideRow("Sync", "arrow.triangle.2.circlepath", .sync, store)
                 SideFold(text: "Playlists", count: lists.saved.count, hidden: $hidePlaylists, holds: store.filter.isPlaylist)
                 if !hidePlaylists { playlists }
             }
@@ -63,26 +62,21 @@ struct Sidebar: View {
 
     /// The row above or below the open one, for the arrow keys.
     private func next(_ step: Int) -> Filter? {
-        var l: [Filter] = [.needs, .ready]
-        if !store.attention.isEmpty { l.append(.attention) }
-        if !store.skipped.isEmpty { l.append(.skipped) }
-        l += [.all, .gather, .options]
-        if store.library != nil {
-            l.append(.sync)
-            if !hidePlaylists { l += [.newPlaylist, .importList] + lists.saved.map { .playlist($0.file) } }
-        }
+        var l: [Filter] = store.library == nil ? [] : [.sync]  // it's in the card above the rows
+        if !hideMaintenance { l += [.gather, .all, .options] }
+        if store.library != nil && !hidePlaylists { l += [.newPlaylist, .importList] + lists.saved.map { .playlist($0.file) } }
         if !hideArtists { l += store.artists.map { .artist($0) } }
-        guard let i = l.firstIndex(of: store.filter) else { return l.first }
+        guard let i = l.firstIndex(of: store.filter.isHealth ? .all : store.filter) else { return l.first }
         return l.indices.contains(i + step) ? l[i + step] : nil
     }
 }
 
 /// A row of the sidebar. The open one is filled in and bold.
 struct SideRow: View {
-    let text: String, icon: String?, filter: Filter, store: Store, count: Int
-    init(_ text: String, _ icon: String?, _ filter: Filter, _ store: Store, count: Int = 0) { self.text = text; self.icon = icon; self.filter = filter; self.store = store; self.count = count }
+    let text: String, icon: String?, filter: Filter, store: Store, count: Int, nested: Bool
+    init(_ text: String, _ icon: String?, _ filter: Filter, _ store: Store, count: Int = 0, nested: Bool = false) { self.nested = nested; self.text = text; self.icon = icon; self.filter = filter; self.store = store; self.count = count }
     var body: some View {
-        let on = store.filter == filter
+        let on = store.filter == filter || filter == .all && store.filter.isHealth
         Button { store.filter = filter } label: {
             HStack(spacing: 8) {
                 if let icon { Image(systemName: icon).frame(width: 24).foregroundStyle(on ? Color.onChosen : .amber) }
@@ -91,7 +85,7 @@ struct SideRow: View {
                 if count > 0 { Text("\(count)").font(.ui(size: 14)).monospacedDigit().foregroundStyle(on ? Color.onChosen : .quiet) }
             }
             .font(.ui(size: 16, weight: on ? .bold : .regular)).foregroundStyle(on ? Color.onChosen : .plain)
-            .padding(.horizontal, 8).padding(.vertical, 6)
+            .padding(.leading, nested ? 18 : 8).padding(.trailing, 8).padding(.vertical, 6)
             .background { if on { Box(7).fill(chosenRow) } }
             .contentShape(Rectangle())
         }
@@ -103,12 +97,6 @@ struct SideRow: View {
 /// An icon and its words, with the icons lined up.
 struct SideLabel: LabelStyle {
     func makeBody(configuration: Configuration) -> some View { HStack(spacing: 8) { configuration.icon.frame(width: 24); configuration.title } }
-}
-
-struct SideTitle: View {
-    let text: String
-    init(_ text: String) { self.text = text }
-    var body: some View { Text(text).font(.ui(size: 14)).foregroundStyle(.quiet).padding(.horizontal, 8).padding(.top, 12).padding(.bottom, 3).accessibilityAddTraits(.isHeader) }
 }
 
 /// The title of a part that can be folded away. It's bold when it hides the open page.
@@ -141,7 +129,7 @@ struct ArtistRow: View {
     }
 }
 
-/// The DAP in use and the music folder.
+/// The DAP in use, syncing to it, and the music folder.
 struct PlayerCard: View {
     @Bindable var store: Store
     let cards: SyncStore
@@ -160,7 +148,8 @@ struct PlayerCard: View {
                         }.font(.ui(size: 15)).foregroundStyle(Color.plain).padding(16).frame(width: 270, alignment: .leading)
                     }
             }
-            DapMenu(store: store).disabled(cards.copying).spot("player")
+            DapMenu(store: store).disabled(cards.copying || store.phase == .working).spot("player")
+            if store.library != nil { SideRow("Sync DAP", "arrow.triangle.2.circlepath", .sync, store).help("Copy your music and playlists to your player") }
             Divider()
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
@@ -169,12 +158,11 @@ struct PlayerCard: View {
                 }
                 Spacer()
                 Button("Change") { store.chooseLibrary() }.accessibilityLabel("Change music folder")
-            }.help(store.library ?? "").spot("folder")
+            }.help(store.library ?? "").disabled(store.phase == .working).spot("folder")
         }
         .padding(14)
         .modifier(Panel())
         .padding(.horizontal, 10).padding(.top, 6).padding(.bottom, 4)
-        .disabled(store.phase == .working)
     }
 }
 

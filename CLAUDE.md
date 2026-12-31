@@ -36,7 +36,7 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Main window, running the engine | `DAPtimizer.swift` | `Main.cs`, `Library.cs`, `Engine.cs` |
 | Saved DAPs, their settings and cards | `Profiles.swift` | `Profiles.cs` |
 | Sidebar, DAP menu | `Sidebar.swift` | `Main.cs` |
-| Album grid and details | `DAPtimizer.swift`, `Tags.swift` | `Albums.cs` |
+| Music health (tiles, sorting, album grid) and details | `DAPtimizer.swift`, `Tags.swift` | `Albums.cs` |
 | An artist's page | `Artist.swift` | `ArtistPage.cs` |
 | Choosing covers, combining discs, optimization settings page | `Optimize.swift` | `Optimize.cs` |
 | Playlists | `Playlists.swift`, `Add.swift` | `Playlists.cs`, `PlaylistPage.cs` |

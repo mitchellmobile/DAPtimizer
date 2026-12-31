@@ -273,6 +273,18 @@ async Task BrowsePart()
     // parts of the sidebar fold away
     await Press("Hide artists"); await Task.Delay(300); Ok(Settings.Now.HideArtists && Find("Show artists") != null && S.Filter.Name == other.Artist, "Artists folds away, and the page stays"); await Press("Hide playlists"); await Task.Delay(300); Ok(!Says("New playlist"), "so does Playlists"); await Shot("folded");
     await Press("Show artists"); await Press("Show playlists"); await Task.Delay(300); Ok(Says("New playlist") && !Settings.Now.HideArtists, "and they come back");
+    await Press("Hide library maintenance"); await Task.Delay(300); Ok(!Says("Gather music") && Settings.Now.HideMaintenance, "Library maintenance folds away too"); await Press("Show library maintenance"); await Task.Delay(300);
+    // Music health: a row, tiles and sorting
+    await Click(All().OfType<TextBlock>().First(t => t.Text == "Music health"), "Music health"); await Task.Delay(400); Ok(S.Filter == Filter.All, "Music health opens on all music"); await Shot("health");
+    await Press($"Needs work, {S.Needs.Length:N0}"); await Task.Delay(400); Ok(S.Filter == Filter.Needs && S.Visible.Length == S.Needs.Length && All().OfType<TextBlock>().Any(t => t.Text == "Music health" && t.FontWeight == Avalonia.Media.FontWeight.Bold), "a tile shows only its albums, and the row stays open"); await Shot("health needs work");
+    await Click(All().OfType<TextBlock>().First(t => t.Text == "Music health" && t.FontWeight == Avalonia.Media.FontWeight.Bold), "the open row"); await Task.Delay(300); Ok(S.Filter == Filter.All, "a click on the row goes back to all music");
+    await Press($"Ready, {S.Ready.Length:N0}"); await Task.Delay(300); Ok(S.Filter.Page == Page.Ready && S.Visible.All(x => x.IsReady), "Ready too");
+    await Press($"Not included, {S.Skipped.Length:N0}"); await Task.Delay(300); Ok(S.Filter.Page == Page.Skipped, "and Not included"); await Shot("health not included"); S.Filter = Filter.All; await Task.Delay(300);
+    string[] Shown() => [.. All().OfType<Tile>().OrderBy(t => t.TranslatePoint(default, w)!.Value.Y).ThenBy(t => t.TranslatePoint(default, w)!.Value.X).Select(t => t.Id)];
+    var first = Shown(); Ok(first.SequenceEqual(S.Albums.OrderBy(x => x.Title, Say.Order).ThenBy(x => x.Artist, Say.Order).Take(first.Length).Select(x => x.Id)), "albums are sorted by title");
+    await Press("Artist name"); await Task.Delay(400); var second = Shown(); Ok(second.SequenceEqual(S.Albums.Take(second.Length).Select(x => x.Id)) && Settings.Now.SortByArtist, "or by artist"); await Shot("health by artist"); await Press("Album title");
+    S.Search = S.Albums[0].Title; App.Changed(); await Task.Delay(300); Ok(Says($"{Say.Plural(S.Visible.Length, "album")} found"), "a search says how many it found"); S.Search = ""; App.Changed();
+    await Press("Sync DAP"); await Wait(() => App.Cards.Busy == null, "the sync page"); Ok(S.Filter == Filter.Sync && All().OfType<TextBlock>().Any(t => t.Text == "Sync DAP" && t.FontWeight == Avalonia.Media.FontWeight.Bold), "Sync DAP opens the sync page"); await Shot("sync dap");
     // the menu of DAPs
     await Press("Your DAP"); Ok(Find("Add a DAP") != null && Find("Edit this DAP") != null, "the DAP menu can add one"); await Shot("dap menu"); await Press("Add a DAP"); await Task.Delay(300); Ok(Says("Add a DAP"), "and opens the page for it"); await Press("Cancel");
     // colors: every palette, and ones nobody should choose, must leave words that can be read

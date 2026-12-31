@@ -77,6 +77,7 @@ public static class Ui
     // ---------- icons, drawn for this app on a 24 by 24 grid ----------
     static readonly Dictionary<string, string> icons = new()
     {
+        ["health"] = "M3,12 H7 L10,5 L14,19 L17,12 H21",
         ["wand"] = "M4,20 L14,10 M12.5,8.5 L15.5,11.5 M18,3 L18,7 M16,5 L20,5 M20,12 L20,15 M18.5,13.5 L21.5,13.5 M9,3 L9,6 M7.5,4.5 L10.5,4.5",
         ["check"] = "M5,12.5 L10,17.5 L19,7", ["checked"] = "M12,3 A9,9 0 1 1 11.99,3 Z M8,12.3 L11,15.3 L16,9.3",
         ["warning"] = "M12,4 L21.5,20 L2.5,20 Z M12,10 L12,14.5 M12,17 L12,17.3", ["minus"] = "M12,3 A9,9 0 1 1 11.99,3 Z M8,12 L16,12",
@@ -196,8 +197,8 @@ public static class Ui
     /// Large tiles with a picture and a count, to choose what a list shows.
     public static Control Tiles((string Icon, IBrush Color, string Label, int Count, string Tip, bool On, Action Click)[] parts)
     {
-        var g = new UniformGrid { Columns = 4, Margin = new(-4) };
-        g.SizeChanged += (_, e) => g.Columns = e.NewSize.Width < 560 ? 2 : 4;  // two rows in a small window
+        var n = parts.Length; var g = new UniformGrid { Columns = n, Margin = new(-4) };
+        g.SizeChanged += (_, e) => g.Columns = e.NewSize.Width >= n * 140 ? n : n > 4 && e.NewSize.Width >= 420 ? 3 : 2;  // two rows in a small window
         foreach (var p in parts)
         {
             var b = new Button { Content = Col(5, Row(8, Icon(p.Icon, 24, p.Color, 1.7), Text(p.Count.ToString("N0"), 18)), Text(p.Label, 12.5, wrap: true)), HorizontalAlignment = HorizontalAlignment.Stretch, VerticalAlignment = VerticalAlignment.Stretch,

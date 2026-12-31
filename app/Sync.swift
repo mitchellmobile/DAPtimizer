@@ -907,11 +907,21 @@ struct DapTiles: View {
     }
 
     private func tile(_ id: String, _ name: String, _ n: Int, _ color: Color, _ help: String) -> some View {
-        let chosen = show == id
-        return Button { show = id } label: {
+        CountTile(name: name, n: n, help: help, chosen: show == id) { show = id } icon: {
+            DapMark(kind: id).stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+        }
+    }
+}
+
+/// An icon, a count and what it counts. The chosen one has a thick edge. Sync and Music health use it.
+struct CountTile<Icon: View>: View {
+    let name: String, n: Int, help: String, chosen: Bool, act: () -> Void
+    @ViewBuilder let icon: Icon
+    var body: some View {
+        Button(action: act) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 8) {
-                    DapMark(kind: id).stroke(color, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round)).frame(width: 24, height: 24)
+                    icon.frame(width: 24, height: 24)
                     Text(n.formatted()).font(.ui(size: 19)).monospacedDigit()
                 }
                 Text(name).font(.ui(size: 14)).fixedSize()

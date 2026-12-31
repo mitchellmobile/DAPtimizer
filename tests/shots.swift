@@ -63,7 +63,7 @@ import AppKit
     }
     @MainActor static func run() async {
         let home = CommandLine.arguments[1], lib = home + "/Library music", dest = home + "/All my music"
-        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideArtists")
+        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideMaintenance"); UserDefaults.standard.removeObject(forKey: "sortByArtist"); UserDefaults.standard.removeObject(forKey: "hideArtists")
         let store = Store(), lists = PlaylistStore(), cards = SyncStore(), g = GatherStore()
         store.library = lib
         let w = window(Main(store: store, lists: lists, cards: cards, gather: g), 1240, 800), s = window(SettingsPage(), 680, 470)
@@ -82,8 +82,13 @@ import AppKit
             check("an album that's still on the page stays open", store.selection == [b.id])
             store.search = a.title + " zzz"; check("a search lets go of what it hides", store.selection.isEmpty); store.search = ""; store.selection = [a.id]
         }
+        store.filter = .needs; check("Needs work shows only albums that need it", store.visible.count == store.needs.count && store.visible.allSatisfy(\.needsWork))
+        store.filter = .all; store.byArtist = false; let titles = store.visible.map(\.title)
+        check("albums are sorted by title", zip(titles, titles.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }, titles)
+        store.byArtist = true; let names = store.visible.map(\.artist)
+        check("or by artist", names.count == titles.count && zip(names, names.dropFirst()).allSatisfy { $0.localizedStandardCompare($1) != .orderedDescending }, names); store.byArtist = false
         // clicks in the sidebar: a row, then the menu of DAPs
-        if let list = Tour.shared.spots["sidebar"] { await click(w, list.midX, list.minY + 46); check("a row of the sidebar opens its page", store.filter == .needs, store.filter) }
+        if let list = Tour.shared.spots["sidebar"] { await click(w, list.midX, list.minY + 46); check("a row of the sidebar opens its page", store.filter == .gather, store.filter) }
         if let menu = Tour.shared.spots["player"] {
             await click(w, menu.midX, menu.minY + 16)
             let open = Tour.shared.spots["player"] ?? .zero
@@ -131,7 +136,7 @@ import AppKit
         }
         for t in Theme.allCases {
             Look.shared.theme = t
-            store.filter = .all; await shot(w, "\(t.rawValue) albums")
+            store.filter = .all; await shot(w, "\(t.rawValue) albums"); store.filter = .skipped; await shot(w, "\(t.rawValue) not included"); store.filter = .needs; await shot(w, "\(t.rawValue) needs work")
             store.filter = .newPlaylist; await shot(w, "\(t.rawValue) playlist")
             store.filter = .sync; await shot(w, "\(t.rawValue) sync")
             w.setContentSize(NSSize(width: 960, height: 700)); await shot(w, "\(t.rawValue) sync narrow"); w.setContentSize(NSSize(width: 1240, height: 800))

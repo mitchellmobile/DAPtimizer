@@ -19,6 +19,7 @@ struct Album: Identifiable, Hashable {
     var apart: [String] = []   // the discs this one belongs with, itself included, that show as separate albums
     var whole: String?         // what they'd be called together
     var needsWork: Bool { !changes.isEmpty }
+    var isReady: Bool { !needsWork && warnings.isEmpty }
 }
 
 struct Player: Decodable, Identifiable, Hashable {
@@ -51,6 +52,8 @@ struct Report { let changed, covers: Int; let problems: [String]; let stopped: B
 
 enum Filter: Hashable { case all, needs, ready, attention, skipped, artist(String), newPlaylist, importList, playlist(String), sync, gather, options
     var isPlaylist: Bool { switch self { case .newPlaylist, .importList, .playlist: true; default: false } }
+    /// The pages behind the tiles of Music health.
+    var isHealth: Bool { switch self { case .all, .needs, .ready, .attention, .skipped: true; default: false } }
     var artist: String? { if case .artist(let a) = self { a } else { nil } }
 }
 
@@ -58,7 +61,9 @@ enum Phase { case scanning, idle, working }
 
 @MainActor @Observable
 final class Store {
-    var albums: [Album] = []
+    var albums: [Album] = [] { didSet { titled = albums.sorted { let c = $0.title.localizedStandardCompare($1.title); return c == .orderedSame ? $0.artist.localizedStandardCompare($1.artist) == .orderedAscending : c == .orderedAscending } } }  // by artist
+    private(set) var titled: [Album] = []  // the same albums, by title
+    var byArtist = UserDefaults.standard.bool(forKey: "sortByArtist") { didSet { UserDefaults.standard.set(byArtist, forKey: "sortByArtist") } }
     var skipped: [Skipped] = []
     var library = UserDefaults.standard.string(forKey: "library") { didSet { UserDefaults.standard.set(library, forKey: "library") } }
     var libraryName: String { library.map { URL(fileURLWithPath: $0).lastPathComponent } ?? "" }
@@ -107,17 +112,18 @@ final class Store {
     @ObservationIgnored private var stdin: FileHandle?
 
     var needs: [Album] { albums.filter(\.needsWork) }
-    var ready: [Album] { albums.filter { !$0.needsWork && $0.warnings.isEmpty } }
+    var ready: [Album] { albums.filter(\.isReady) }
     var attention: [Album] { albums.filter { !$0.warnings.isEmpty } }
     var artists: [String] { Array(Set(albums.map(\.artist))).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
     var selected: [Album] { albums.filter { selection.contains($0.id) } }
 
     var visible: [Album] {
+        let all = byArtist ? albums : titled
         let base: [Album] = switch filter {
-        case .all: albums
-        case .needs: needs
-        case .ready: ready
-        case .attention: attention
+        case .all: all
+        case .needs: all.filter(\.needsWork)
+        case .ready: all.filter(\.isReady)
+        case .attention: all.filter { !$0.warnings.isEmpty }
         case .skipped, .newPlaylist, .importList, .playlist, .sync, .gather, .options: []
         case .artist(let a): albums.filter { $0.artist == a }
         }
@@ -474,7 +480,10 @@ struct Grid: View {
     /// A right-click on one of several selected albums means all of them.
     func together(_ a: Album) -> [String] { store.selection.contains(a.id) ? store.visible.filter { store.selection.contains($0.id) }.flatMap(\.songs) : a.songs }
     var body: some View {
-        if store.filter == .skipped && store.search.isEmpty { SkippedList(store: store) } else { albums }
+        VStack(spacing: 0) {
+            if store.library != nil && store.unavailable == nil && store.hasLoaded && !(store.albums.isEmpty && store.skipped.isEmpty) { HealthTiles(store: store); Divider() }
+            if store.filter == .skipped && store.search.isEmpty && !store.skipped.isEmpty { SkippedList(store: store) } else { albums }
+        }
     }
 
     var albums: some View {
@@ -507,7 +516,7 @@ struct Grid: View {
         .overlay {
             if store.library == nil { welcome }
             else if let why = store.unavailable { problem("Can't open this library", "externaldrive.badge.exclamationmark", why) }
-            else if store.albums.isEmpty && store.hasLoaded { problem("No music found", "music.note", "There are no songs this app can update in \(store.libraryName).") }
+            else if store.albums.isEmpty && store.hasLoaded && store.filter != .skipped { problem("No music found", "music.note", "There are no songs this app can update in \(store.libraryName).") }
             else if store.visible.isEmpty && store.hasLoaded { empty }
         }
     }
@@ -538,9 +547,59 @@ struct Grid: View {
         if !store.search.isEmpty {
             ContentUnavailableView.search(text: store.search)
         } else if store.filter == .needs {
-            ContentUnavailableView("Nothing left to optimize", systemImage: "checkmark.seal", description: Text(store.attention.isEmpty ? "Every album in your library is ready for \(store.daps.list.count > 1 ? "your DAPs" : store.dap.name)." : "Look under Needs attention for albums the app couldn't finish."))
+            ContentUnavailableView("Nothing left to optimize", systemImage: "checkmark.seal", description: Text(store.attention.isEmpty ? "Every album in your library is ready for \(store.daps.list.count > 1 ? "your DAPs" : store.dap.name)." : "Click Needs attention above for albums the app couldn't finish."))
+        } else if store.filter == .skipped {
+            ContentUnavailableView("Nothing was left out", systemImage: "checkmark.seal", description: Text("The app can update every song in \(store.libraryName)."))
         } else {
             ContentUnavailableView("No albums here", systemImage: "square.stack")
+        }
+    }
+}
+
+/// How the library is doing: tiles that choose which albums show below, and how they're sorted.
+struct HealthTiles: View {
+    @Bindable var store: Store
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) { rows(5); if !store.attention.isEmpty { rows(3) }; rows(2) }
+            HStack(spacing: 10) {
+                Text(summary).foregroundStyle(.quiet).lineLimit(1)
+                Spacer(minLength: 0)
+                if store.filter != .skipped {
+                    Text("Sort by").foregroundStyle(.quiet).fixedSize().accessibilityHidden(true)
+                    Picker("Sort by", selection: $store.byArtist) { Text("Album title").tag(false); Text("Artist name").tag(true) }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+            }.frame(minHeight: 26)
+        }
+        .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
+    }
+
+    var summary: String {
+        if store.filter == .skipped { return store.skipped.isEmpty ? "" : "These were left as they are." }
+        let n = store.visible.count
+        return store.search.trimmingCharacters(in: .whitespaces).isEmpty ? plural(n, "album") : "\(plural(n, "album")) found"
+    }
+
+    private struct Part { let filter: Filter; let icon, name: String; let n: Int; let color: Color; let help: String }
+    private var parts: [Part] {
+        var l = [Part(filter: .all, icon: "square.grid.2x2", name: "All music", n: store.albums.count, color: .plain, help: "Every album in your library"),
+                 Part(filter: .needs, icon: "wand.and.stars", name: "Needs work", n: store.needs.count, color: .amber, help: "Albums the app can optimize"),
+                 Part(filter: .ready, icon: "checkmark.circle", name: "Ready", n: store.ready.count, color: .mint2, help: "Albums with nothing left to do")]
+        if !store.attention.isEmpty { l.append(Part(filter: .attention, icon: "exclamationmark.triangle", name: "Needs attention", n: store.attention.count, color: .coral, help: "Albums the app couldn't finish")) }
+        l.append(Part(filter: .skipped, icon: "minus.circle", name: "Not included", n: store.skipped.count, color: .quiet, help: "Files the app leaves as they are"))
+        return l
+    }
+    /// The tiles, with this many beside each other.
+    private func rows(_ wide: Int) -> some View {
+        let all = parts
+        return VStack(spacing: 8) {
+            ForEach(Array(stride(from: 0, to: all.count, by: wide)), id: \.self) { i in
+                HStack(spacing: 8) {
+                    ForEach(all[i..<min(i + wide, all.count)], id: \.filter) { p in
+                        CountTile(name: p.name, n: p.n, help: p.help, chosen: store.filter == p.filter) { store.filter = p.filter } icon: { Image(systemName: p.icon).font(.ui(size: 18)).foregroundStyle(p.color) }
+                    }
+                }
+            }
         }
     }
 }
@@ -550,7 +609,6 @@ struct SkippedList: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 12) {
-                Text("These were left as they are.").foregroundStyle(.quiet)
                 ForEach(store.skipped, id: \.self) { s in
                     VStack(alignment: .leading, spacing: 3) {
                         Text(s.path).font(.ui(size: 15)).textSelection(.enabled)
@@ -841,8 +899,8 @@ struct Main: View {
     }
     var title: String {
         switch store.filter {
-        case .all: "All albums"; case .needs: "Needs work"; case .ready: "Ready"; case .attention: "Needs attention"; case .skipped: "Not included"; case .artist: "Artist"
-        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync"; case .gather: "Gather music"; case .options: "Optimization settings"
+        case .all, .needs, .ready, .attention, .skipped: "Music health"; case .artist: "Artist"
+        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync DAP"; case .gather: "Gather music"; case .options: "Optimization settings"
         case .playlist(let f): lists.saved.first { $0.file == f }?.name ?? "Playlist"
         }
     }

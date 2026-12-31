@@ -10,6 +10,7 @@ public record Album(string Id, string[] Keys, int Discs, string Base, string Tit
     bool NoCover, string[] Apart, string? Whole)  // Apart: the discs that belong together, itself included, but show as separate albums
 {
     public bool NeedsWork => Changes.Length > 0;
+    public bool IsReady => !NeedsWork && Warnings.Length == 0;
 }
 
 public record PlaylistFormat(string Id, string Name, string Folder, string Style, int Max, int Folders, string Note, string? Ext = null)
@@ -35,6 +36,8 @@ public enum Page { All, Needs, Ready, Attention, Skipped, Artist, NewPlaylist, I
 /// What the window shows. `Name` is the artist, or the file of a playlist.
 public record Filter(Page Page, string Name = "")
 {
+    /// The pages behind the tiles of Music health.
+    public bool IsHealth => Page is Page.All or Page.Needs or Page.Ready or Page.Attention or Page.Skipped;
     public bool IsPlaylist => Page is Page.NewPlaylist or Page.ImportList or Page.Playlist;
     public static readonly Filter All = new(Page.All), Needs = new(Page.Needs), New = new(Page.NewPlaylist), Import = new(Page.ImportList), Sync = new(Page.Sync), Gather = new(Page.Gather), Options = new(Page.Options);
 }

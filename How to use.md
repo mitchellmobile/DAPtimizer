@@ -19,7 +19,7 @@ Each of these can be changed or turned off on the **Optimization settings** page
 - **Tags for the Echo Mini:** songs for that player also get fixes for MP3, WAV and DSD tags stored as UTF-8 text, which the player can't read. In FLAC and OGG files it moves the title, artist and album ahead of very long tags such as lyrics, which can restart the player. No tag text is lost.
 - **Volume leveling:** adds ReplayGain tags for each song and album. Existing song volumes are kept. All songs of an album share one album volume, so when you add a song or a disc, or the songs in an album's folder disagree, the album volume is measured again and updated in all of them. The music itself is never changed, and that is checked for every song.
 
-It updates FLAC, MP3, M4A, WAV, AIFF, OGG, Opus, WMA, APE and DSD (DSF and DFF) files. Anything it leaves out is listed under **Not included**. The Echo Mini itself doesn't play AIFF or Opus files.
+It updates FLAC, MP3, M4A, WAV, AIFF, OGG, Opus, WMA, APE and DSD (DSF and DFF) files. Anything it leaves out is listed under **Not included** in **Music health**. The Echo Mini itself doesn't play AIFF or Opus files.
 
 If you have several DAPs, your library stays the same for all of them. Sync fits each song to the DAP it's copied to.
 
@@ -100,7 +100,7 @@ Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been
 
 ## Optimization settings
 
-Open **Optimization settings** in the sidebar. The top part is for the DAP that's loaded, and the bottom part is for your whole library. Changing a setting only updates what the app suggests; your music changes when you apply the changes or sync.
+Open **Optimization settings** in the sidebar, under **Library maintenance**. The top part is for the DAP that's loaded, and the bottom part is for your whole library. Changing a setting only updates what the app suggests; your music changes when you apply the changes or sync.
 
 For each DAP:
 
@@ -122,11 +122,23 @@ Click an album, then **Choose Cover**. You can also right-click the album.
 
 Click **Use This Cover** to put it in every song of the album. Each DAP gets it in its own size. The full-size picture is kept in the album's `Artwork` folder. Undo puts the old cover back.
 
+## Music health
+
+Open **Music health** in the sidebar, under **Library maintenance**, to see how your library is doing. The tiles at the top show counts. Click one to choose what's listed below:
+
+- **All music:** every album in your library.
+- **Needs work:** albums the app can optimize.
+- **Ready:** albums with nothing left to do.
+- **Needs attention:** albums the app couldn't finish. This tile only shows up when there are any.
+- **Not included:** files the app leaves as they are, and why.
+
+To change the order of the albums, choose **Album title** or **Artist name** next to **Sort by**. The app remembers your choice.
+
 ## Looking at one artist
 
 Click an artist in the sidebar to see their name, their covers and all of their songs, sorted by album. Click a cover or a song to open the album's details on the right, and click it again to close them. The details close when you go to a page that doesn't have that album.
 
-To hide the artists, click **Artists** in the sidebar. Click it again to bring them back. **Playlists** works the same way, and the app remembers what you hid.
+To hide the artists, click **Artists** in the sidebar. Click it again to bring them back. **Library maintenance** and **Playlists** work the same way, and the app remembers what you hid.
 
 ## Editing song details
 
@@ -172,7 +184,7 @@ The change is immediate. The app remembers the colors of each style.
 
 ## Bringing your music together
 
-If your music is spread over several folders and drives, open **Gather music** in the sidebar. You don't have to use it.
+If your music is spread over several folders and drives, open **Gather music** in the sidebar, under **Library maintenance**. You don't have to use it.
 
 1. Tick where to look. The usual places and your connected drives are listed, and **Add a Folder** adds any other.
 2. Choose the one folder everything should go into. It can be your library or a new folder.
@@ -212,7 +224,7 @@ You can also right-click an artist or album and choose **Change Artist** to type
 
 The app shows how many songs will change and asks first. It changes the artist and album artist tags. Song titles, guests in the artist tag and the files' folders stay as they are. On a compilation, songs by other artists keep their own artist.
 
-To reverse it, use **Undo Last Run** on the All albums page. You can't move music while a sync is running. Songs already on a player show as changed and are updated at the next sync.
+To reverse it, use **Undo Last Run** on the **Music health** page. You can't move music while a sync is running. Songs already on a player show as changed and are updated at the next sync.
 
 ## Playlists
 
@@ -264,7 +276,7 @@ The playlist goes in the folder that the selected player and firmware read, list
 **Sync** copies your music and playlists to the player's card, in folders the player can read.
 
 1. Optimize your library first, for missing covers and even volume. Covers, artist names and tags are fitted to the DAP as songs are copied.
-2. Connect the player or its card, and open **Sync**. The card has to be exFAT or FAT32.
+2. Connect the player or its card, and click **Sync DAP** at the top left, under your DAP. The card has to be exFAT or FAT32.
 3. Choose everything, or pick artists and albums. Pick your firmware.
 4. Click **Check the Card**. It lists what would be copied or replaced. Nothing changes yet. The first check can take a few minutes on a full card.
 5. Click **Sync**, then **Eject**. The app tells you which update to run on the player.
@@ -282,9 +294,9 @@ The playlist goes in the folder that the selected player and firmware read, list
 
 Each player keeps its own settings, so a friend's player can work differently from yours.
 
-- **Track what's synced** (on to start with) remembers which artists and songs are on this player and which aren't. Load the DAP and open **Sync** at any time, plugged in or not, and click a tile at the top of the list: **All music**, **On your DAP** (your portable player), **Not on your DAP** or **Waiting to sync**. Each one shows its count, and the bar above them shows how much of your library is on the player. **Waiting to sync** is what the next sync would add, update or remove, so new songs are in **Not on your DAP** as well. When you connect it, the app tells you what's waiting and asks if you want to review and sync. The list is what the app saw last time, so changes made by something else show up at the next check. Turn it off for a player you don't want remembered, such as a friend's.
+- **Track what's synced** (on to start with) remembers which artists and songs are on this player and which aren't. Load the DAP and click **Sync DAP** at any time, plugged in or not, and click a tile at the top of the list: **All music**, **On your DAP** (your portable player), **Not on your DAP** or **Waiting to sync**. Each one shows its count, and the bar above them shows how much of your library is on the player. **Waiting to sync** is what the next sync would add, update or remove, so new songs are in **Not on your DAP** as well. When you connect it, the app tells you what's waiting and asks if you want to review and sync. The list is what the app saw last time, so changes made by something else show up at the next check. Turn it off for a player you don't want remembered, such as a friend's.
 - **Sync automatically** (off to start with) starts a sync when you connect the player while the app is open. It only adds songs and updates copies the app made itself. It never replaces or removes anything else, and tells you if it left a song alone. Turning it on doesn't start a sync; the next connection does.
-- **Bring music in from this player** (off to start with) adds a **Find New Music** button. It lists songs on the player that aren't in your library, matched by title, artist and length. Tick the albums you want and click **Bring In**. They're copied into your library as Artist, Album, `01 Title`, or next to the album's other songs if it already has a folder, and each copy is checked. A song that's on the player twice comes in once. Nothing on the player changes and nothing in your library is replaced. Then open **Needs work** to optimize them. **Undo** doesn't remove music you brought in; delete it in Finder if you change your mind.
+- **Bring music in from this player** (off to start with) adds a **Find New Music** button. It lists songs on the player that aren't in your library, matched by title, artist and length. Tick the albums you want and click **Bring In**. They're copied into your library as Artist, Album, `01 Title`, or next to the album's other songs if it already has a folder, and each copy is checked. A song that's on the player twice comes in once. Nothing on the player changes and nothing in your library is replaced. Then open **Music health** and click **Needs work** to optimize them. **Undo** doesn't remove music you brought in; delete it in Finder if you change your mind.
 
 Under **Choose**, tick what should sync. **Check All** and **Uncheck All** apply to what the list is showing, so you can search or pick **Not on your DAP** first and change only those. Above the list you see how many songs and how much space your choice takes, about how much still has to be copied, and what's free on the card. Covers aren't counted.
 
