@@ -405,6 +405,7 @@ struct WaitingView: View {
     p.standardInput = input
     p.standardError = err
     do { try p.run() } catch { return error.localizedDescription }
+    _ = fcntl(input.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)  // "stop" may come just after it ended, and would end the app too
     started(input.fileHandleForWriting)
     let errors = pieces(err.fileHandleForReading)
     let wait = Waiting.shared.start()

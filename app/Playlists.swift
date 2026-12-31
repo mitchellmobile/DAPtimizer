@@ -484,18 +484,19 @@ struct PlaylistPage: View {
 
     var bar: some View {
         let d = draft.wrappedValue, folders = Set(d.entries.map(\.song.folder)).count
-        return HStack(spacing: 14) {
+        return HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(d.entries.isEmpty ? "Empty playlist" : "\(plural(d.entries.count, "song")), \(duration(d.entries.reduce(0) { $0 + $1.song.secs }))").font(.ui(size: 16))
                 if let f = format, !f.works { Text("This firmware can't read playlists").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.max > 0 && d.entries.count > f.max { Text("\(f.name) reads up to \(f.max) songs").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.folders > 0 && folders > f.folders { Text("\(f.name) reads songs from up to \(f.folders) folders").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else { Text("For \(store.dap.name)").font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
+            }.lineLimit(2).minimumScaleFactor(0.85).layoutPriority(1)
+            Spacer(minLength: 0)
             Picker("Firmware", selection: Binding(get: { format?.id ?? "" }, set: { id in
                 store.dap.firmware = id
             })) { ForEach(formats) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize().help(format?.note ?? "")
-            TextField("Playlist name", text: draft.name).textFieldStyle(.roundedBorder).frame(width: 150)
+            TextField("Playlist name", text: draft.name).textFieldStyle(.roundedBorder).frame(minWidth: 90, maxWidth: 150)
             Group {
                 Button("Save") { if let format { Task { await save(format) } } }.controlSize(.large)
                 Button("Sync to Player") { send() }.buttonStyle(WarmButton()).help("Saves this playlist, then shows what will be copied to your player")
