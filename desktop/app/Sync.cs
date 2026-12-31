@@ -358,6 +358,7 @@ public class SyncStore
     /// Copies the ticked albums from the player to the library.
     public async Task BringIn()
     {
+        await Looked();
         if (Busy != null || Card == null || Found == null || App.Store.Folder == null) return;
         Copying = true;
         Brought? b = null;
@@ -414,6 +415,7 @@ public class SyncStore
 
     public async Task Eject()
     {
+        await Looked();
         if (Card is not { Connected: true } card || Busy != null) return;
         Busy = "Ejecting " + card.Name; App.Changed();
         var gone = await Computer.Eject(card.Path);

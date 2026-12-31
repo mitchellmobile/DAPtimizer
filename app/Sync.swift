@@ -403,6 +403,7 @@ final class SyncStore {
 
     /// Copies the ticked albums from the player to the library.
     func bringIn(_ library: String?) async {
+        await looked()
         guard let library, let card, let found, busy == nil, let file = list(["card": card.path, "songs": found.albums.filter { wanted.contains($0.id) }.flatMap(\.paths)]) else { return }
         copying = true
         var result: Brought?
@@ -453,9 +454,12 @@ final class SyncStore {
     func stop() { stopping = true; try? stdin?.write(contentsOf: Data("stop\n".utf8)) }
 
     func eject() {
-        guard let card, busy == nil else { return }
-        do { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: card.path)); plan = nil; Task { await findCards(library) } }
-        catch { self.error = "The card couldn't be ejected. Something may still be using it. \(error.localizedDescription)" }
+        Task {
+            await looked()
+            guard let card, card.connected, busy == nil else { return }
+            do { try NSWorkspace.shared.unmountAndEjectDevice(at: URL(fileURLWithPath: card.path)); plan = nil; await findCards(library) }
+            catch { self.error = "The card couldn't be ejected. Something may still be using it. \(error.localizedDescription)" }
+        }
     }
 }
 

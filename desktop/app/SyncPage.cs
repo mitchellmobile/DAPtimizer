@@ -18,7 +18,7 @@ public class SyncPage : UserControl
     public SyncPage(Guide guide)
     {
         var page = new DockPanel();
-        var bar = new Part(() => (S.Busy == null, S.Stopping, S.Plan, S.Found, wanted, (S.Log, S.Playlists, S.Everything, S.Picks, S.Ticked), (S.Card, App.Store.Filter.Page), (App.Store.Phase, App.Lists.Saved), (Daps.Now, App.Format)), Bottom);
+        var bar = new Part(() => (S.Working, S.Stopping, S.Plan, S.Found, wanted, (S.Log, S.Playlists, S.Everything, S.Picks, S.Ticked), (S.Card, App.Store.Filter.Page), (App.Store.Phase, App.Lists.Saved), (Daps.Now, App.Format)), Bottom);
         DockPanel.SetDock(bar, Dock.Bottom);
         page.Children.Add(bar);
         settings = guide.Spot("options", Settings_(guide));
@@ -129,7 +129,7 @@ public class SyncPage : UserControl
                 (string, string, IBrush)? how = S.Log == null ? null : stuck ? ("warning", "Can't sync", Coral) : state == "on" ? OnDap : state == "changed" ? ("sync", "Changed since sync", Amber) : ("minus", "Not synced yet", Soft);
                 return new Grid { ColumnDefinitions = new("34,34,*,70") }.With(
                     Check("", !stuck && S.Ticked.Contains(l.File), v => { S.Ticked = v ? [.. S.Ticked, l.File] : [.. S.Ticked.Where(f => f != l.File)]; App.Changed(); }, !stuck && (S.Busy is null or "Looking for players")).Named("Tick " + l.Name), Icon("list", 18, Amber).LeftSide().In(1), Entry(l.Name, Say.Plural(l.Paths.Length, "song") + (l.Missing.Length == 0 ? "" : $", {l.Missing.Length} not in your library") + (why == null ? "" : $". {why}."), how).In(2),
-                    state == "on" || stuck ? null : Button("Sync", () => S.Send(l), "small").If(S.Busy == null).Named("Sync " + l.Name).In(3)).At(new(8, 5));
+                    state == "on" || stuck ? null : Button("Sync", () => S.Send(l), "small").If(!S.Working).Named("Sync " + l.Name).In(3)).At(new(8, 5));
             })));
         (string, IBrush, string, int, string, bool, Action) View(string id, string icon, IBrush color, string name, int n, string tip) => (icon, color, name, n, tip, showLists == id, () => { showLists = id; App.Changed(); });
         var on = all.Count(l => State(l) == "on");
@@ -297,7 +297,7 @@ public class SyncPage : UserControl
     // ---------- the bar ----------
     Control Bottom()
     {
-        if (S.Busy != null) return Busy(() => S.Stopping ? "Stopping" : S.Busy ?? "", () => S.Progress, S.Erasing ? null : Button("Stop", S.Stop).If(!S.Stopping));
+        if (S.Working) return Busy(() => S.Stopping ? "Stopping" : S.Busy ?? "", () => S.Progress, S.Erasing ? null : Button("Stop", S.Stop).If(!S.Stopping));
         if (App.Store.Filter == Filter.Sync && S.Found is { } f)
         {
             FoundAlbum[] picked = [.. f.Albums.Where(a => S.Wanted.Contains(a.Id))]; var n = picked.Sum(a => a.Paths.Length);
