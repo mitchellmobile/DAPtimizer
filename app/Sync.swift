@@ -520,7 +520,7 @@ struct SyncPage: View {
     func start() { if let f = firmware { Task { await s.sync(store.library, f.id) } } }
 
     func warning(_ w: Wipe) -> String {
-        var t = w.songs + w.files == 0 ? "The card looks empty. Formatting erases anything that's still on it." : "Everything on it is erased: \([w.songs > 0 ? plural(w.songs, "song") : nil, w.files > 0 ? plural(w.files, w.songs > 0 ? "other file" : "file") : nil].compactMap { $0 }.joined(separator: " and ")), \(size(w.used)) in all."
+        var t = w.songs + w.files == 0 ? "The app found no songs or other files. Formatting also erases anything hidden, such as app data. \(size(w.used)) is in use." : "Everything on it is erased: \([w.songs > 0 ? plural(w.songs, "song") : nil, w.files > 0 ? plural(w.files, w.songs > 0 ? "other file" : "file") : nil].compactMap { $0 }.joined(separator: " and ")), \(size(w.used)) in all."
         if w.only > 0 { t += "\n\n\(plural(w.only, "song")) \(w.only == 1 ? "isn't" : "aren't") in your library, so you'd lose \(w.only == 1 ? "it" : "them"). To keep \(w.only == 1 ? "it" : "them"), cancel, and then use Bring music in from this player." }
         if w.unread > 0 { t += "\n\n\(plural(w.unread, "song")) couldn't be read, so the app can't tell if you have \(w.unread == 1 ? "it" : "them")." }
         return t + "\n\nThe \(size(w.total)) card stays \(w.fs == "exfat" ? "exFAT" : "FAT32"). Your library isn't changed. This can't be undone."

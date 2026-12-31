@@ -15,6 +15,10 @@ class InUse(RuntimeError):
     """Another program has the file open."""
 
 
+OTHER_CARD = "It isn't the card you were asked about any more, so nothing was erased."
+IN_USE = "Something is still using it, so nothing was erased. Close files and programs that use the card, stop music that plays from it, and try again."
+HALF_DONE = "It may already be erased. If it doesn't show up any more, open {tool}, choose the card and erase it as {kind}. The system said: {why}"
+
 if not WINDOWS:
     import fcntl, plistlib
 
@@ -111,19 +115,38 @@ if not WINDOWS:
                 "fs": d.get("FilesystemType"), "image": bus == "Disk Image", "card": bool(bus == "Secure Digital" or (d.get("RemovableMedia") and bus != "Disk Image")),
                 "writable": d.get("WritableVolume", True)}
 
-    def erase(path, fs, name):
-        """Formats the drive with this top folder, and only that part of the disk. Returns its new top folder, or raises an OSError that says why not."""
-        dev = plistlib.loads(subprocess.run(["/usr/sbin/diskutil", "info", "-plist", str(path)], capture_output=True).stdout).get("DeviceNode", "")
-        if not re.fullmatch(r"/dev/disk\d+(s\d+)?", dev):
-            raise OSError("macOS couldn't find the card.")
-        r = subprocess.run(["/usr/sbin/diskutil", "eraseVolume", {"exfat": "ExFAT", "msdos": "MS-DOS FAT32"}[fs], name, dev], capture_output=True, text=True)
-        if r.returncode:
-            raise OSError((r.stderr.strip() or r.stdout.strip()).splitlines()[-1:][0] if (r.stderr + r.stdout).strip() else "macOS didn't say why.")
-        for _ in range(100):  # it's connected again a moment later
+    def erase(path, fs, name, me):
+        """Formats the drive with this top folder, and only that part of the disk, if its ID is still `me`. Returns its new top folder, or raises an OSError that says why not."""
+        def ask(*args):
+            r = subprocess.run(["/usr/sbin/diskutil", *args], capture_output=True, text=True)
+            return r.returncode == 0, " ".join((r.stderr.strip() or r.stdout.strip()).splitlines()[-1:])
+        def info(what):
             try:
-                top = plistlib.loads(subprocess.run(["/usr/sbin/diskutil", "info", "-plist", dev], capture_output=True).stdout).get("MountPoint")
+                return plistlib.loads(subprocess.run(["/usr/sbin/diskutil", "info", "-plist", str(what)], capture_output=True).stdout)
             except Exception:
-                top = None
+                return {}
+        d = info(path)  # the ID and the device come from one answer, so they're about the same card
+        dev = d.get("DeviceNode", "")
+        if (d.get("VolumeUUID") or f"{d.get('VolumeName')}-{d.get('TotalSize')}") != me or not re.fullmatch(r"/dev/disk\d+(s\d+)?", dev):
+            raise OSError(OTHER_CARD)
+        for i in range(3):  # this only works when nothing has a file open, and formatting is safe only then
+            ok, why = ask("unmount", dev)
+            if ok:
+                break
+            time.sleep(1)
+        else:
+            raise OSError(IN_USE)
+        now = info(dev).get("VolumeUUID")
+        if now and d.get("VolumeUUID") and now != d["VolumeUUID"]:
+            ask("mount", dev)
+            raise OSError(OTHER_CARD)
+        kind = {"exfat": "ExFAT", "msdos": "MS-DOS FAT32"}[fs]
+        ok, why = ask("eraseVolume", kind, name, dev)
+        if not ok:
+            ask("mount", dev)
+            raise OSError(HALF_DONE.format(tool="Disk Utility", kind="ExFAT" if fs == "exfat" else "MS-DOS (FAT32)", why=why or "no reason given"))
+        for _ in range(100):  # it's connected again a moment later
+            top = info(dev).get("MountPoint")
             if top and os.path.ismount(top):
                 return Path(top)
             time.sleep(.2)
@@ -329,9 +352,11 @@ else:
                 "fs": {"exfat": "exfat", "fat32": "msdos", "fat": "msdos"}.get(fs.value.lower(), fs.value.lower()), "image": image,
                 "card": not image and (bus in (BUS_SD, BUS_MMC) or removable or _GetDriveType(top) == REMOVABLE), "writable": not flags.value & 0x80000}
 
-    def erase(path, fs, name):
-        """Opens the Format window of Windows for this drive, which needs no administrator for a memory card and asks once more itself."""
+    def erase(path, fs, name, me):
+        """Opens the Format window of Windows for this drive, if its ID is still `me`. It needs no administrator for a memory card and asks once more itself."""
         top = _top(path)
+        if (drive(path) or {}).get("id") != me:
+            raise OSError(OTHER_CARD)
         u, s = ctypes.WinDLL("user32"), ctypes.WinDLL("shell32")
         u.GetForegroundWindow.restype, u.GetForegroundWindow.argtypes = w.HWND, ()
         s.SHFormatDrive.restype, s.SHFormatDrive.argtypes = w.DWORD, (w.HWND, w.UINT, w.UINT, w.UINT)
@@ -453,11 +478,11 @@ if LINUX:
         return {"id": _name("by-uuid", dev) or f"{label}-{total}", "name": label, "fs": {"vfat": "msdos"}.get(fs, fs), "image": image,
                 "card": not image and (_read(disk / "removable") == "1" or _read(disk / "device/type") == "SD"), "writable": "ro" not in options}
 
-    def erase(path, fs, name):
-        """Formats the drive with this top folder, and only that part of the disk, the way the file manager does. Returns its new top folder."""
+    def erase(path, fs, name, me):
+        """Formats the drive with this top folder, and only that part of the disk, the way the file manager does, if its ID is still `me`. Returns its new top folder."""
         dev = _mounted_drives().get(str(path), ("",))[0]
-        if not dev.startswith("/dev/"):
-            raise OSError("The system couldn't find the card.")
+        if not dev.startswith("/dev/") or (drive(path) or {}).get("id") != me:
+            raise OSError(OTHER_CARD)
         dev = os.path.realpath(dev)
         def ask(*args):
             try:
@@ -466,14 +491,23 @@ if LINUX:
                 raise OSError(f"{args[0]} is needed for this, and it isn't installed.")
             if r.returncode:
                 raise OSError((r.stderr.strip() or "The system didn't say why.").splitlines()[-1])
-        ask("udisksctl", "unmount", "-b", dev)
+        if not shutil.which("gdbus"):
+            raise OSError("gdbus is needed for this, and it isn't installed.")
+        try:
+            ask("udisksctl", "unmount", "-b", dev)  # this only works when nothing has a file open
+        except OSError as x:
+            raise OSError(str(x) if "installed" in str(x) else IN_USE)
+        now = _name("by-uuid", dev)
+        if now and now != me:
+            subprocess.run(["udisksctl", "mount", "-b", dev], capture_output=True)
+            raise OSError(OTHER_CARD)
         node = "".join(c if c.isascii() and c.isalnum() else f"_{ord(c):02x}" for c in os.path.basename(dev))
         try:
             ask("gdbus", "call", "--system", "--timeout", "900", "--dest", "org.freedesktop.UDisks2", "--object-path", f"/org/freedesktop/UDisks2/block_devices/{node}",
                 "--method", "org.freedesktop.UDisks2.Block.Format", {"exfat": "exfat", "msdos": "vfat"}[fs], f"{{'label': <'{name}'>, 'update-partition-type': <true>}}")
-        except OSError:
-            subprocess.run(["udisksctl", "mount", "-b", dev], capture_output=True)  # nothing was erased if it couldn't start
-            raise
+        except OSError as x:
+            subprocess.run(["udisksctl", "mount", "-b", dev], capture_output=True)
+            raise OSError(HALF_DONE.format(tool="your system's disk tool, such as Disks", kind="exFAT" if fs == "exfat" else "FAT", why=x))
         for i in range(50):
             top = next((t for t, (d, *_) in _mounted_drives().items() if os.path.realpath(d) == dev), None)
             if top:

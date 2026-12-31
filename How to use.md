@@ -307,6 +307,8 @@ The lists are what the app saw last time, so changes made by something else show
 
 To erase a card and start fresh, connect it, open **Sync DAP**, and click **Format Card…** under **Card and firmware**. Before anything is erased, the app tells you how many songs and other files are on the card, and how many of those songs aren't in your library. To keep those songs, cancel and use **Bring music in from this player** first.
 
+If something still uses the card, such as a song that's playing from it, the app says so and erases nothing. A card without a name is called MUSIC afterwards.
+
 **Formatting erases everything on the card and can't be undone.** Your library isn't changed. The card keeps its format, exFAT or FAT32, and the app still knows which DAP it belongs to and how you sync it. On Windows, the Format window of Windows opens, and you click **Start** there. On a player that shows up as a drive, the player's own files on that drive are erased too.
 
 The app only formats memory cards and other removable drives, never the drive your library is on.

@@ -381,7 +381,7 @@ public class SyncStore
         await Run("contents", "Looking at the card", new { card = card.Path, id = card.Id }, e => { if (e.Str("type") == "contents") got = e.Clone(); });
         if (got is not { } w || App.Closing) return;
         int songs = w.Int("songs"), files = w.Int("files"), only = w.Int("only"), unread = w.Int("unread");
-        var t = songs + files == 0 ? "The card looks empty. Formatting erases anything that's still on it."
+        var t = songs + files == 0 ? $"The app found no songs or other files. Formatting also erases anything hidden, such as app data. {Say.Size(w.Long("used"))} is in use."
             : $"Everything on it is erased: {string.Join(" and ", new[] { songs > 0 ? Say.Plural(songs, "song") : "", files > 0 ? Say.Plural(files, songs > 0 ? "other file" : "file") : "" }.Where(x => x != ""))}, {Say.Size(w.Long("used"))} in all.";
         if (only > 0) t += $"\n\n{Say.Plural(only, "song")} {(only == 1 ? "isn't" : "aren't")} in your library, so you'd lose {(only == 1 ? "it" : "them")}. To keep {(only == 1 ? "it" : "them")}, cancel, and then use Bring music in from this player.";
         if (unread > 0) t += $"\n\n{Say.Plural(unread, "song")} couldn't be read, so the app can't tell if you have {(unread == 1 ? "it" : "them")}.";

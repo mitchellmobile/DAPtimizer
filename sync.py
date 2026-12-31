@@ -63,7 +63,7 @@ def read_card(path, library):
     looks = next((p["id"] for p in pl.players() if set(p.get("marks", [])) & marks), None)
     return {"id": me, "name": d["name"], "path": str(path), "fs": d["fs"],
             "free": free, "total": total, "block": block,
-            "locked": not d["writable"], "tag": tag, "looks": looks}
+            "locked": not d["writable"], "drive": d["id"], "tag": tag, "looks": looks}
 
 
 # ---------- whose card it is ----------
@@ -188,7 +188,7 @@ def erase(library, req):
         name = "MUSIC"
     m = memory(card)
     try:
-        top = host.erase(Path(card["path"]), card["fs"], name.upper() if card["fs"] == "msdos" else name)
+        top = host.erase(Path(card["path"]), card["fs"], name.upper() if card["fs"] == "msdos" else name, card["drive"])
     except OSError as x:
         raise q.Halt(f"The card couldn't be formatted. {x}")
     new = read_card(top, library)

@@ -1226,6 +1226,13 @@ def formatting_a_card():
         e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
         check(f"{kind}: nothing is erased when files changed since", "erased" not in e and "changed since" in e["error"]["text"] and (w.card / "new.txt").exists() and own.exists(), e)
         r = w.run("sync.py", "contents", req=ask)["contents"]
+        with open(own, "rb") as f:
+            f.read(9)
+            e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
+        check(f"{kind}: nothing is erased while a file is open", "erased" not in e and "still using it" in e["error"]["text"] and own.exists(), e)
+        swap = f"import sys; sys.path.insert(0, {str(ENGINE)!r}); import host; from pathlib import Path; host.erase(Path({str(w.card)!r}), {card['fs']!r}, 'X', 'the card from before')"
+        said = subprocess.run([sys.executable, "-B", "-c", swap], capture_output=True, text=True).stderr
+        check(f"{kind}: a card that took the place of the first isn't erased", "isn't the card you were asked about" in said and own.exists(), said[-300:])
         e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
         check(f"{kind}: formatting empties it", e.get("erased", {}).get("path") == str(w.card) and files() == [], e)
         now = w.run("sync.py", "cards")["cards"]["cards"]
