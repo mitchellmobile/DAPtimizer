@@ -63,6 +63,8 @@ async Task Main_()
     var tiles = All().OfType<Tile>().ToArray(); Ok(tiles.Length > 0, "covers are shown");
     Ok(App.Store.Selection.Count == 0 && All().OfType<Tile>().Select(t => t.TranslatePoint(new(), w)?.X).Distinct().Count() > 3, "the covers have the whole width until one is picked");
     await Click(tiles[0], "first album"); await Task.Delay(400); await Click(All().OfType<Tile>().First(), "first album again"); await Task.Delay(400); Ok(App.Store.Selection.Count == 0, "a second click closes the details");
+    await Click(All().OfType<Tile>().First(), "first album"); await Task.Delay(400); await Press("Close the details"); await Task.Delay(300); Ok(App.Store.Selection.Count == 0, "so does the X");
+    await Click(All().OfType<Tile>().First(), "first album"); await Task.Delay(400); w.KeyPress(Key.Escape, 0, PhysicalKey.Escape, null); await Task.Delay(300); Ok(App.Store.Selection.Count == 0, "and Esc");
     await Click(All().OfType<Tile>().First(), "first album"); await Wait(() => All().OfType<Button>().Any(x => (Avalonia.Automation.AutomationProperties.GetName(x) ?? "").EndsWith("hide tags")), "the tags"); await Shot("one album");
     await Click(All().OfType<Tile>().ElementAt(1), "second album", RawInputModifiers.Control); Ok(App.Store.Selection.Count == 2, "Ctrl picks several"); await Shot("two albums");
     var tile = All().OfType<Tile>().First();

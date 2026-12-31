@@ -36,7 +36,10 @@ public class AlbumPage : UserControl
             var none = App.Store.Selected.Length == 0;
             if (!none) picked = App.Store.Selected[0].Id;
             g.ColumnDefinitions[1].Width = new(none ? 0 : 1); g.ColumnDefinitions[2].Width = new(none ? 0 : 340);
-            return none ? null : Details();
+            if (none) return null;
+            var close = Button(new Border { Width = 26, Height = 26, CornerRadius = R(13), Background = new Avalonia.Media.SolidColorBrush(Avalonia.Media.Colors.Black, .65), Child = Icon("close", 12, Avalonia.Media.Brushes.White) }, App.Store.Unpick, "plain").Named("Close the details", "Close the details (Esc)");
+            close.HorizontalAlignment = HorizontalAlignment.Right; close.VerticalAlignment = VerticalAlignment.Top; close.Margin = new(8);
+            return new Panel().With(Details(), close);
         }).In(2));
         page.Children.Add(g);
         Content = page;

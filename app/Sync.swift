@@ -701,9 +701,9 @@ struct SyncPage: View {
     }
 
     /// Two lines on the left, and how it stands on the right.
-    func entry(_ name: String, _ note: String, _ mark: Mark?) -> some View {
+    func entry(_ name: String, _ note: String, _ mark: Mark?, lines: Int = 1) -> some View {
         HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 1) { Text(name).font(.ui(size: 15)); Text(note).font(.ui(size: 13.5)).foregroundStyle(.quiet) }.lineLimit(1)
+            VStack(alignment: .leading, spacing: 1) { Text(name).font(.ui(size: 15)); Text(note).font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(lines) }.lineLimit(1)
             Spacer(minLength: 0)
             if let mark { HStack(spacing: 7) { Image(systemName: mark.icon); Text(mark.text) }.font(.ui(size: 14)).foregroundStyle(mark.color).fixedSize().frame(width: 160, alignment: .leading) }
         }.padding(.vertical, 3).contentShape(Rectangle())
@@ -850,7 +850,7 @@ struct SyncPage: View {
                         let state = state(l), stuck = s.log?.stuck.contains(l.name) == true, can = state != "on" && !stuck
                         HStack(spacing: 12) {
                             Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
-                            entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"))
+                            entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"), lines: 2)
                             Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
                         }
                     }

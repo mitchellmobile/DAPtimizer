@@ -118,6 +118,8 @@ public class Library
         SelectionChanged?.Invoke();
     }
 
+    public void Unpick() { Selection = []; SelectionChanged?.Invoke(); App.Changed(); }
+
     /// A second click closes the details.
     public void Select(string id, bool also, bool closes = false)
     {

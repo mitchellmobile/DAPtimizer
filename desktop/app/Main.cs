@@ -80,6 +80,7 @@ public class MainWindow : Window
             var ctrl = e.KeyModifiers == KeyModifiers.Control;
             if (ctrl && e.Key == Key.O) { e.Handled = true; await ChooseFolder(); }
             else if (ctrl && e.Key == Key.F) { e.Handled = true; search.Focus(); }
+            else if (e.Key == Key.Escape && App.Store.Selection.Count > 0) { e.Handled = true; App.Store.Unpick(); }
             else if (e.Key == Key.F5 && App.Store.Phase == Phase.Idle) { e.Handled = true; await App.Store.Scan(); }
         };
         Closing += OnClosing;

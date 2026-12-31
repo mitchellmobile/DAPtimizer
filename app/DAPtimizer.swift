@@ -825,6 +825,10 @@ struct Main: View {
                         if !store.selected.isEmpty {  // the covers have the whole width until an album is picked
                             Divider()
                             Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)
+                                .overlay(alignment: .topTrailing) {
+                                    Button { store.selection = [] } label: { Image(systemName: "xmark").font(.ui(size: 12)).foregroundStyle(.white).frame(width: 26, height: 26).background(.black.opacity(0.65), in: Pill()).contentShape(Pill()) }
+                                        .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close the details (Esc)").accessibilityLabel("Close the details").padding(8)
+                                }
                         }
                     }
                     .safeAreaInset(edge: .bottom, spacing: 0) { BottomBar(store: store).spot("bar") }

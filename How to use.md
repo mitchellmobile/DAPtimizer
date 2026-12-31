@@ -134,7 +134,7 @@ Open **Music health** in the sidebar, under **Library maintenance**, to see how 
 
 To change the order of the albums, choose **Album title** or **Artist name** next to **Sort by**. The app remembers your choice.
 
-Click an album to open its details on the right. Click it again to close them, so more covers fit. To pick several albums, hold Command (Ctrl on Windows and Linux) and click each one.
+Click an album to open its details on the right. To close them, so more covers fit, click the **X** at the top or press Esc. To pick several albums, hold Command (Ctrl on Windows and Linux) and click each one.
 
 ## Looking at one artist
 
