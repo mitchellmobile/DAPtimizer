@@ -84,7 +84,8 @@ public class PlaylistPage : UserControl
         var rows = new RowList { Height = 290, Padding = new(0) }; var find = new TextBox { PlaceholderText = "Find" }.Named("Find in " + title.ToLowerInvariant());
         void Fill() => rows.Show(items.Where(x => string.IsNullOrWhiteSpace(find.Text) || Say.Has(x.Name, find.Text.Trim())).Select(x => (Func<Control>)(() => Check(Wide(Text(x.Name, 12.5), Text(x.Count.ToString(), 12, Soft)), chosen.Contains(x.Name), on => { if (on) chosen.Add(x.Name); else chosen.Remove(x.Name); }).Named(x.Name))));
         find.TextChanged += (_, _) => Fill();
-        var fly = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop, Content = Col(8, find, rows, Button("Clear", () => { chosen.Clear(); Fill(); }, "small")).Wid(270) };
+        var fly = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop };
+        fly.Content = Col(8, find, rows, Wide(Button("Clear", () => { chosen.Clear(); Fill(); }, "small").LeftSide(), Button("OK", fly.Hide, "small"))).Wid(270);
         fly.Opening += (_, _) => Fill(); fly.Closed += (_, _) => Chose();
         b.Flyout = fly;
         return Wide(Head(title), b);

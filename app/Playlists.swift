@@ -240,7 +240,11 @@ struct PickList: View {
                                 }
                             }.padding(.horizontal, 2)
                         }.frame(height: 280)
-                        Button("Clear") { chosen = [] }.disabled(chosen.isEmpty).frame(maxWidth: .infinity, alignment: .leading)
+                        HStack {
+                            Button("Clear") { chosen = [] }.disabled(chosen.isEmpty)
+                            Spacer()
+                            Button("OK") { open = false }.keyboardShortcut(.defaultAction)  // what was ticked already counts
+                        }
                     }.padding(12).frame(width: 270)
                 }
         }

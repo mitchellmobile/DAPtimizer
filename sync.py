@@ -407,7 +407,8 @@ def make_plan(library, req):
         inside = {p for l in wanted for p in l["paths"]}
         chosen, req = [s for s in everything if s["path"] in inside], {**req, "playlists": True, "remove": False}
     else:
-        chosen = [s for s in everything if picks is None or pl.album_key(s) in picks]
+        listed_songs = list_songs(library, everything, firm, card["fs"], (mem["log"] or {}).get("own")) if req.get("playlists") and picks is not None else set()
+        chosen = [s for s in everything if picks is None or pl.album_key(s) in picks or s["path"] in listed_songs]
     songs, skipped, cant, doubt = [], [], [], []
     for s in chosen:
         ext, size = os.path.splitext(s["path"])[1].lower(), os.path.getsize(library / s["path"])
@@ -625,6 +626,23 @@ def in_order(lists, firm):
     return sorted(lists, key=lambda l: os.path.dirname(l["file"]) != firm.get("folder"))
 
 
+def list_songs(library, everything, firm, fs, own):
+    """The songs of the playlists a full sync copies. They go along with the ticked albums, so no playlist lands on a player without its songs.
+    Those of a playlist the player can't have don't."""
+    if not firm.get("folder"):
+        return set()
+    can = {s["path"] for s in everything if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []) and not (fs == "msdos" and s["bytes"] > BIGGEST_FAT)}
+    lists, own = {}, {fold(d) for d in own or []}
+    for l in in_order(pl.saved(library, everything), firm):
+        lists.setdefault(fold(l["name"]), l)
+    songs = set()
+    for l in lists.values():
+        paths = [p for p in l["paths"] if p in can]
+        if not (firm.get("max") and len(paths) > firm["max"] or firm.get("folders") and len({os.path.dirname(p) for p in paths}) > firm["folders"] or fold(list_dest(firm, l["name"])) in own):
+            songs.update(l["paths"])  # also what can't be copied, so the preview says why
+    return songs
+
+
 def list_key(l):
     return q.sha("\n".join(l["paths"]).encode())
 
@@ -647,19 +665,20 @@ def show_log(library, req):
             on[r[3]] = (dest, r)
         else:  # its file was moved or renamed in the library since
             spare[pl.title_key(r[0]), pl.artist_key(r[1]), r[2], os.path.splitext(dest)[1].lower()].append((dest, r))
-    states, used, chosen_songs = {}, set(), set()
+    in_lists = list_songs(library, everything, firm, log["fs"], log.get("own"))
+    states, used, absent = {}, set(), set()  # absent: songs that aren't on the player but could be
     for s in everything:
         got = on.get(s["path"])
         if not got and (same := spare.get((pl.title_key(s["title"]), pl.artist_key(s["artist"]), pl.album_key(s), os.path.splitext(s["path"])[1].lower()))):
             got = same.pop()
         if got:
             used.add(got[0])
-        chosen = picks is None or pl.album_key(s) in picks
-        if chosen:
-            chosen_songs.add(s["path"])
-        if chosen and not got:
+        chosen = picks is None or pl.album_key(s) in picks or opts.get("playlists", True) and s["path"] in in_lists
+        if not got:
             if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []) and not (log["fs"] == "msdos" and s["bytes"] > BIGGEST_FAT):
-                states[s["path"]] = "new"
+                absent.add(s["path"])
+                if chosen:
+                    states[s["path"]] = "new"
         elif got and chosen and not up_to_date(got[1][4], [*stamp_of(library / s["path"]), fit.recipe(s, needs)]) and (opts.get("update", True) or got[0] in m["files"]):
             states[s["path"]] = "changed"
         elif got:
@@ -671,24 +690,24 @@ def show_log(library, req):
     folder_of = lambda p: os.path.dirname(on[p][0] if p in on else p)
     own = {fold(d) for d in log.get("own") or []}
     for name, l in {l["name"]: l for l in reversed(in_order(pl.saved(library, everything), firm))}.items():
-        key, there = list_key(l), [p for p in l["paths"] if states.get(p) in ("new", "changed", "on")]
+        key, there = list_key(l), [p for p in l["paths"] if p in absent or states.get(p) in ("new", "changed", "on")]
         had, left = log["lists"].get(name), log.get("left") or {}
-        if firm.get("folder") and (had != key or name in left):  # why it can't be synced, and whether syncing it alone wouldn't help either
-            picked = any(picks is None or p in chosen_songs for p in l["paths"])
-            say, never = (f"{firm['name']} reads playlists of up to {firm['max']} songs", True) if firm.get("max") and len(there) > firm["max"] else \
-                (f"{firm['name']} reads playlists from up to {firm['folders']} folders", True) if firm.get("folders") and len({folder_of(p) for p in there}) > firm["folders"] else \
-                ("The card has its own playlist with this name", True) if fold(list_dest(firm, name)) in own else \
-                (None, False) if there else \
-                ("None of its songs are in your library", True) if not l["paths"] else \
-                ("None of its songs can go on this player", True) if picked else \
-                ("None of its songs are ticked in DAP music", False)
+        less = len(absent.intersection(l["paths"]))
+        if firm.get("folder") and (had != key or name in left):  # why it can't be synced
+            say = f"{firm['name']} reads playlists of up to {firm['max']} songs" if firm.get("max") and len(there) > firm["max"] else \
+                f"{firm['name']} reads playlists from up to {firm['folders']} folders" if firm.get("folders") and len({folder_of(p) for p in there}) > firm["folders"] else \
+                "The card has its own playlist with this name" if fold(list_dest(firm, name)) in own else \
+                "None of its songs are in your library" if not l["paths"] else \
+                "None of its songs can go on this player" if not there else ""
             if say:
                 why[name] = say
-                stuck += [name] if never else []
-        if had != key and opts.get("playlists", True) and firm.get("folder") and name not in why:
+                stuck.append(name)
+        elif had is not None and less:
+            why[name] = f"{less} of its songs {'is' if less == 1 else 'are'}n't on the player yet"
+        if (had != key or less) and opts.get("playlists", True) and firm.get("folder") and name not in stuck:
             waiting.append(name)
         if had is not None and left.get(name, True):  # one that was left out counts only if an older copy is there
-            synced[name] = "on" if had == key and name not in left else "changed"
+            synced[name] = "on" if had == key and name not in left and not less else "changed"
     count = lambda what: sum(v == what for v in states.values())
     q.emit(type="log", seen=log["seen"], name=log["name"], songs=len(log["rows"]), states=states, new=count("new"), changed=count("changed"), leaving=count("leaving") + leaving,
            lists=waiting, synced=synced, why=why, stuck=stuck, others=[[*log["rows"][d][:2], log["rows"][d][2].split("\x01")[-1]] for d in sorted(gone)][:2000])
@@ -850,7 +869,7 @@ def sync(library, req):
         p["theirs"] = [j["dest"] for j in p["jobs"] if j["theirs"]]
     root, mem, files, top = p["root"], p["mem"], p["mem"]["files"], mount_of(library)
     if not p["fits"]:
-        raise q.Halt("There isn't enough room on the card. Choose fewer albums and check again.")
+        raise q.Halt("There isn't enough room on the card. Check the card again to see how much is missing.")
     if len(p["gone"]) > req.get("agreed", 0):
         raise q.Halt("The songs to remove have changed since you checked. Check the card again.")
     if len(p["theirs"]) > req.get("agreed_replace", 0):

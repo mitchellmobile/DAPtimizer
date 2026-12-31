@@ -522,7 +522,7 @@ struct SyncPage: View {
                 })) { Text("Everything").tag(true); Text("Choose").tag(false) }.pickerStyle(.segmented).labelsHidden().fixedSize()
             }
             if !s.everything { Button("Open DAP Music") { store.filter = .dapMusic }.controlSize(.small) }
-            flip("Copy my playlists", firmware?.works == true ? "See each one in DAP playlists" : "This firmware can't read playlists", $s.playlists).disabled(firmware?.works != true)
+            flip("Copy my playlists", firmware?.works == true ? "With all of their songs" : "This firmware can't read playlists", $s.playlists).disabled(firmware?.works != true)
         }
     }
 
@@ -725,8 +725,8 @@ struct SyncPage: View {
     var total: (songs: Int, bytes: Int64, copy: Int64) {
         let states = s.log?.states
         return lists.songs.reduce(into: (0, 0, 0)) { t, x in
-            guard s.picks.contains(x.by + "\u{1}" + x.album) else { return }
             let b = x.bytes ?? 0, v = states?[x.path]
+            guard s.picks.contains(x.by + "\u{1}" + x.album) else { if v == "new" { t.copy += b }; return }  // a playlist's songs go along
             t.songs += 1; t.bytes += b
             if v == nil || v == "new" { t.copy += b }
         }
@@ -882,7 +882,9 @@ struct SyncPage: View {
         List {
             Section {
                 if let l = s.only.first { line("music.note.list", .amber, s.only.count == 1 ? "Only \(l.name) and its songs" : "Only \(s.only.count) playlists and their songs", "Your other choices for this player stay as they are") }
-                if !p.fits { line("exclamationmark.triangle.fill", .coral, "Not enough room", "The card needs \(size(p.short)) more. " + (s.only.isEmpty ? "Choose fewer albums." : "Free some space on it, or make the playlist shorter.")) }
+                if !p.fits { line("exclamationmark.triangle.fill", .coral, "Not enough room", "The card needs \(size(p.short)) more. " + (s.only.count == 1 ? "Free some space on it, or make the playlist shorter."
+                    : s.only.count > 1 ? "Free some space on it, or click Sync beside one playlist to copy just that one."
+                    : p.playlists.isEmpty ? "Choose fewer albums." : "Choose fewer albums, or turn off Copy my playlists and sync only the playlists you want in DAP playlists.")) }
                 if p.over > 0 { line("exclamationmark.triangle.fill", .amber, "More songs than this firmware lists", "It lists up to \(p.over.formatted()) songs, and the card would have \(p.total.formatted()).") }
                 if !p.cant.isEmpty {
                     DisclosureGroup { reasons(p.cant) } label: { line("exclamationmark.triangle.fill", .coral, "\(plural(p.cant.count, "song")) \(store.dap.name) can't play", "Left out of this sync. Open to see which.") }
@@ -894,7 +896,7 @@ struct SyncPage: View {
                 if p.new > 0 { line("plus.circle.fill", .mint2, plural(p.new, "new song"), "Copied to the card") }
                 if p.updated > 0 { line("arrow.triangle.2.circlepath", .amber, "\(plural(p.updated, "song")) to update", "The library's version replaces the one on the card") }
                 if p.extras > 0 { line("photo", .quiet, plural(p.extras, "cover or lyrics file"), "Goes beside the songs") }
-                ForEach(p.playlists, id: \.name) { l in line("music.note.list", .mint2, l.name, l.short > 0 ? "Playlist, without \(plural(l.short, "song")) you're not syncing" : "Playlist") }
+                ForEach(p.playlists, id: \.name) { l in line("music.note.list", .mint2, l.name, l.short > 0 ? "Playlist, without \(plural(l.short, "song")) that can't be copied" : "Playlist") }
                 if p.remove > 0 {
                     DisclosureGroup { ForEach(p.removed, id: \.self) { Text($0).font(.ui(size: 13.5)).foregroundStyle(.quiet) } } label: { line("trash.fill", .coral, "\(plural(p.remove, "file")) to remove", "Copied here earlier, no longer synced") }
                 }

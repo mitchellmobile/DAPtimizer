@@ -258,10 +258,10 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 | Echo Mini | Snowsky's own, 4.0.0 or later | `Playlists`, full paths from the top of the card (folder not confirmed by FiiO) |
 | Echo Mini | EchoPod | `Playlists`, relative paths |
 | DAP Neo | Fosi's own | No playlist support listed by Fosi |
-| DAP Neo | Hydos | No playlist support listed |
+| DAP Neo | Hydos | `Playlists`, relative paths. The player reads up to 48 playlists |
 | Android | Poweramp | `Playlists`, relative paths, M3U8 |
 
-Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the **DAP playlists** page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on.
+Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the **DAP playlists** page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on, with all of their songs, even from albums you haven't ticked in **DAP music**. If they don't all fit, the check says how much room is missing. Turn off **Copy my playlists** and sync only the playlists you want.
 
 **On the Shanling Q2, import playlists after every sync that adds or changes one.** The Q2 doesn't pick them up from the card by itself:
 
@@ -297,7 +297,7 @@ The playlist goes in the folder that the selected player and firmware read, list
 Two pages under **Sync DAP** show how your player compares to your library, plugged in or not. The numbers beside them in the sidebar count what's on the player now. Click a tile at the top of either page to choose what's listed.
 
 - **DAP music** lists your artists and albums, and whether they're on your DAP (your portable player), partly on it or not on it. The tiles are **All music**, **On your DAP**, **Not on your DAP** and **Waiting to sync**. **Waiting to sync** is what the next sync would add, update or remove, so new songs are in **Not on your DAP** as well.
-- **DAP playlists** lists your saved playlists. **On your DAP** means the player has the playlist as it is now. **Changed since sync** means the player has an older version. **Not synced yet** means it isn't on the player. **Can't sync** means the player can't have it, and the line under its name says why. For example, it has too many songs for the firmware, or the card has its own playlist with that name.
+- **DAP playlists** lists your saved playlists. **On your DAP** means the player has the playlist as it is now. **Changed since sync** means the player has an older version, or not all of its songs. **Not synced yet** means it isn't on the player. **Can't sync** means the player can't have it, and the line under its name says why. For example, it has too many songs for the firmware, or the card has its own playlist with that name.
 
 **Review and Sync** at the bottom shows what would be copied before anything is. In **DAP playlists**, it takes the playlists that aren't up to date with their songs, and leaves the rest of the player alone. To copy just one, click **Sync** beside it.
 

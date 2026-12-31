@@ -43,7 +43,7 @@ public class SyncPage : UserControl
                     S.Everything = false;
                 }))])),
                 S.Everything ? null : Button("Open DAP Music", () => App.Store.Filter = Filter.DapMusic, "small").LeftSide())),
-            new Part(() => (S.Playlists, App.Format), () => Switch("Copy my playlists", App.Format is { Works: true } ? "See each one in DAP playlists" : "This firmware can't read playlists", S.Playlists, v => S.Set(() => S.Playlists = v)).If(App.Format is { Works: true })));
+            new Part(() => (S.Playlists, App.Format), () => Switch("Copy my playlists", App.Format is { Works: true } ? "With all of their songs" : "This firmware can't read playlists", S.Playlists, v => S.Set(() => S.Playlists = v)).If(App.Format is { Works: true })));
         (string Id, string Name)[] layouts = [("", "Automatic"), ("clean", "Artist, Album"), ("same", "Same as library")];
         var place = Card_("Card and firmware",
             new Part(() => (S.Cards, S.Card, S.Busy == null, Daps.Now), () => S.Usable.Length == 0
@@ -143,7 +143,7 @@ public class SyncPage : UserControl
     {
         var keys = ticked; var on = keys.Count(S.Picks.Contains); var part = App.Store.Search.Trim() != "" || (S.Log != null && show != "all");
         // every ticked song, also those the list is hiding, and what isn't on the player yet. Covers aren't counted
-        Song[] mine = [.. App.Lists.Songs.Where(s => S.Picks.Contains(s.AlbumKey))]; var copy = mine.Where(s => S.Log?.States.GetValueOrDefault(s.Path) is null or "new").Sum(s => s.Bytes);
+        Song[] mine = [.. App.Lists.Songs.Where(s => S.Picks.Contains(s.AlbumKey))]; var copy = App.Lists.Songs.Where(s => S.Log?.States.GetValueOrDefault(s.Path) is var v && (v == "new" || v == null && S.Picks.Contains(s.AlbumKey))).Sum(s => s.Bytes);  // a playlist's songs go along
         var tight = S.Card is { } k && copy > k.Free;
         return new Border { Padding = new(20, 9), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), IsEnabled = S.Busy is null or "Looking for players", Child = Wide(
             Col(2, Row(10, Text(mine.Length == 0 ? "Nothing ticked" : $"{Say.Plural(mine.Length, "song")}, {Say.Size(mine.Sum(s => s.Bytes))}", 12), Text($"{on} of {Say.Plural(keys.Length, "album")} ticked{(part ? " in this list" : "")}", 12, Soft)),
@@ -169,7 +169,10 @@ public class SyncPage : UserControl
         void Add(bool when, string icon, IBrush color, string title, string detail) { if (when) l.Add(() => Line_(icon, color, title, detail).At(new(28, 4, 0, 4))); }
         var needs = App.Store.Needs.Length;
         Add(S.Only.Length > 0, "list", Amber, S.Only.Length == 1 ? $"Only {S.Only[0].Name} and its songs" : $"Only {S.Only.Length} playlists and their songs", "Your other choices for this player stay as they are");
-        Add(!p.Fits, "warning", Coral, "Not enough room", $"The card needs {Say.Size(p.Short)} more. " + (S.Only.Length == 0 ? "Choose fewer albums." : "Free some space on it, or make the playlist shorter."));
+        Add(!p.Fits, "warning", Coral, "Not enough room", $"The card needs {Say.Size(p.Short)} more. " + S.Only.Length switch {
+            1 => "Free some space on it, or make the playlist shorter.",
+            > 1 => "Free some space on it, or click Sync beside one playlist to copy just that one.",
+            _ => p.Playlists.Length == 0 ? "Choose fewer albums." : "Choose fewer albums, or turn off Copy my playlists and sync only the playlists you want in DAP playlists." });
         Add(p.Over > 0, "warning", Amber, "More songs than this firmware lists", $"It lists up to {p.Over:N0} songs, and the card would have {p.Total:N0}.");
         Add(needs > 0, "wand", Amber, $"{Say.Plural(needs, "album")} not optimized yet", $"Covers and names are fitted to {Daps.Now.Name} while copying. Optimize first for missing covers and even volume.");
         IEnumerable<Func<Control>> Why(string[][] songs) => songs.Take(300).Select(x => (Func<Control>)(() => Col(1, Text(x[0], 12, wrap: true), Text(x[^1], 11.5, Soft, wrap: true)).At(new(4, 2))));
@@ -178,7 +181,7 @@ public class SyncPage : UserControl
         Add(p.New > 0, "add", Mint, Say.Plural(p.New, "new song"), "Copied to the card");
         Add(p.Updated > 0, "sync", Amber, $"{Say.Plural(p.Updated, "song")} to update", "The library's version replaces the one on the card");
         Add(p.Extras > 0, "picture", Soft, Say.Plural(p.Extras, "cover or lyrics file"), "Goes beside the songs");
-        foreach (var x in p.Playlists) Add(true, "list", Mint, x.Name, x.Short > 0 ? $"Playlist, without {Say.Plural(x.Short, "song")} you're not syncing" : "Playlist");
+        foreach (var x in p.Playlists) Add(true, "list", Mint, x.Name, x.Short > 0 ? $"Playlist, without {Say.Plural(x.Short, "song")} that can't be copied" : "Playlist");
         if (p.Remove > 0) l.AddRange(Opens("remove", () => Line_("trash", Coral, $"{Say.Plural(p.Remove, "file")} to remove", "Copied here earlier, no longer synced"), p.Removed.Select(Small)));
         if (p.Theirs > 0) l.AddRange(Opens("theirs", () => Line_("warning", Amber, $"{Say.Plural(p.Theirs, "file")} replaced that DAPtimizer didn't copy", "Open to see which. The card's versions can't be brought back."), p.Replaced.Select(Small)));
         Add(p.Kept > 0, "lock", Soft, $"{Say.Plural(p.Kept, "song")} {(p.Kept == 1 ? "differs" : "differ")} from your library", "Left as they are");
