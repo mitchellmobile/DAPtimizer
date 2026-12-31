@@ -44,7 +44,7 @@ struct Player: Decodable, Identifiable, Hashable {
     }
 }
 
-struct Settings: Hashable { var library: String?; var options: [String] }
+struct Settings: Hashable { var library: String?; var options: [String]; var opened = 0 }
 
 struct Skipped: Hashable { let path, reason: String }
 
@@ -112,7 +112,8 @@ final class Store {
     var coverChoice: Int { get { dap.coverChoice } set { dap.coverChoice = newValue } }  // 0 fits the player
     /// The firmware of the loaded DAP, which decides where its playlists go.
     var format: PlaylistFormat? { dap.format }
-    var settings: Settings { Settings(library: library, options: options) }
+    private var opened = 0   // goes up with every folder that is opened, so going back to the one before is a change too
+    var settings: Settings { Settings(library: library, options: options, opened: opened) }
     private var options: [String] { daps.options + (online ? [] : ["--offline"]) + (level ? [] : ["--no-volume"]) }
 
     var editing: Dap?   // the DAP being added or changed
@@ -170,7 +171,7 @@ final class Store {
         if phase == .scanning { try? stdin?.write(contentsOf: Data("stop\n".utf8)) }  // nobody needs the old folder's albums anymore
         albums = []; skipped = []; selection = []; undoDate = nil; hasLoaded = false; unavailable = nil
         phase = .scanning; progress = nil; progressText = "Opening your library"
-        library = folder
+        library = folder; opened += 1
     }
 
     func scan() async {
@@ -425,7 +426,7 @@ struct WaitingView: View {
 // MARK: - Look
 
 @MainActor enum Covers {
-    static let cache = { let c = NSCache<NSString, NSImage>(); c.totalCostLimit = 250_000_000; return c }()  // some 350 covers. Those of a big library would take most of a gigabyte
+    static let cache = { let c = NSCache<NSString, NSImage>(); c.totalCostLimit = 250_000_000; return c }()  // some 350 covers
     static func image(_ path: String?) -> NSImage? {
         guard let path else { return nil }
         if let i = cache.object(forKey: path as NSString) { return i }
@@ -819,7 +820,7 @@ struct Main: View {
                     let artist = store.filter.artist.flatMap { store.artists.contains($0) ? $0 : nil }
                     HStack(spacing: 0) {
                         if let artist { ArtistPage(store: store, lists: lists, name: artist).id(artist).frame(minWidth: 340, maxWidth: .infinity) }
-                        else { Grid(store: store, lists: lists).frame(minWidth: 380, maxWidth: .infinity).spot("albums") }
+                        else { Grid(store: store, lists: lists).frame(minWidth: 320, maxWidth: .infinity).spot("albums") }
                         if artist == nil || !store.selected.isEmpty {
                             Divider()
                             Details(store: store, lists: lists).frame(minWidth: 300, idealWidth: 340, maxWidth: 340)

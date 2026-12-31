@@ -164,7 +164,7 @@ public class PlaylistPage : UserControl
     // ---------- saving ----------
     Control Bottom()
     {
-        var name = new TextBox { PlaceholderText = "Playlist name", Width = 190, VerticalAlignment = VerticalAlignment.Center }.Named("Playlist name");
+        var name = new TextBox { PlaceholderText = "Playlist name", Width = 150, VerticalAlignment = VerticalAlignment.Center }.Named("Playlist name");
         name.TextChanged += (_, _) => { if (name.IsFocused) P.Rename(F, name.Text ?? ""); };
         var text = new Part(() => (F, P.Edits, App.Format), () =>
         {

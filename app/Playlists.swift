@@ -491,12 +491,11 @@ struct PlaylistPage: View {
                 else if let f = format, f.max > 0 && d.entries.count > f.max { Text("\(f.name) reads up to \(f.max) songs").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else if let f = format, f.folders > 0 && folders > f.folders { Text("\(f.name) reads songs from up to \(f.folders) folders").font(.ui(size: 13.5)).foregroundStyle(Color.coral) }
                 else { Text("For \(store.dap.name)").font(.ui(size: 13.5)).foregroundStyle(.quiet) }
-            }.lineLimit(1).layoutPriority(1)
-            Spacer()
+            }.lineLimit(1).frame(maxWidth: .infinity, alignment: .leading).layoutPriority(1)
             Picker("Firmware", selection: Binding(get: { format?.id ?? "" }, set: { id in
                 store.dap.firmware = id
-            })) { ForEach(formats) { Text($0.name).tag($0.id) } }.fixedSize().help(format?.note ?? "")
-            TextField("Playlist name", text: draft.name).textFieldStyle(.roundedBorder).frame(minWidth: 110, maxWidth: 210)
+            })) { ForEach(formats) { Text($0.name).tag($0.id) } }.labelsHidden().fixedSize().help(format?.note ?? "")
+            TextField("Playlist name", text: draft.name).textFieldStyle(.roundedBorder).frame(width: 150)
             Group {
                 Button("Save") { if let format { Task { await save(format) } } }.controlSize(.large)
                 Button("Sync to Player") { send() }.buttonStyle(WarmButton()).help("Saves this playlist, then shows what will be copied to your player")
