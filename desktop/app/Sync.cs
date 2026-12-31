@@ -91,6 +91,7 @@ public class SyncStore
     }
 
     public Card? Card => Cards.FirstOrDefault(c => c.Id == cardId);
+    public HashSet<string> Ticked = [];  // the files of playlists ticked in DAP playlists, to sync together. Replaced when it changes, so the page notices
     public SyncPlan? Plan { get => plan; set { plan = value; if (value == null) Only = []; } }
     public string? CardId { get => cardId; set { if (cardId == value) return; cardId = value; Recall(); } }
 
@@ -303,7 +304,7 @@ public class SyncStore
         await Looked();
         if (Busy != null || Card == null || App.Store.Folder == null || Plan == null && !itself) return;
         Copying = true;
-        var id = Card.Id;
+        var id = Card.Id; string[] sent = itself ? [] : [.. Only.Select(l => l.File)];
         SyncDone? d = null;
         await Run("sync", "Getting started", Request(firmware, itself), e =>
         {
@@ -314,6 +315,7 @@ public class SyncStore
         App.Changed();
         if (App.Closing) return;
         await FindCards();
+        if (d?.Stopped == false) { Ticked = [.. Ticked.Except(sent)]; App.Changed(); }
         if (d?.Stopped != false) announced.Remove(id);  // so connecting it again is noticed
         if (d == null || itself && d.New + d.Updated + d.Playlists == 0 && d.Problems.Length == 0) return;  // nothing to say
         var t = $"{Say.Plural(d.New, "new song")}, {Say.Plural(d.Updated, "updated song")} and {Say.Plural(d.Playlists, "playlist")} copied.";

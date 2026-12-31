@@ -85,6 +85,7 @@ final class SyncStore {
     var arrivedText = ""
     var update = true { didSet { edited() } }
     var plan: SyncPlan? { didSet { if plan == nil { only = [] } } }
+    var ticked: Set<String> = []   // the files of playlists ticked in DAP playlists, to sync together
     var only: [SavedList] = []   // syncing these playlists and their songs instead of everything chosen
     var done: SyncDone?
     var busy: String?
@@ -345,7 +346,7 @@ final class SyncStore {
     func sync(_ library: String?, _ firmware: String, itself: Bool = false) async {
         guard let library, busy == nil, plan != nil || itself, let file = request(library, firmware, itself: itself) else { return }
         copying = true
-        let id = cardID
+        let id = cardID, sent = itself ? [] : only.map(\.file)
         var result: SyncDone?
         await run("sync", "Getting started", library, file) { e in
             guard e["type"] as? String == "synced" else { return }
@@ -355,6 +356,7 @@ final class SyncStore {
         copying = false
         if let onFinish { onFinish(); return }
         plan = nil
+        if result?.stopped == false { ticked.subtract(sent) }
         await findCards(library)
         if result?.stopped != false, let id { announced.remove(id) }  // so connecting it again is noticed
         if itself, let r = result, r.new + r.updated + r.playlists == 0, r.problems.isEmpty { return }  // nothing to say
@@ -898,10 +900,13 @@ struct SyncPage: View {
             VStack(spacing: 0) {
                 if let l = s.log { listsHeading(l, all) } else { untracked("which playlists are on it") }
                 Divider()
+                listTicks(shown); Divider()
                 List {
                     ForEach(shown) { l in
                         let state = state(l), stuck = s.log?.stuck.contains(l.name) == true, can = state != "on" && !stuck
                         HStack(spacing: 12) {
+                            Toggle(isOn: Binding(get: { !stuck && s.ticked.contains(l.file) }, set: { if $0 { s.ticked.insert(l.file) } else { s.ticked.remove(l.file) } })) { Text(l.name) }
+                                .labelsHidden().toggleStyle(Tick()).disabled(stuck || s.busy != nil).accessibilityLabel(l.name)
                             Image(systemName: "music.note.list").foregroundStyle(Color.amber).frame(width: 22)
                             entry(l.name, plural(l.paths.count, "song") + (l.missing.isEmpty ? "" : ", \(l.missing.count) not in your library") + (s.log?.why[l.name].map { ". \($0)." } ?? ""), s.log == nil ? nil : stuck ? .stuck : state == "on" ? .on : state == "changed" ? .part("Changed since sync") : .off("Not synced yet"), lines: 2)
                             Button("Sync") { sendToPlayer([l], store, lists, s) }.disabled(s.busy != nil).accessibilityLabel("Sync \(l.name)").opacity(can ? 1 : 0).accessibilityHidden(!can).allowsHitTesting(can)
@@ -911,6 +916,33 @@ struct SyncPage: View {
                 }.scrollContentBackground(.hidden).font(.ui(size: 14))
             }
         }
+    }
+
+    /// The ticked playlists that can go on the player.
+    var picked: [SavedList] { mine.filter { s.ticked.contains($0.file) && s.log?.stuck.contains($0.name) != true } }
+
+    /// Ticks or unticks every playlist the list is showing, and says how much the ticked ones take. A song in two of them counts once.
+    func listTicks(_ shown: [SavedList]) -> some View {
+        let keys = Set(shown.filter { s.log?.stuck.contains($0.name) != true }.map(\.file)), on = keys.intersection(s.ticked).count
+        let l = picked, inside = Set(l.flatMap(\.paths)), states = s.log?.states
+        let t = inside.isEmpty ? (songs: 0, bytes: Int64(0), copy: Int64(0)) : lists.songs.reduce(into: (songs: 0, bytes: Int64(0), copy: Int64(0))) { t, x in
+            guard inside.contains(x.path) else { return }
+            let b = x.bytes ?? 0, v = states?[x.path]
+            t.songs += 1; t.bytes += b
+            if v == nil || v == "new" { t.copy += b }
+        }
+        return HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(l.isEmpty ? "Tick the playlists to sync together" : "\(plural(l.count, "playlist")) ticked, \(plural(t.songs, "song")), \(size(t.bytes))").font(.ui(size: 14))
+                if let c = s.card {
+                    let tight = !l.isEmpty && t.copy > c.free
+                    Text((s.log == nil || l.isEmpty ? "" : t.copy == 0 ? "All their songs are on your DAP. " : "About \(size(t.copy)) to copy. ") + "\(size(c.free)) free" + (tight ? ", so it may not fit" : "")).font(.ui(size: 13.5)).foregroundStyle(tight ? Color.coral : .quiet)
+                }
+            }.monospacedDigit().lineLimit(1)
+            Spacer()
+            Button("Check All") { s.ticked.formUnion(keys) }.disabled(on == keys.count)
+            Button("Uncheck All") { s.ticked.subtract(keys) }.disabled(on == 0)
+        }.controlSize(.small).disabled(s.busy != nil).padding(.horizontal, 20).padding(.vertical, 9)
     }
 
     func listsHeading(_ l: SyncLog, _ all: [SavedList]) -> some View {
@@ -1014,8 +1046,8 @@ struct SyncPage: View {
                     store.filter = .sync; Task { await s.check(store.library, f.id) }
                 }
             } else if store.filter == .dapLists {
-                let l = due
-                review(l.isEmpty ? "No playlists waiting to sync" : "\(plural(l.count, "playlist")) to sync", l.isEmpty ? "Review and Sync" : "Review and Sync \(plural(l.count, "Playlist"))",
+                let p = picked, l = p.isEmpty ? due : p   // without ticks, everything that's waiting
+                review(!p.isEmpty ? "\(plural(p.count, "playlist")) ticked" : l.isEmpty ? "No playlists waiting to sync" : "\(plural(l.count, "playlist")) to sync", l.isEmpty ? "Review and Sync" : "Review and Sync \(plural(l.count, "Playlist"))",
                        !l.isEmpty && firmware?.works == true && s.card?.connected == true && store.phase != .working) { sendToPlayer(l, store, lists, s) }
             } else {
                 VStack(alignment: .leading, spacing: 2) {

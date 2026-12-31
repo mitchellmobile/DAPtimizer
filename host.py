@@ -137,7 +137,7 @@ if not WINDOWS:
         else:
             raise OSError(IN_USE)
         now = info(dev).get("VolumeUUID")
-        if now and d.get("VolumeUUID") and now != d["VolumeUUID"]:
+        if now != d.get("VolumeUUID"):  # swapped, or pulled out
             ask("mount", dev)
             raise OSError(OTHER_CARD)
         kind = {"exfat": "ExFAT", "msdos": "MS-DOS FAT32"}[fs]

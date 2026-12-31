@@ -1203,6 +1203,20 @@ def playlists_need_an_import_on_the_q2():
 
 
 @test
+def several_playlists_together():
+    w = World()
+    w.card = image("exfat")
+    for a in ("Ann", "Bob", "Cat", "Dan"):
+        flac(w.lib / f"{a}/Album/01.flac", f"{a} song", a)
+    for name, who in (("One", ("Ann", "Bob")), ("Two", ("Bob", "Cat")), ("Three", ("Dan",))):
+        w.run("playlists.py", "save", req={"format": "q2-pod", "name": name, "paths": [f"{a}/Album/01.flac" for a in who]})
+    s = w.sync(picks=[], playlists=False, only=["_explaylist_data/One.m3u", "_explaylist_data/Two.m3u"])["synced"]
+    songs = sorted(p.parent.parent.name for p in w.card.rglob("*.flac"))
+    check("two playlists bring all their songs, each once", songs == ["Ann", "Bob", "Cat"] and s["new"] == 3 and s["playlists"] == 2 and not s["problems"], [songs, s])
+    check("and no other playlist", sorted(p.name for p in (w.card / "_explaylist_data").glob("[!.]*")) == ["One.m3u", "Two.m3u"])
+
+
+@test
 def formatting_a_card():
     for kind in ("exfat", "fat32"):
         w = World()
