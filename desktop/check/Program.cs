@@ -338,6 +338,16 @@ async Task SyncPart()
             await Press($"{tile}, {count:N0}"); Ok(Find($"{tile}, {count:N0}, chosen") != null, $"{tile} shows {count}"); await Shot("tile " + tile);
             if (tile == "Waiting to sync") Ok(All().OfType<TextBlock>().Any(t => t.Text?.StartsWith("1 file to remove") == true), "a file that left the library is mentioned");
         }
+        // what's on the player is ticked by itself, without becoming a choice
+        var c = App.Cards; var had = (c.Everything, c.Picks, c.Remove); var one = songs.First(s => songs.Count(x => x.By == s.By && x.AlbumKey != s.AlbumKey) == 0); string[] album = [.. songs.Where(s => s.AlbumKey == one.AlbumKey).Select(s => s.Path)];
+        async Task Stand(string how, bool remove, HashSet<string> picks) { c.Everything = false; c.Remove = remove; c.Picks = picks; foreach (var p in album) fake.States[p] = how; c.Log = null; App.Changed(); await Task.Delay(100); c.Log = fake; App.Changed(); await Task.Delay(400); }
+        CheckBox? Box() => All().OfType<CheckBox>().FirstOrDefault(b => Avalonia.Automation.AutomationProperties.GetName(b) == one.By);
+        App.Store.Search = one.By; await Stand("new", false, []); Ok(Box()?.IsChecked == false, "an artist that isn't on the player isn't ticked");
+        await Stand("on", false, []); Ok(Box()?.IsChecked == true && c.Picks.Count == 0, "an artist that's on the player is ticked by itself"); await Shot("music ticked");
+        await Click(Box(), one.By); await Task.Delay(300); Ok(Box()?.IsChecked == true && c.Picks.Count == 0, "and stays ticked"); Ok(Find("Uncheck All")?.IsEffectivelyEnabled == false && Find("Check All")?.IsEffectivelyEnabled == false, "and Check All and Uncheck All leave it out");
+        await Stand("on", true, [one.AlbumKey]); await Click(Box(), one.By); await Task.Delay(300); Ok(Box()?.IsChecked == false && c.Picks.Count == 0, "with removing on, a chosen one can be unticked");
+        await Stand("leaving", true, []); Ok(Box()?.IsChecked == false, "and one that will be removed isn't ticked"); await Click(Box(), one.By); await Task.Delay(300); Ok(Box()?.IsChecked == true && c.Picks.Contains(one.AlbumKey), "until it's ticked again");
+        App.Store.Search = ""; (c.Everything, c.Picks, c.Remove) = had;
         await Press("DAP playlists"); await Task.Delay(1000); App.Cards.Log = fake; App.Changed(); await Task.Delay(400);
         foreach (var (tile, count) in new[] { ("On your DAP", 1), ("Changed since sync", 0), ("Not synced yet", App.Lists.Saved.Length - 1), ("All playlists", App.Lists.Saved.Length) })
         {
@@ -370,7 +380,7 @@ async Task SyncPart()
         await Wait(() => App.Cards.Busy == null && Find("OK") != null, "the interrupted sync"); await Shot("interrupted"); await Press("OK");
         await Task.Run(() => Disk("attach", "-quiet", "-nobrowse", Path.Combine(dir, "c.dmg"))); await Wait(() => Find("Resume") != null && Find("Later") != null, "the offer to resume", 20); await Shot("offer to resume");
         Ok(App.Cards.Card?.Unfinished?.Left > 0, $"files left to copy: {App.Cards.Card?.Unfinished?.Left}"); await Press("Later"); await Task.Delay(400); await Shot("resume bar"); await Press("Resume"); await Wait(() => Find("Eject Card") != null, "the sync", 90); await Shot("synced"); await Press("OK"); await Wait(() => App.Cards.Log != null, "the log"); await Shot("log"); Ok(App.Cards.Log is { Waiting: false } && App.Cards.Card?.Unfinished == null, "nothing waits after resuming");
-        App.Cards.Set(() => { App.Cards.Everything = false; App.Cards.Picks = [.. App.Lists.Songs.Select(s => s.AlbumKey).Distinct().Skip(2)]; }); await Task.Delay(1200); App.Store.Filter = Filter.DapMusic; await Task.Delay(500); await Shot("choose");
+        App.Cards.Set(() => { App.Cards.Everything = false; App.Cards.Remove = true; /* so what is on the card can be unticked */ App.Cards.Picks = [.. App.Lists.Songs.Select(s => s.AlbumKey).Distinct().Skip(2)]; }); await Task.Delay(1200); App.Store.Filter = Filter.DapMusic; await Task.Delay(500); await Shot("choose");
         var every = App.Lists.Songs.Select(s => s.AlbumKey).ToHashSet(); var hers = App.Lists.Songs.Where(s => s.By == "Mara Venn").Select(s => s.AlbumKey).ToHashSet();
         await Press("Check All"); await Task.Delay(1200); Ok(App.Cards.Picks.SetEquals(every), "Check All ticks every album"); Ok(Find("Check All")?.IsEffectivelyEnabled == false, "and is then greyed out");
         App.Store.Search = "Mara Venn"; App.Changed(); await Task.Delay(500); await Press("Uncheck All"); await Task.Delay(1200); await Shot("uncheck all"); Ok(hers.Count > 0 && hers.Count < every.Count && App.Cards.Picks.SetEquals(every.Except(hers)), "with a search, Uncheck All only changes what's listed");

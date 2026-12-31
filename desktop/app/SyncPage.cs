@@ -37,7 +37,7 @@ public class SyncPage : UserControl
     static Control Settings_(Guide guide)
     {
         var what = Card_("What to sync", new Part(() => (S.Everything, S.Picks.Count == 0), () => Col(10,
-                Set_("Music", S.Everything ? "Everything in your library" : S.Picks.Count == 0 ? "Nothing ticked yet" : "Only what you tick in DAP music", Segments([("Everything", S.Everything, () => S.Set(() => S.Everything = true)), ("Choose", !S.Everything, () => S.Set(() =>
+                Set_("Music", S.Everything ? "Everything in your library" : S.Picks.Count == 0 ? "Nothing new ticked yet" : "Only what you tick in DAP music", Segments([("Everything", S.Everything, () => S.Set(() => S.Everything = true)), ("Choose", !S.Everything, () => S.Set(() =>
                 {
                     if (S.Picks.Count == 0) S.Picks = [.. App.Lists.Songs.Select(s => s.AlbumKey)];  // start with all of them ticked
                     S.Everything = false;
@@ -166,15 +166,15 @@ public class SyncPage : UserControl
     /// Ticks or unticks every album the list is showing. Albums hidden by the search or the filter keep their ticks.
     Control TickBar()
     {
-        var keys = ticked; var on = keys.Count(S.Picks.Contains); var part = App.Store.Search.Trim() != "" || (S.Log != null && show != "all");
+        var t = TicksOf(App.Lists.Songs); var keys = ticked; var on = keys.Count(t.On.Contains); string[] free = [.. keys.Where(k => t.On.Contains(k) && !t.Fixed.Contains(k))]; var part = App.Store.Search.Trim() != "" || (S.Log != null && show != "all");
         // every ticked song, also those the list is hiding, and what isn't on the player yet. Covers aren't counted
-        Song[] mine = [.. App.Lists.Songs.Where(s => S.Picks.Contains(s.AlbumKey))]; var copy = App.Lists.Songs.Where(s => S.Log?.States.GetValueOrDefault(s.Path) is var v && (v == "new" || v == null && S.Picks.Contains(s.AlbumKey))).Sum(s => s.Bytes);  // a playlist's songs go along
+        Song[] mine = [.. App.Lists.Songs.Where(s => t.On.Contains(s.AlbumKey))]; var copy = App.Lists.Songs.Where(s => S.Log?.States.GetValueOrDefault(s.Path) is var v && (v == "new" || v == null && t.On.Contains(s.AlbumKey))).Sum(s => s.Bytes);  // a playlist's songs go along
         var tight = S.Card is { } k && copy > k.Free;
         return new Border { Padding = new(20, 9), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), IsEnabled = S.Busy is null or "Looking for players", Child = Wide(
             Col(2, Row(10, Text(mine.Length == 0 ? "Nothing ticked" : $"{Say.Plural(mine.Length, "song")}, {Say.Size(mine.Sum(s => s.Bytes))}", 12), Text($"{on} of {Say.Plural(keys.Length, "album")} ticked{(part ? " in this list" : "")}", 12, Soft)),
                 S.Card is not { } c ? null : Text((S.Log == null || mine.Length == 0 ? "" : copy == 0 ? "All of it is on your DAP. " : $"About {Say.Size(copy)} to copy. ") + $"{Say.Size(c.Free)} free" + (tight ? ", so it may not fit" : ""), 11, tight ? Coral : Soft)),
             Button("Check All", () => S.Set(() => S.Picks = [.. S.Picks, .. keys]), "small").If(on < keys.Length),
-            Button("Uncheck All", () => S.Set(() => S.Picks = [.. S.Picks.Except(keys)]), "small").If(on > 0)) };
+            Button("Uncheck All", () => Untick(free), "small").If(free.Length > 0)) };
     }
 
     static Control Line_(string icon, IBrush color, string title, string detail) => new Grid { ColumnDefinitions = new("32,*"), Margin = new(0, 4) }.With(Icon(icon, 17, color).LeftSide(), Col(1, Text(title, 13, wrap: true), Text(detail, 11.5, Soft, wrap: true)).In(1));
@@ -242,11 +242,28 @@ public class SyncPage : UserControl
         return (t, off == 0 ? OnDap : off == songs.Count ? ("minus", "Not on your DAP", Soft) : ("sync", "Partly on your DAP", Amber));
     }
 
-    static Control Pick(string[] keys, string name, Control label)
+    /// Which albums show a tick: the chosen ones, and those already on the player with all their songs. That second kind isn't saved as a choice.
+    /// Fixed ones can't be unticked, because that wouldn't take them off the player.
+    static (HashSet<string> On, HashSet<string> Fixed) TicksOf(IEnumerable<Song> songs)
+    {
+        HashSet<string> on = [], stay = []; var states = S.Log?.States;
+        foreach (var a in songs.GroupBy(s => s.AlbumKey))
+        {
+            var chosen = S.Picks.Contains(a.Key); var there = states != null && !S.Dropped.Contains(a.Key) && a.All(s => states.GetValueOrDefault(s.Path) == "on");
+            if (chosen || there) on.Add(a.Key);
+            if (there && !(chosen && S.Remove)) stay.Add(a.Key);
+        }
+        return (on, stay);
+    }
+    static void Untick(string[] free) => S.Set(() => { S.Dropped = [.. S.Dropped, .. free]; S.Picks = [.. S.Picks.Except(free)]; });
+
+    static Control Pick(string[] keys, IEnumerable<Song> songs, string name, Control label)
     {
         if (S.Everything) return new Border { Child = label, Padding = new(0, 4), Background = Clear };
-        var on = keys.Count(S.Picks.Contains);
-        return Check(label, on == keys.Length ? true : on == 0 ? false : null, v => S.Set(() => S.Picks = v ? [.. S.Picks, .. keys] : [.. S.Picks.Except(keys)])).Named(name);
+        var t = TicksOf(songs); string[] free = [.. t.On.Except(t.Fixed)];
+        var c = Check(label, t.On.Count == keys.Length ? true : t.On.Count == 0 ? false : null, v => { if (v || free.Length == 0 && t.On.Count < keys.Length) S.Set(() => S.Picks = [.. S.Picks, .. keys]); else if (free.Length > 0) Untick(free); });
+        if (t.Fixed.Count == keys.Length) { c.Click += (_, _) => c.IsChecked = true; return c.Named(name, "Already on your DAP"); }  // not greyed out, and the row can still be dragged
+        return c.Named(name);
     }
 
     /// Everything of theirs in the library, also songs the list is hiding right now.
@@ -275,13 +292,13 @@ public class SyncPage : UserControl
             seen.AddRange(keys);
             l.AddRange(Opens("artist" + shelf.Key, () =>
             {
-                var on = keys.Count(S.Picks.Contains); var (note, how) = Standing(all); if (!S.Everything && on > 0 && on < keys.Length) note += $", {on} of {Say.Plural(keys.Length, "album")} ticked";
-                return new Border { CornerRadius = R(6), Background = Clear, Child = Pick(keys, shelf.Key, Entry(shelf.Key, note, how)) }
+                var on = TicksOf(all).On.Count; var (note, how) = Standing(all); if (!S.Everything && on > 0 && on < keys.Length) note += $", {on} of {Say.Plural(keys.Length, "album")} ticked";
+                return new Border { CornerRadius = R(6), Background = Clear, Child = Pick(keys, all, shelf.Key, Entry(shelf.Key, note, how)) }
                     .TakesArtist(shelf.Key).Drags(() => MoveOf(all, shelf.Key, shelf.Key)).Menu(() => [ChangeArtist(() => MoveOf(all, shelf.Key, shelf.Key))]);
             }, albums.Select(a => (Func<Control>)(() =>
             {
                 Song[] mine = [.. a]; var name = a.Key == "" ? "Unknown Album" : a.Key; var (note, how) = Standing(mine);
-                return new Border { Background = Clear, Child = Pick([shelf.Key + "\u0001" + a.Key], name, Entry(name, note, how)) }
+                return new Border { Background = Clear, Child = Pick([shelf.Key + "\u0001" + a.Key], mine, name, Entry(name, note, how)) }
                     .Drags(() => MoveOf(mine, name, shelf.Key)).Menu(() => [ChangeArtist(() => MoveOf(mine, name, shelf.Key))]);
             }))));
         }

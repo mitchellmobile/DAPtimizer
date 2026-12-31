@@ -21,6 +21,7 @@ The Windows and Linux apps have the same changes. They haven't been tried on rea
 ### Changed
 
 - Album details open only when you pick an album, so more covers fit on the page.
+- In **DAP music**, artists and albums that are already on your player are ticked by themselves.
 - With a large library, **New playlist** and **DAP music** open faster, and a second library check reads only the songs that changed.
 
 ### Fixed

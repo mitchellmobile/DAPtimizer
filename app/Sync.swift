@@ -80,7 +80,8 @@ final class SyncStore {
     var wanted: Set<String> = []
     var brought: Brought?
     var started = false   // an automatic sync has begun, so show it
-    var log: SyncLog?
+    var log: SyncLog? { didSet { dropped = [] } }
+    var dropped: Set<String> = []   // albums unticked just now, until the log says how they stand
     var arrived: Card?   // a player that was just connected and has something waiting
     var arrivedText = ""
     var update = true { didSet { edited() } }
@@ -583,7 +584,7 @@ struct SyncPage: View {
 
     private var what: some View {
         card("What to sync") {
-            row("Music", s.everything ? "Everything in your library" : s.picks.isEmpty ? "Nothing ticked yet" : "Only what you tick in DAP music") {
+            row("Music", s.everything ? "Everything in your library" : s.picks.isEmpty ? "Nothing new ticked yet" : "Only what you tick in DAP music") {
                 Picker("Music", selection: Binding(get: { s.everything }, set: { v in
                     if !v && s.picks.isEmpty { s.picks = Set(lists.songs.map { $0.by + "\u{1}" + $0.album }) }  // start with all of them ticked
                     s.everything = v
@@ -780,9 +781,32 @@ struct SyncPage: View {
         }.padding(.vertical, 3).contentShape(Rectangle())
     }
 
-    @ViewBuilder func pick(_ keys: Set<String>, @ViewBuilder _ label: () -> some View) -> some View {
+    /// Which albums show a tick: the chosen ones, and those already on the player with all their songs. That second kind isn't saved as a choice.
+    /// `fixed` ones can't be unticked, because that wouldn't take them off the player.
+    struct Ticks { var keys: Set<String> = [], on: Set<String> = [], fixed: Set<String> = []; var free: Set<String> { on.subtracting(fixed) } }
+    func ticks(_ shelves: [(by: String, albums: [(name: String, songs: [Song])])]) -> Ticks {
+        let states = s.log?.states
+        var t = Ticks()
+        for x in shelves { for a in x.albums {
+            let key = x.by + "\u{1}" + a.name, chosen = s.picks.contains(key)
+            let there = states != nil && !s.dropped.contains(key) && a.songs.allSatisfy { states?[$0.path] == "on" }
+            t.keys.insert(key)
+            if chosen || there { t.on.insert(key) }
+            if there && !(chosen && s.remove) { t.fixed.insert(key) }
+        } }
+        return t
+    }
+    func untick(_ t: Ticks) { s.dropped.formUnion(t.free); s.picks.subtract(t.free) }
+
+    /// The box and the row beside it. Both can be clicked, and the row can still be dragged when the box is fixed.
+    @ViewBuilder func pick(_ t: Ticks, _ name: String, @ViewBuilder _ label: () -> some View) -> some View {
         if s.everything { label() } else {
-            Toggle(isOn: Binding(get: { keys.isSubset(of: s.picks) }, set: { v in if v { s.picks.formUnion(keys) } else { s.picks.subtract(keys) } })) { label() }.toggleStyle(Tick())
+            let all = t.on.count == t.keys.count, fixed = all && t.free.isEmpty
+            let flip: () -> Void = { if fixed { return }; if all { untick(t) } else { s.picks.formUnion(t.keys) } }
+            HStack(spacing: 7) {
+                Toggle(isOn: Binding(get: { all }, set: { _ in flip() })) { EmptyView() }.labelsHidden().toggleStyle(Tick()).allowsHitTesting(!fixed).accessibilityLabel(name)
+                label().onTapGesture(perform: flip)
+            }.help(fixed ? "Already on your DAP" : "")
         }
     }
 
@@ -794,10 +818,10 @@ struct SyncPage: View {
 
     /// Every ticked song, also those the list is hiding, and what isn't on the player yet. Covers aren't counted.
     var total: (songs: Int, bytes: Int64, copy: Int64) {
-        let states = s.log?.states
+        let states = s.log?.states, on = ticks(lists.shelves.map { ($0.by, $0.albums) }).on
         return lists.songs.reduce(into: (0, 0, 0)) { t, x in
             let b = x.bytes ?? 0, v = states?[x.path]
-            guard s.picks.contains(x.by + "\u{1}" + x.album) else { if v == "new" { t.copy += b }; return }  // a playlist's songs go along
+            guard on.contains(x.by + "\u{1}" + x.album) else { if v == "new" { t.copy += b }; return }  // a playlist's songs go along
             t.songs += 1; t.bytes += b
             if v == nil || v == "new" { t.copy += b }
         }
@@ -805,7 +829,7 @@ struct SyncPage: View {
 
     /// Ticks or unticks every album the list is showing. Albums hidden by the search or the filter keep their ticks.
     func tickBar(_ all: [Shelf]) -> some View {
-        let keys = Set(all.flatMap { x in x.albums.map { x.by + "\u{1}" + $0.name } }), on = keys.intersection(s.picks).count
+        let mine = ticks(all.map { ($0.by, $0.albums) }), keys = mine.keys, on = mine.on.count
         let part = !store.search.trimmingCharacters(in: .whitespaces).isEmpty || (s.log != nil && show != "all")
         let t = total
         return HStack {
@@ -818,7 +842,7 @@ struct SyncPage: View {
             }.monospacedDigit().lineLimit(1)
             Spacer()
             Button("Check All") { s.picks.formUnion(keys) }.disabled(on == keys.count)
-            Button("Uncheck All") { s.picks.subtract(keys) }.disabled(on == 0)
+            Button("Uncheck All") { untick(mine) }.disabled(mine.free.isEmpty)
         }.controlSize(.small).disabled(s.busy != nil).padding(.horizontal, 20).padding(.vertical, 9)
     }
 
@@ -849,18 +873,18 @@ struct SyncPage: View {
     @ViewBuilder func chooseRow(_ row: Row) -> some View {
         switch row {
         case .artist(let shelf):
-            let keys = Set(shelf.albums.map { shelf.by + "\u{1}" + $0.name }), on = keys.intersection(s.picks).count
+            let t = ticks([(shelf.by, shelf.albums)]), keys = t.keys, on = t.on.count
             let songs = shelf.albums.flatMap(\.songs), how = standing(songs), m = move(songs, shelf.by, shelf.by)
             HStack(spacing: 4) {
                 fold(unfolded.contains(shelf.by), "Albums by \(shelf.by)") { if unfolded.remove(shelf.by) == nil { unfolded.insert(shelf.by) } }
-                pick(keys) {
+                pick(t, shelf.by) {
                     entry(shelf.by, how.note + (!s.everything && on > 0 && on < keys.count ? ", \(on) of \(plural(keys.count, "album")) ticked" : ""), how.mark)
                         .takesArtist(shelf.by, store).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
                 }
             }
         case .album(let by, let title, let songs):
             let how = standing(songs), name = title.isEmpty ? "Unknown Album" : title, m = move(songs, name, by)
-            pick([by + "\u{1}" + title]) {
+            pick(ticks([(by, [(title, songs)])]), name) {
                 entry(name, how.note, how.mark).draggable(m.text) { MoveLabel(name: m.name) }.contextMenu { ChangeArtist(store: store, move: m) }
             }.padding(.leading, 44)
         case .others(let n):

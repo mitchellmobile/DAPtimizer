@@ -12,7 +12,9 @@ public class SyncStore
     public string Firmware = "";
     public Found? Found;
     public HashSet<string> Wanted = [];
-    public SyncLog? Log;
+    SyncLog? log;
+    public SyncLog? Log { get => log; set { log = value; Dropped = []; } }
+    public HashSet<string> Dropped = [];  // albums unticked just now, until the log says how they stand
     public SavedList[] Only = [];  // syncing these playlists and their songs instead of everything chosen
     public string? Busy;
     public bool Copying, Stopping;
