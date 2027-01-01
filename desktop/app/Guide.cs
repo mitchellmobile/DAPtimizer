@@ -38,7 +38,12 @@ public class Guide : Panel
     public Guide(Window w) { window = w; shade = new(this); IsVisible = false; Focusable = true; Background = Brushes.Transparent; w.SizeChanged += (_, _) => Update(); }
 
     /// Marks a part of the window that a step points at.
-    public T Spot<T>(string id, T c) where T : Control { spots[id] = c; return c; }
+    public T Spot<T>(string id, T c) where T : Control
+    {
+        spots[id] = c;
+        if (Showing) Dispatcher.UIThread.Post(Update, DispatcherPriority.ContextIdle);  // a part made again while the guide is open has no place yet
+        return c;
+    }
 
     public void Start() { if (at >= 0) return; before = App.Store.Filter; Go(0); }
 
