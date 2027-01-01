@@ -704,7 +704,7 @@ struct SyncPage: View {
     @State private var show = "all"
 
     @ViewBuilder var music: some View {
-        if lists.songs.isEmpty { ContentUnavailableView("No music yet", systemImage: "music.note", description: Text("Choose your music folder at the top left first.")) }
+        if lists.songs.isEmpty { ContentUnavailableView("No music yet", systemImage: "music.note", description: Text("Choose your music folder on the Music location page first.")) }
         else {
             let all = shelves
             VStack(spacing: 0) {

@@ -23,7 +23,7 @@ Skip `app/tools`, `desktop/tools`, `desktop/linux/python`, any `bin` or `obj`, `
 | `sync.py` | Finds cards, plans and copies to them, sync log, brings music in from a player |
 | `genres.py` | Sorts the library's genres into broad ones with kinds under them, for choosing songs. Never changes a tag |
 | `fit.py` | Fits a song to one DAP while Sync copies it (cover size, artist names, tag fixes) and keeps the ready-made covers per size |
-| `organize.py` | Gather music: copies songs from several places into one folder, with undo |
+| `organize.py` | Music location page: copies songs from several places into one folder, with undo |
 | `firmware.py` | Downloads and checks a firmware for one player, and copies it to the card or the player's own drive. For a Q2 it also puts the unpacked update there, which the player installs when it's restarted with two buttons held |
 | `host.py` | Everything that depends on the operating system. Mac, Windows and Linux versions of the same functions |
 | `players.json` | Player profiles: cover size, notes, playlist formats per firmware, and which firmware can be installed (`firmware`) |
@@ -45,7 +45,7 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Broad genres and their kinds | `Genres.swift` | `Genres.cs`, `PlaylistPage.cs` |
 | Sync DAP, DAP music, DAP playlists | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
 | Installing firmware | `Flash.swift` | `Flash.cs` |
-| Gather music | `Gather.swift` | `Gather.cs` |
+| Music location | `Gather.swift` | `Gather.cs` |
 | Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |
 | Styles and color palettes | `Theme.swift` | `Look.cs`, `Ui.cs` (shared controls) |
 | First-run guide | `Tour.swift` | `Guide.cs` |

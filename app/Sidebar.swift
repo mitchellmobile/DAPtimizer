@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-/// The left side of the window: the DAP in use, the music folder, and everything that can be opened.
+/// The left side of the window: the DAP in use and everything that can be opened.
 struct Sidebar: View {
     @Bindable var store: Store
     let lists: PlaylistStore, cards: SyncStore
@@ -31,7 +31,7 @@ struct Sidebar: View {
             SideFold(text: "Library maintenance", count: 0, hidden: $hideMaintenance, holds: store.filter.isHealth || store.filter == .gather || store.filter == .options)
             if !hideMaintenance {
                 Group {
-                    SideRow("Gather music", "tray.and.arrow.down", .gather, store, nested: true).help("Find music in different places and copy it into one folder")
+                    SideRow("Music location", "tray.and.arrow.down", .gather, store, nested: true).help("Choose your music folder, and bring music from other places into one")
                     SideRow("Music health", "waveform.path.ecg", .all, store, count: store.albums.count, nested: true).help("Which albums are ready and which need work")
                     SideRow("Optimization settings", "slider.horizontal.3", .options, store, nested: true).help("What optimizing does to covers, artist names, volume and tags")
                 }
@@ -129,7 +129,7 @@ struct ArtistRow: View {
     }
 }
 
-/// The DAP in use, syncing to it, and the music folder.
+/// The DAP in use, and syncing to it.
 struct PlayerCard: View {
     @Bindable var store: Store
     let cards: SyncStore
@@ -156,15 +156,6 @@ struct PlayerCard: View {
                     SideRow("DAP playlists", "music.note.list", .dapLists, store, count: cards.log?.listsHere ?? 0, nested: true).help("Which playlists are on your player")
                 }
             }
-            Divider()
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Music folder").font(.ui(size: 14)).foregroundStyle(.quiet)
-                    Text(store.library == nil ? "None yet" : store.libraryName).font(.ui(size: 15)).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                Button("Change") { store.chooseLibrary() }.accessibilityLabel("Change music folder")
-            }.help(store.library ?? "").disabled(store.phase == .working).spot("folder")
         }
         .padding(14)
         .modifier(Panel())

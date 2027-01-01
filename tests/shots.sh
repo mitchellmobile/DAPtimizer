@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Draws every theme to PICTURES and tests Gather music.   tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES
+# Draws every theme to PICTURES and tests Music location.   tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES
 set -e
 H="${0:A:h}"; P="$H/.."; TOOLS="$P/app/tools"; IN="${1:A}"; mkdir -p "$2"; OUT="${2:A}"; T=$(mktemp -d); T="${T:A}"; trap 'rm -rf "$T"' EXIT
 A="$T/Shots.app/Contents"; mkdir -p "$A/MacOS" "$A/Resources" "$T/src" "$T/home/Music" "$T/home/Downloads" "$T/state" "$T/home/Library music"

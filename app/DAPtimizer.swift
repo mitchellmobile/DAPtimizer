@@ -927,7 +927,7 @@ struct Main: View {
     var title: String {
         switch store.filter {
         case .all, .needs, .ready, .attention, .skipped: "Music health"; case .artist: "Artist"
-        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync DAP"; case .dapMusic: "DAP music"; case .dapLists: "DAP playlists"; case .gather: "Gather music"; case .options: "Optimization settings"
+        case .newPlaylist: "New playlist"; case .importList: "Import a list"; case .sync: "Sync DAP"; case .dapMusic: "DAP music"; case .dapLists: "DAP playlists"; case .gather: "Music location"; case .options: "Optimization settings"
         case .playlist(let f): lists.saved.first { $0.file == f }?.name ?? "Playlist"
         }
     }
