@@ -4,6 +4,22 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.
+
+### New
+
+- **Broad genres in New playlist:** the **Genres** list starts with groups such as **Hip-Hop & Rap**, **Rock**, and **Jazz**. Pick a whole group, or click the arrow next to it and pick only the kinds you want. The genres in your music files stay as they are.
+
+### Changed
+
+- When you choose artists for a new playlist, genres no longer rule any of their songs out. The **Genres** list is hidden until **Artists** is back at **All**.
+
+### Fixed
+
+- A new playlist could come out empty at **Hits** or **Deep cuts** when Deezer didn't know any of the chosen artists' songs.
+
 ## [1.0 RC 1.3.2](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.2) (2026-12-31)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

@@ -324,7 +324,7 @@ struct Tick: ToggleStyle {
             HStack(spacing: 7) {
                 Button { configuration.isOn.toggle() } label: {
                     Box(4).fill(.black.opacity(0.5)).overlay { Box(4).strokeBorder(.white.opacity(0.35)) }
-                        .overlay { if configuration.isOn { Rectangle().fill(Color.amber).padding(4).shadow(color: .amber, radius: 3) } }
+                        .overlay { if configuration.isMixed { Rectangle().fill(Color.amber).frame(width: 7, height: 2) } else if configuration.isOn { Rectangle().fill(Color.amber).padding(4).shadow(color: .amber, radius: 3) } }
                         .frame(width: 15, height: 15).contentShape(Rectangle())
                 }.buttonStyle(.plain)
                 configuration.label

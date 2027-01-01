@@ -23,16 +23,16 @@ struct Draft { var name = ""; var entries: [Entry] = []; var missing: [String] =
 @MainActor @Observable
 final class PlaylistStore {
     var songs: [Song] = [] { didSet { sortOut() } }
+    var genres: [Genre] = []     // broad ones, with their kinds
     // What pages ask for on every redraw, worked out once for each reading of the songs.
     private(set) var artists: [(String, Int)] = []
-    private(set) var genres: [(String, Int)] = []
     /// Every album artist with their albums, both in order.
     struct Shelf { let by: String; let albums: [(name: String, songs: [Song])] }
     private(set) var shelves: [Shelf] = []
     private var shelfOf: [String: Int] = [:]
     func shelf(by artist: String) -> Shelf? { shelfOf[artist].map { shelves[$0] } }
     private func sortOut() {
-        artists = counts(songs.map(\.artist)); genres = counts(songs.flatMap(\.genres))
+        artists = counts(songs.map(\.artist))
         shelves = Dictionary(grouping: songs, by: \.by).map { by, l in
             Shelf(by: by, albums: Dictionary(grouping: l, by: \.album).map { (name: $0.key, songs: $0.value) }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
         }.sorted { $0.by.localizedStandardCompare($1.by) == .orderedAscending }
@@ -58,13 +58,13 @@ final class PlaylistStore {
     @ObservationIgnored private var visit = 0          // goes up when another library is chosen, so late answers can be told apart
     @ObservationIgnored private var reading = false    // the current job only reads, so it can be cut short
 
-    private struct Loaded: Decodable, Sendable { var songs: [Song]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
+    private struct Loaded: Decodable, Sendable { var songs: [Song]; let genres: [Genre]; let saved: [SavedList]; let unknown: Int; let reached: Bool }
 
     private func counts(_ l: [String]) -> [(String, Int)] {
         Dictionary(l.map { ($0, 1) }, uniquingKeysWith: +).map { ($0.key, $0.value) }.sorted { $0.0.localizedStandardCompare($1.0) == .orderedAscending }
     }
 
-    func reset() { songs = []; saved = []; drafts = [:]; recipe = Recipe(); loaded = false; pasted = "" }
+    func reset() { songs = []; genres = []; saved = []; drafts = [:]; recipe = Recipe(); loaded = false; pasted = "" }
 
     func load(_ library: String?, lookUp: Bool = false) async {
         guard let library else { return }
@@ -90,6 +90,7 @@ final class PlaylistStore {
             }.value
             busy = nil; running = nil
             guard let l, library == self.library else { lookingUp = false; return }
+            self.recipe.genres = kept(self.recipe.genres, self.genres, l.genres); self.genres = l.genres
             self.songs = l.songs; self.saved = l.saved; self.unknown = l.unknown; self.loaded = true
             let now = Dictionary(l.songs.map { ($0.path, $0) }, uniquingKeysWith: { a, _ in a })
             self.drafts = self.drafts.mapValues { old in
@@ -286,7 +287,7 @@ struct Choices: View {
                     }
                     Divider()
                     PickList(title: "Artists", all: "All", items: p.artists, chosen: $p.recipe.artists)
-                    PickList(title: "Genres", all: "All", items: p.genres, chosen: $p.recipe.genres)
+                    if p.recipe.artists.isEmpty { GenreList(genres: p.genres, chosen: $p.recipe.genres) }
                     HStack {
                         Text("Years").font(.ui(size: 14)); Spacer()
                         TextField("From", text: $p.recipe.from).frame(width: 54); Text("to").foregroundStyle(.quiet); TextField("To", text: $p.recipe.to).frame(width: 54)

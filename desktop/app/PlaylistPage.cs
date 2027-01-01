@@ -70,7 +70,7 @@ public class PlaylistPage : UserControl
             return t;
         }
         var col = Col(16, Col(8, Head("Length"), length), Col(4, Head("Popularity"), slider, ends, look), Divider(),
-            new Part(() => (picks, P.Songs), () => Col(10, PickList("Artists", PlaylistStore.Counts(P.Songs.Select(s => s.Artist)), R.Artists), PickList("Genres", PlaylistStore.Counts(P.Songs.SelectMany(s => s.Genres)), R.Genres))),
+            new Part(() => (picks, P.Songs), () => Col(10, PickList("Artists", PlaylistStore.Counts(P.Songs.Select(s => s.Artist)), R.Artists), R.Artists.Count > 0 ? null : GenreList())),
             Wide(Head("Years"), Year("From", R.From, v => R.From = v), Text("to", 12, Soft), Year("To", R.To, v => R.To = v)),
             new Part(() => R.Artists.Count == 1, () => R.Artists.Count == 1 ? null : Wide(Head("Most per artist"), Choose("Most per artist", ["1", "2", "3", "5", "10", "No limit"], x => x == (R.PerArtist == 0 ? "No limit" : R.PerArtist.ToString()), x => R.PerArtist = int.TryParse(x, out var n) ? n : 0))),
             Wide(Head("Order"), Choose("Order", ["Mixed", "Oldest first"], x => x == "Oldest first" == R.InOrder, x => R.InOrder = x == "Oldest first")), Divider(),
@@ -90,6 +90,38 @@ public class PlaylistPage : UserControl
         fly.Opening += (_, _) => Fill(); fly.Closed += (_, _) => Chose();
         b.Flyout = fly;
         return Wide(Head(title), b);
+    }
+
+    readonly HashSet<string> unfolded = [];  // broad genres that show their kinds
+
+    Control GenreList()
+    {
+        var chosen = R.Genres; var label = Genres.Label(P.Genres, chosen);
+        var b = Button(Row(6, Text(label, 12).Most(130), Icon("down", 11, Look.Plates ? PlateText : Soft, 2.4)), () => { }, "small").Named("Genres: " + (chosen.Count == 0 ? "all" : label));
+        var rows = new RowList { Height = 290, Padding = new(0) }; var find = new TextBox { PlaceholderText = "Find" }.Named("Find in genres");
+        Control Tick(string name, string says, int songs, string[] tags) =>
+            Check(Wide(Text(name, 12.5), Text(songs.ToString(), 12, Soft)), tags.All(chosen.Contains) ? true : tags.Any(chosen.Contains) ? null : false, _ =>
+            {
+                if (tags.All(chosen.Contains)) chosen.ExceptWith(tags); else chosen.UnionWith(tags);  // one that's partly chosen becomes whole
+                Fill();
+            }).Named(says);
+        IEnumerable<Func<Control>> Group(Genre shown)
+        {
+            var g = P.Genres.First(x => x.Name == shown.Name);  // ticking a broad genre takes all of it, even while finding shows a part
+            var open = unfolded.Contains(g.Name) || !string.IsNullOrWhiteSpace(find.Text);
+            var fold = g.Kinds.Length < 2 ? null : Button(Icon(open ? "down" : "right", 12, Soft, 2.2), () => { if (!unfolded.Remove(g.Name)) unfolded.Add(g.Name); Fill(); }, "plain").Named($"{(open ? "Hide" : "Show")} kinds of {g.Name}");
+            yield return () => new Grid { ColumnDefinitions = new("26,*") }.With(fold, Tick(g.Name, g.Name, g.Songs, [.. g.Tags]).In(1));
+            if (fold == null || !open) yield break;
+            foreach (var k in shown.Kinds) yield return () => Tick(k.Name, k.Name == "General" ? g.Name + ", general" : k.Name, k.Songs, k.Tags).At(new(52, 0, 0, 0));
+        }
+        void Fill() => rows.Show(Genres.Found(P.Genres, find.Text).SelectMany(Group));
+        find.TextChanged += (_, _) => Fill();
+        var fly = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop };
+        find.KeyDown += (_, e) => { if (e.Key == Avalonia.Input.Key.Enter) { fly.Hide(); e.Handled = true; } };
+        fly.Content = Col(8, find, rows, Wide(Button("Clear", () => { chosen.Clear(); Fill(); }, "small").LeftSide(), Button("OK", fly.Hide, "small"))).Wid(290);
+        fly.Opening += (_, _) => Fill(); fly.Closed += (_, _) => Chose();
+        b.Flyout = fly;
+        return Wide(Head("Genres"), b);
     }
 
     // ---------- importing ----------

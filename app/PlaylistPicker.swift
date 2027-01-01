@@ -17,7 +17,7 @@ struct Song: Decodable, Identifiable, Hashable {
 }
 
 struct Recipe: Equatable {
-    var artists: Set<String> = []
+    var artists: Set<String> = []  // once any are chosen, genres don't count
     var genres: Set<String> = []
     var from = "", to = ""
     var byTime = false
@@ -50,7 +50,7 @@ func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
     var best: [String: Song] = [:]
     for s in songs {
         if !r.artists.isEmpty && !r.artists.contains(s.artist) { continue }
-        if !r.genres.isEmpty && r.genres.isDisjoint(with: s.genres) { continue }
+        if r.artists.isEmpty && !r.genres.isEmpty && r.genres.isDisjoint(with: s.genres) { continue }
         if from > 0 && s.year < from { continue }
         if to > 0 && (s.year == 0 || s.year > to) { continue }
         if r.skipVersions && s.version ?? isVersion(s) { continue }
@@ -66,7 +66,7 @@ func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
 private func rightDepth(_ songs: [Song], _ r: Recipe) -> [Song] {
     let reach = r.pull * 0.6, deep = r.depth > 0.5
     let known = songs.filter { $0.depth != nil }, fits = known.filter { deep ? $0.depth! >= reach : $0.depth! <= 1 - reach }
-    if r.artists.isEmpty || known.isEmpty { return fits }
+    if r.artists.isEmpty { return fits }
     let ranked = Dictionary(grouping: known, by: \.artist), good = Dictionary(grouping: fits, by: \.artist)
     return Dictionary(grouping: songs, by: \.artist).flatMap { artist, own -> [Song] in
         guard let ranked = ranked[artist] else { return own }  // Deezer has none of these

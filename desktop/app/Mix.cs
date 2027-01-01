@@ -36,7 +36,7 @@ public static partial class Mix
         foreach (var s in songs)
         {
             if (r.Artists.Count > 0 && !r.Artists.Contains(s.Artist)) continue;
-            if (r.Genres.Count > 0 && !s.Genres.Any(r.Genres.Contains)) continue;
+            if (r.Artists.Count == 0 && r.Genres.Count > 0 && !s.Genres.Any(r.Genres.Contains)) continue;
             if (from > 0 && s.Year < from) continue;
             if (to > 0 && (s.Year == 0 || s.Year > to)) continue;
             if (r.SkipShort && IsFiller(s) || r.SkipVersions && IsVersion(s)) continue;
@@ -51,7 +51,7 @@ public static partial class Mix
     {
         var reach = r.Pull * 0.6; var deep = r.Depth > 0.5;
         bool Fits(Song s) => s.Depth is { } d && (deep ? d >= reach : d <= 1 - reach);
-        if (r.Artists.Count == 0 || songs.All(s => s.Depth == null)) return songs.Where(Fits);
+        if (r.Artists.Count == 0) return songs.Where(Fits);
         return songs.GroupBy(s => s.Artist).SelectMany(own =>
         {
             Song[] ranked = [.. own.Where(s => s.Depth != null)], good = [.. own.Where(Fits)];

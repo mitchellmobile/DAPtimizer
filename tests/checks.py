@@ -1391,6 +1391,28 @@ def import_a_list_without_csv():
 
 
 @test
+def broad_genres_for_playlists():
+    w = World()
+    have = ["Hip-Hop", "Rap", "hip hop", "Jazz Rap", "Jazz", "Jazz Fusion", "Rock/Pop", "Zorp Wave Nine"]
+    for i, g in enumerate(have, 1):
+        flac(w.lib / f"Band/Album/{i:02}.flac", f"Song {i}", track=i, genre=g)
+    flac(w.lib / "Band/Album/09.flac", "Song 9", track=9, genre="Hip-Hop, Boom Bap")
+    before = {p: p.read_bytes() for p in w.lib.rglob("*.flac")}
+    r = w.run("playlists.py", "songs")["songs"]
+    got = {g["name"]: (g["songs"], [(k["name"], k["songs"], k["tags"]) for k in g["kinds"]]) for g in r["genres"]}
+    check("Hip-Hop and Rap are one genre, with the kinds under it", got.get("Hip-Hop & Rap") == (5, [("General", 4, ["Hip-Hop", "Rap", "hip hop"]), ("Boom Bap", 1, ["Boom Bap"]), ("Jazz Rap", 1, ["Jazz Rap"])]), got)
+    check("Jazz holds Jazz Fusion", got.get("Jazz") == (2, [("General", 1, ["Jazz"]), ("Jazz Fusion", 1, ["Jazz Fusion"])]), got)
+    check("a name nobody knows goes under Other, which comes last", list(got)[-1] == "Other" and got["Other"][1] == [("Zorp Wave Nine", 1, ["Zorp Wave Nine"])], got)
+    tags = sorted(t for g in r["genres"] for k in g["kinds"] for t in k["tags"])
+    check("every genre in the files is in one place, and only one", tags == sorted({t for s in r["songs"] for t in s["genres"]}), tags)
+    check("the songs keep their own genres", all(p.read_bytes() == b for p, b in before.items()) and {"Hip-Hop", "Boom Bap"} in [set(s["genres"]) for s in r["songs"]])
+    names = {"Folk Rock": "Rock", "Rap Rock": "Rock", "Trip-Hop": "Electronic", "Jazz & Funk": "Jazz", "Acid Jazz": "Jazz", "Psy-Trance": "Electronic", "Eurodance": "Electronic", "R&B": "R&B & Soul", "RnB": "R&B & Soul", "Neo-Soul": "R&B & Soul",
+             "Progressive Metal": "Metal", "Alternative": "Rock", "Indie": "Rock", "Blues Rock": "Rock", "Drum & Bass": "Electronic", "Lo-Fi Hip Hop": "Hip-Hop & Rap", "Dancehall": "Reggae", "J-Pop": "Pop", "Children's Music": "Children's", "": "Other", "&": "Other", "\u30b8\u30e3\u30ba": "Other"}
+    out = inside(w, f"import genres; print(json.dumps({{n: genres.broad(n) for n in {list(names)!r}}}))")
+    check("other names go where they belong", json.loads(out.splitlines()[-1]) == names, [x for x in json.loads(out.splitlines()[-1]).items() if names[x[0]] != x[1]])
+
+
+@test
 def hits_playlists_know_the_hits():
     w = World()
     out = inside(w, """

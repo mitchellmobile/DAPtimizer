@@ -21,6 +21,7 @@ Skip `app/tools`, `desktop/tools`, `desktop/linux/python`, any `bin` or `obj`, `
 | `daptimizer.py` | Covers, artist tags, ReplayGain, undo journal, library scan. Also the command line tool. The other engine files import it as `q` |
 | `playlists.py` | Song index, Deezer popularity, list import, saving in each player's format |
 | `sync.py` | Finds cards, plans and copies to them, sync log, brings music in from a player |
+| `genres.py` | Sorts the library's genres into broad ones with kinds under them, for choosing songs. Never changes a tag |
 | `fit.py` | Fits a song to one DAP while Sync copies it (cover size, artist names, tag fixes) and keeps the ready-made covers per size |
 | `organize.py` | Gather music: copies songs from several places into one folder, with undo |
 | `firmware.py` | Downloads and checks a firmware for one player, and copies it to the card or the player's own drive. For a Q2 it also puts the unpacked update there, which the player installs when it's restarted with two buttons held |
@@ -41,6 +42,7 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Choosing covers, combining discs, optimization settings page | `Optimize.swift` | `Optimize.cs` |
 | Playlists | `Playlists.swift`, `Add.swift` | `Playlists.cs`, `PlaylistPage.cs` |
 | Choosing songs for a playlist | `PlaylistPicker.swift` | `Mix.cs` |
+| Broad genres and their kinds | `Genres.swift` | `Genres.cs`, `PlaylistPage.cs` |
 | Sync DAP, DAP music, DAP playlists | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
 | Installing firmware | `Flash.swift` | `Flash.cs` |
 | Gather music | `Gather.swift` | `Gather.cs` |
@@ -69,7 +71,7 @@ tests/app_checks.sh                                                   # Mac app 
 tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
 ```
 
-`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks` or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks`, `genres` (needs songs tagged Hip-Hop, Rap, Boom Bap, Jazz and Jazz Fusion) or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
 
 The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
 
