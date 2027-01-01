@@ -88,7 +88,7 @@ async Task Main_()
     if (args.Length > 1 && args[1] == "looks") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await Looks(); return; }
     var steps = new[] { "welcome", "player", "folder", "gather", "optimize", "albums", "bar", "sidebar", "playlists", "sync", "switches", "settings", "ready" };
     await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded, "the first scan");
-    for (var i = 0; i < steps.Length; i++) { Ok(Guide.Showing, $"guide step {steps[i]}"); if (i is 0 or 1 or 3 or 4 or 6 or 8 or 10 or 11) await Shot("guide " + steps[i]); await Press(i == 0 ? "Start" : i == 12 ? "Done" : "Next"); }
+    for (var i = 0; i < steps.Length; i++) { Ok(Guide.Showing, $"guide step {steps[i]}"); if (i is 0 or 1 or 2 or 3 or 4 or 6 or 8 or 10 or 11) await Shot("guide " + steps[i]); await Press(i == 0 ? "Start" : i == 12 ? "Done" : "Next"); }
     Ok(!Guide.Showing && Settings.Now.GuideSeen, "the guide ends and won't come back");
     await Wait(() => App.Cards.Busy == null, "the card search");
     Ok(App.Store.Albums.Length == 12, $"12 albums ({App.Store.Albums.Length})");
