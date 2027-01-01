@@ -127,18 +127,18 @@ public class GatherStore
 public class GatherPage : UserControl
 {
     static GatherStore G => App.Places;
-    readonly Window window;
+    readonly MainWindow window; readonly Guide guide;
     readonly RowList rows = new();
     readonly HashSet<string> open = []; int opened;
 
-    public GatherPage(Guide guide, Window window)
+    public GatherPage(Guide guide, MainWindow window)
     {
-        this.window = window;
+        this.window = window; this.guide = guide;
         var page = new DockPanel();
         var bar = new Part(() => (G.Busy == null, G.Stopping, G.Found, G.Edits, G.Places, G.UndoFiles, G.Target, App.Store.Phase == Phase.Working), Bottom);
         DockPanel.SetDock(bar, Dock.Bottom);
         page.Children.Add(bar);
-        page.Children.Add(guide.Spot("gather", new Part(() => (G.Found, G.Edits + opened, G.Places, G.Target, App.Store.Folder, G.Found == null ? "" : App.Store.Search, G.Busy == null), () => G.Found is { } f ? Results(f) : Setup())));
+        page.Children.Add(guide.Spot("gather", new Part(() => (G.Found, G.Edits + opened, G.Places, G.Target, App.Store.Folder, G.Found == null ? "" : App.Store.Search, G.Busy == null, App.Store.Phase == Phase.Working), () => G.Found is { } f ? Results(f) : Setup())));
         Content = page;
         _ = G.Open();
     }
@@ -156,10 +156,16 @@ public class GatherPage : UserControl
             list.Children.Add(Check(Wide(Text(p.Name), path), p.On, on => G.Tick(p.Path, on)).Named(p.Name).Tip(p.Path).At(new(14, 5)));
         }
         Border Box(Control c, double pad) => new() { Background = Fill, CornerRadius = R(10), Padding = new(pad), Child = c };
+        // a folder's name and place, with a button to pick another
+        Border Where(string name, string place, Button change) => Box(Wide(Row(12, Icon("folder", 18, Amber), Col(1, Text(name), Text(place, 11.5, Soft))), change), 14);
+        var library = App.Store.Folder;
         var col = Col(26,
+            Col(10, Text("Library location", 22), Text("The folder that holds your music. DAPtimizer checks it, optimizes it and syncs it to your player.", color: Soft, wrap: true),
+                guide.Spot("folder", Where(library == null ? "None yet" : App.Store.Name, library == null ? "Choose the folder that holds your music" : Short(library), Button(library == null ? "Choose" : "Change", window.ChooseFolder, "small").Named("Change library location")).If(App.Store.Phase != Phase.Working))),
+            Divider(),
             Col(6, Text("Bring your music together", 22), Text("If your music is spread over several folders and drives, DAPtimizer can find it and copy it into one, sorted by artist and album. It skips songs you already have. The originals stay where they are.", color: Soft, wrap: true)),
             Col(10, Text("Look in"), G.Places.Length == 0 ? Note("Looking for the usual places") : Box(list, 0), Button("Add a Folder", AddFolder).LeftSide()),
-            Col(10, Text("Copy it to"), Box(Wide(Row(12, Icon("folder", 18, Amber), Col(1, Text(GatherStore.NameOf(G.Target)), Text(Short(G.Target) + (G.IsLibrary ? ", your library now" : ""), 11.5, Soft))), Button("Change", ChooseTarget, "small").Named("Change where music is copied to")), 14),
+            Col(10, Text("Copy what it finds to"), Where(GatherStore.NameOf(G.Target), Short(G.Target) + (G.IsLibrary ? ", your library" : ""), Button("Change", ChooseTarget, "small").Named("Change where music is copied to")),
                 Note("New albums go in Artist, Album, 01 Title.")));
         col.MaxWidth = 620; col.Margin = new(30);
         return new ScrollViewer { Content = col.If(G.Busy == null) };

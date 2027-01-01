@@ -35,6 +35,11 @@ final class GatherStore {
 
     func open(_ library: String?) async {
         guard busy == nil else { return }
+        let key = "gatherLibrary", last = UserDefaults.standard.string(forKey: key)
+        if let library {
+            if target == last, library != last { target = library; found = nil }  // copies kept going into the library, so they follow it to its new folder
+            UserDefaults.standard.set(library, forKey: key)
+        }
         if target.isEmpty { target = library ?? FileManager.default.urls(for: .musicDirectory, in: .userDomainMask)[0].appendingPathComponent("My Music").path }
         await run("places", quiet: true) { e in
             guard e["type"] as? String == "places" else { return }
@@ -171,6 +176,14 @@ struct GatherPage: View {
     var setup: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Library location").font(.ui(size: 22))
+                    Text("The folder that holds your music. DAPtimizer checks it, optimizes it and syncs it to your player.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                    folder(store.library == nil ? "None yet" : store.libraryName, store.library.map(short) ?? "Choose the folder that holds your music") {
+                        Button(store.library == nil ? "Choose" : "Change") { store.chooseLibrary() }.accessibilityLabel("Change library location")
+                    }.disabled(store.phase == .working).spot("folder").onDisappear { Tour.shared.spots["folder"] = nil }
+                }
+                Divider()
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Bring your music together").font(.ui(size: 22))
                     Text("If your music is spread over several folders and drives, DAPtimizer can find it and copy it into one, sorted by artist and album. It skips songs you already have. The originals stay where they are.")
@@ -189,20 +202,27 @@ struct GatherPage: View {
                     Button("Add a Folder") { g.add() }
                 }
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Copy it to").font(.ui(size: 15))
-                    HStack {
-                        Image(systemName: "folder.fill").foregroundStyle(Color.amber)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(name(g.target)).font(.ui(size: 15))
-                            Text(short(g.target) + (g.target == store.library ? ", your library now" : "")).font(.ui(size: 13.5)).foregroundStyle(.quiet).lineLimit(1).truncationMode(.middle)
-                        }
-                        Spacer()
+                    Text("Copy what it finds to").font(.ui(size: 15))
+                    folder(name(g.target), short(g.target) + (g.target == store.library ? ", your library" : "")) {
                         Button("Change") { g.chooseTarget(store.library) }.accessibilityLabel("Change where music is copied to")
-                    }.padding(14).background(Color.veil(0.05), in: Box(10))
+                    }
                     Text("New albums go in Artist, Album, 01 Title.").font(.ui(size: 13.5)).foregroundStyle(.quiet)
                 }
             }.frame(maxWidth: 620).padding(30).frame(maxWidth: .infinity)
         }.disabled(g.busy != nil)
+    }
+
+    /// A folder's name and place, with a button to pick another.
+    func folder(_ name: String, _ place: String, @ViewBuilder button: () -> some View) -> some View {
+        HStack {
+            Image(systemName: "folder.fill").foregroundStyle(Color.amber)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).font(.ui(size: 15))
+                Text(place).font(.ui(size: 13.5)).foregroundStyle(.quiet)
+            }.lineLimit(1).truncationMode(.middle)
+            Spacer()
+            button()
+        }.padding(14).background(Color.veil(0.05), in: Box(10))
     }
 
     // MARK: What was found

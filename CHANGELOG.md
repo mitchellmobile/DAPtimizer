@@ -4,6 +4,12 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+### Changed
+
+- **Music location:** the new name of the **Gather music** page. Your music folder moved here from the top of the sidebar, as **Library location**, with its full path and a **Change** button. Copying songs from other places into one folder works as before, and **Copy what it finds to** follows your library when you change its location.
+
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

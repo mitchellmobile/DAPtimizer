@@ -97,7 +97,7 @@ public class SyncPage : UserControl
 
     Control Music()
     {
-        if (App.Lists.Songs.Length == 0) return Message("note", "No music yet", "Choose your music folder at the top left first.");
+        if (App.Lists.Songs.Length == 0) return Message("note", "No music yet", "Choose your music folder on the Music location page first.");
         rows.Show(Shelves());
         int all = App.Lists.Songs.Length, here = App.Lists.Songs.Count(s => S.Log?.Has(s.Path) == true);
         (string, IBrush, string, int, string, bool, Action) View(string id, string icon, IBrush color, string name, int n, string tip) => (icon, color, name, n, tip, show == id, () => { show = id; App.Changed(); });

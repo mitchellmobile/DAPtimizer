@@ -45,7 +45,7 @@ The Shanling settings other than the Q2's come from specifications, manuals and 
 - **Playlists:** make them by hand, import a list, or build one that leans toward hits or deep cuts.
 - **Sync:** shows what it will copy before it touches the card.
 - **Firmware:** gets a custom or original firmware ready for the Shanling Q2, Shanling M1 Plus and Fosi Audio DAP Neo, checks that it's for that player, and copies it over, all with one click. Then you start the update on the player. For the Q2, that's restarting it while you hold two buttons, and the app shows which ones.
-- **Gather music:** copies songs scattered over several folders and drives into one.
+- **Music location:** shows and changes where your library is, and copies songs scattered over several folders and drives into one.
 - **Undo** for optimizing runs.
 
 [How to use](How%20to%20use.md) explains every feature. The [changelog](CHANGELOG.md) lists what changed in each version.

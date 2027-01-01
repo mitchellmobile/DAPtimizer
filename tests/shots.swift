@@ -1,7 +1,7 @@
 import SwiftUI
 import AppKit
 
-// Draws the app's pages to picture files, without a screen, and walks through Gather music on made-up folders. Run it with shots.sh.
+// Draws the app's pages to picture files, without a screen, and walks through Music location on made-up folders. Run it with shots.sh.
 
 @MainActor var failed = 0
 @MainActor func check(_ what: String, _ good: Bool, _ more: Any = "") { if !good { failed += 1 }; print(good ? "  ok  " : "  FAIL", what, good ? "" : "  [\(more)]") }
@@ -63,7 +63,7 @@ import AppKit
     }
     @MainActor static func run() async {
         let home = CommandLine.arguments[1], lib = home + "/Library music", dest = home + "/All my music"
-        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideMaintenance"); UserDefaults.standard.removeObject(forKey: "sortByArtist"); UserDefaults.standard.removeObject(forKey: "hideArtists")
+        UserDefaults.standard.set(true, forKey: "guideSeen"); UserDefaults.standard.removeObject(forKey: "gatherFolder"); UserDefaults.standard.removeObject(forKey: "gatherLibrary"); UserDefaults.standard.removeObject(forKey: "daps"); UserDefaults.standard.removeObject(forKey: "hidePlaylists"); UserDefaults.standard.removeObject(forKey: "hideMaintenance"); UserDefaults.standard.removeObject(forKey: "sortByArtist"); UserDefaults.standard.removeObject(forKey: "hideArtists")
         let store = Store(), lists = PlaylistStore(), cards = SyncStore(), g = GatherStore()
         store.library = lib
         try? FileManager.default.createDirectory(atPath: lib + "/_explaylist_data", withIntermediateDirectories: true)
@@ -107,7 +107,8 @@ import AppKit
         check("the review lists every album that needs work", !sheet.albums.isEmpty && sheet.albums == store.needs)
         for t in Theme.allCases { Look.shared.theme = t; await shot(window(sheet, 600, 720), "\(t.rawValue) review") }
         Look.shared.theme = .dark
-        g.target = dest
+        g.target = lib; await g.open(lib); await g.open(home + "/Other library"); check("copies follow the music folder when it changes", g.target == home + "/Other library", g.target)
+        g.target = dest; await g.open(lib); check("but a folder chosen for them stays", g.target == dest, g.target)
         store.filter = .gather; try? await Task.sleep(for: .seconds(1))
         while g.busy != nil { try? await Task.sleep(for: .milliseconds(50)) }
         for _ in 0..<50 where g.places.isEmpty { try? await Task.sleep(for: .milliseconds(100)) }

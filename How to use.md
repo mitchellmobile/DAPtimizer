@@ -4,7 +4,7 @@ An app that gets a music library ready for Shanling players that don't run Andro
 
 **To use it:** open DAPtimizer, choose your music folder, set up your DAP (your portable player), then optimize one album, several (hold Command) or all of them. For one album, click **Apply to This Album**. For more, click **Review Changes**: it lists what will change in each album, and nothing happens until you click **Apply**. If you use Swinsian, quit it first.
 
-The music folder can be on the Mac or an external drive. Optimizing only works on your library, never on a player or its card. Only **Sync** writes music to a card, and only **Format Card** erases one. Sync can also bring music from a player into your library if you turn that on.
+The music folder can be on the Mac or an external drive. To change it later, open **Music location** in the sidebar and click **Change** under **Library location**. Optimizing only works on your library, never on a player or its card. Only **Sync** writes music to a card, and only **Format Card** erases one. Sync can also bring music from a player into your library if you turn that on.
 
 **The first time on another Mac:** the app isn't signed with an Apple developer account, so macOS blocks it. Try to open it once, then go to System Settings, Privacy & Security, and click Open Anyway.
 
@@ -186,10 +186,12 @@ The change is immediate. The app remembers the colors of each style.
 
 ## Bringing your music together
 
-If your music is spread over several folders and drives, open **Gather music** in the sidebar, under **Library maintenance**. You don't have to use it.
+Open **Music location** in the sidebar, under **Library maintenance**. At the top, **Library location** shows the folder that holds your music. Click **Change** to use another one.
+
+If your music is spread over several folders and drives, the rest of the page brings it together. You don't have to use it.
 
 1. Tick where to look. The usual places and your connected drives are listed, and **Add a Folder** adds any other.
-2. Choose the one folder everything should go into. It can be your library or a new folder.
+2. Under **Copy what it finds to**, choose the one folder everything should go into. It can be your library or a new folder. If it's your library and you change **Library location**, this changes with it.
 3. Click **Look for Music**. You see what it found, and nothing is copied yet. Songs you already have and extra copies of the same song are left out. Songs without tags are listed separately and start unticked.
 4. Untick what you don't want, then click **Copy Into One Folder**. New albums go in Artist, Album, `01 Title`.
 

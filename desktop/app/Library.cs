@@ -139,6 +139,8 @@ public class Library
         Filter = Filter.Needs;
         if (Phase == Phase.Scanning) stop?.Invoke();  // nobody needs the old folder's albums anymore
         Phase = Phase.Scanning; Progress = null; ProgressText = "Opening your library";  // until its songs and then its albums are read
+        if (Settings.Now.Gather is { } to && to == Folder) Settings.Now.Gather = null;  // copies kept going into the library, so they follow it to its new folder
+        if (Settings.Now.Gather == null) App.Places.Found = null;
         Folder = Settings.Now.Library = path;
         Settings.Now.Save();
         SettingsChanged(true);

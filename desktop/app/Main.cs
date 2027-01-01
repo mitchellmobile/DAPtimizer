@@ -180,7 +180,7 @@ public class MainWindow : Window
         var title = new Part(() => (App.Store.Filter, App.Lists.Saved), () => Text(App.Store.Filter.Page switch
         {
             Page.All or Page.Needs or Page.Ready or Page.Attention or Page.Skipped => "Music health", Page.Artist => "Artist",
-            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync DAP", Page.DapMusic => "DAP music", Page.DapLists => "DAP playlists", Page.Gather => "Gather music", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
+            Page.NewPlaylist => "New playlist", Page.ImportList => "Import a list", Page.Sync => "Sync DAP", Page.DapMusic => "DAP music", Page.DapLists => "DAP playlists", Page.Gather => "Music location", Page.Options => "Optimization settings", _ => App.Lists.Saved.FirstOrDefault(s => s.File == App.Store.Filter.Name)?.Name ?? "Playlist",
         }, 17));
         var tools = new Part(() => (App.Store.Filter.IsPlaylist || App.Store.Filter.IsDap || App.Store.Filter.Page is Page.Gather or Page.Options, App.Store.Phase, App.Store.UndoDate, App.Store.Folder), () => App.Store.Filter.IsPlaylist || App.Store.Filter.IsDap || App.Store.Filter.Page is Page.Gather or Page.Options ? null : Row(4,
             Ui.Button(Icon("undo"), ConfirmUndo, "plain").Named("Undo last run", "Undo the last run").If(App.Store.UndoDate != null && App.Store.Phase == Phase.Idle),
@@ -209,9 +209,7 @@ public class MainWindow : Window
                 Wide(Text("Your DAP", 12.6, Soft), info.Loose()),
                 guide.Spot("player", DapMenu().If(!App.Cards.Copying && App.Store.Phase != Phase.Working)),
                 App.Store.Folder == null ? null : Col(1, DapRow(Filter.Sync, "sync", "Sync DAP", 0, "Copy your music and playlists to your player"),
-                    DapRow(Filter.DapMusic, "note", "DAP music", App.Cards.Log?.Here ?? 0, "Which songs are on your player"), DapRow(Filter.DapLists, "list", "DAP playlists", App.Cards.Log?.ListsHere ?? 0, "Which playlists are on your player")),
-                Divider(),
-                guide.Spot("folder", Wide(Col(2, Text("Music folder", 12.6, Soft), Text(App.Store.Folder == null ? "None yet" : App.Store.Name, 13.6)), Ui.Button("Change", ChooseFolder, "small").Named("Change music folder")).Tip(App.Store.Folder ?? "Choose the folder that holds your music").If(App.Store.Phase != Phase.Working)))),
+                    DapRow(Filter.DapMusic, "note", "DAP music", App.Cards.Log?.Here ?? 0, "Which songs are on your player"), DapRow(Filter.DapLists, "list", "DAP playlists", App.Cards.Log?.ListsHere ?? 0, "Which playlists are on your player")))),
         };
     }
 
@@ -261,7 +259,7 @@ public class MainWindow : Window
         {
             sideKey = key;
             List<SideRow> l = [new(Care, "", 0, null, Folds: true, Hidden: noCare)];
-            if (!noCare) l.AddRange([new("Gather music", "gather", 0, Filter.Gather, Nested: true), new("Music health", "health", s.Albums.Length, Filter.All, Nested: true), new("Optimization settings", "sliders", 0, Filter.Options, Nested: true)]);
+            if (!noCare) l.AddRange([new("Music location", "gather", 0, Filter.Gather, Nested: true), new("Music health", "health", s.Albums.Length, Filter.All, Nested: true), new("Optimization settings", "sliders", 0, Filter.Options, Nested: true)]);
             if (s.Folder != null)
             {
                 l.Add(new("Playlists", "", App.Lists.Saved.Length, null, Folds: true, Hidden: noLists));
