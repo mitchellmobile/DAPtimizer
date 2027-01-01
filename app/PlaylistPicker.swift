@@ -11,6 +11,7 @@ struct Song: Decodable, Identifiable, Hashable {
     let prefer: Int      // lower is the better copy
     var hit: Double? = nil  // how big a hit it is next to other artists' songs, up to 1
     var bytes: Int64? = nil
+    var version: Bool? = nil, filler: Bool? = nil   // worked out once when the songs are read, since looking takes long
     var id: String { path }
     var folder: String { (path as NSString).deletingLastPathComponent }
 }
@@ -52,8 +53,8 @@ func eligible(_ songs: [Song], _ r: Recipe) -> [Song] {
         if r.artists.isEmpty && !r.genres.isEmpty && r.genres.isDisjoint(with: s.genres) { continue }
         if from > 0 && s.year < from { continue }
         if to > 0 && (s.year == 0 || s.year > to) { continue }
-        if r.skipVersions && isVersion(s) { continue }
-        if r.skipShort && isFiller(s) { continue }
+        if r.skipVersions && s.version ?? isVersion(s) { continue }
+        if r.skipShort && s.filler ?? isFiller(s) { continue }
         if let b = best[s.key], b.prefer < s.prefer { continue }
         best[s.key] = s
     }

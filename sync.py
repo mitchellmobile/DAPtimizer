@@ -63,7 +63,7 @@ def read_card(path, library):
     looks = next((p["id"] for p in pl.players() if set(p.get("marks", [])) & marks), None)
     return {"id": me, "name": d["name"], "path": str(path), "fs": d["fs"],
             "free": free, "total": total, "block": block,
-            "locked": not d["writable"], "tag": tag, "looks": looks}
+            "locked": not d["writable"], "drive": d["id"], "tag": tag, "looks": looks}
 
 
 # ---------- whose card it is ----------
@@ -138,6 +138,68 @@ def adopt(card, me):
         f = q.CACHE / f"{n}-{card['id']}.json"
         if f.exists():
             f.replace(q.CACHE / f"{n}-{me}.json")
+
+
+# ---------- formatting a card ----------
+def erasable(library, req):
+    """The card to format, if it's the one that was asked for and a memory card or a player. Any other drive is refused, whatever is on it."""
+    card = read_card(req["card"], library) if host.mounted(req["card"]) else None
+    if not card or card["id"] != req["id"]:
+        raise q.Halt("That card isn't connected any more, so nothing was erased.")
+    if card["locked"]:
+        raise q.Halt("The card is read-only. If it has a small lock switch, slide it off.")
+    top = Path(card["path"])
+    if os.environ.get("DAPTIMIZER_TEST_CARD") != str(top) and not (host.drive(top) or {}).get("card"):
+        raise q.Halt(f"{card['name']} isn't a memory card or another removable drive, so DAPtimizer won't format it. Nothing was erased.")
+    if any(mount_of(p) == top for p in (library, Path(__file__).parent, CARDS.parent, q.CACHE) if p.exists()):
+        raise q.Halt(f"DAPtimizer or its own files are on {card['name']}, so it can't be formatted. Nothing was erased.")
+    return card
+
+
+def on_card(card):
+    """Every file on the card, and a mark that changes when any of them does."""
+    there = contents(Path(card["path"]))
+    return there, q.sha(json.dumps(sorted(there.values())).encode())
+
+
+def before_erasing(library, req):
+    """What would be lost: only reads the card."""
+    card = erasable(library, req)
+    q.progress("Looking at the card")
+    there, mark = on_card(card)
+    songs, files = pl.index(library), memory(card)["files"]
+    have = {s["path"] for s in songs}
+    known = {fold(r) for r, v in files.items() if len(v) > 3 and v[3] in have and fold(r) in there and there[fold(r)][1] == v[0]}
+    music, mine = {k for k in there if is_song(k)}, owned(songs)
+    tags = read_there(Path(card["path"]), card, there, known, False)
+    q.emit(type="contents", id=card["id"], name=card["name"], fs=card["fs"], total=card["total"], used=card["total"] - card["free"], songs=len(music), files=len(there) - len(music),
+           only=sum(not mine(t) for t in tags.values()), unread=len(music) - len(tags) - len(known & music), mark=mark)
+
+
+def erase(library, req):
+    """Formats a card as what it is now. Everything on it is lost, so it has to be the same card with the same files as when the person agreed."""
+    q.only_one()
+    card = erasable(library, req)
+    q.progress(f"Formatting {card['name']}")
+    if on_card(card)[1] != req["mark"]:
+        raise q.Halt("The files on the card have changed since you looked, so nothing was erased. Try again.")
+    name = re.sub(r"[^A-Za-z0-9 _-]", "", card["name"])[:11].strip()
+    if not name or name.upper() in ("NO NAME", "UNTITLED"):
+        name = "MUSIC"
+    m = memory(card)
+    try:
+        top = host.erase(Path(card["path"]), card["fs"], name.upper() if card["fs"] == "msdos" else name, card["drive"])
+    except OSError as x:
+        raise q.Halt(f"The card couldn't be formatted. {x}")
+    new = read_card(top, library)
+    if not new:
+        raise q.Halt("The card was formatted, but not as exFAT or FAT32, which the player needs. Format it again.")
+    (CARDS / f"{card['id']}.json").unlink(missing_ok=True)  # nothing it says is on the card any more
+    for n in ("card", "same"):
+        (q.CACHE / f"{n}-{card['id']}.json").unlink(missing_ok=True)
+    if m["settings"]:
+        remember(new, {"settings": m["settings"], "files": {}, "log": None, "unfinished": None})
+    q.emit(type="erased", id=new["id"], name=new["name"], path=new["path"])
 
 
 def cards(library):
@@ -407,7 +469,8 @@ def make_plan(library, req):
         inside = {p for l in wanted for p in l["paths"]}
         chosen, req = [s for s in everything if s["path"] in inside], {**req, "playlists": True, "remove": False}
     else:
-        chosen = [s for s in everything if picks is None or pl.album_key(s) in picks]
+        listed_songs = list_songs(library, everything, firm, card["fs"], (mem["log"] or {}).get("own")) if req.get("playlists") and picks is not None else set()
+        chosen = [s for s in everything if picks is None or pl.album_key(s) in picks or s["path"] in listed_songs]
     songs, skipped, cant, doubt = [], [], [], []
     for s in chosen:
         ext, size = os.path.splitext(s["path"])[1].lower(), os.path.getsize(library / s["path"])
@@ -500,23 +563,25 @@ def make_plan(library, req):
     seen.keep()
 
     keep = {fold(d) for d in where.values()} | covered | {fold(os.path.splitext(d)[0] + ".lrc") for d in where.values()}
-    lists = []
+    looked, own = set(), set()  # places of playlists on the card, and which of them hold one that isn't from here
+    lists, missed, ours_too = [], {}, set()  # left out: whether the card has an older copy from here
     if req.get("playlists") and firm.get("folder"):
         done = set()
         leaving = mine if req.get("remove") else set()
         on_it = {**{p: d for p, d in every.items() if fold(d) in there and fold(d) not in leaving}, **where}  # songs that stay on the card count too
-        ordered = sorted((l for l in pl.saved(library, everything) if not only or l["file"] in only), key=lambda l: os.path.dirname(l["file"]) != firm["folder"])
-        for l in ordered:
+        by_path = {s["path"]: s for s in everything}
+        for l in in_order((l for l in pl.saved(library, everything) if not only or l["file"] in only), firm):
             if fold(l["name"]) in done:
                 continue
             done.add(fold(l["name"]))
-            dest = f"{firm['folder']}/{safe(l['name'])}.{firm.get('ext', 'm3u')}"
+            dest = list_dest(firm, l["name"])
+            looked.add(fold(dest))
             old = there.get(fold(dest))
             dest = old[0] if old else dest
-            by_path = {s["path"]: s for s in everything}
             rows = [(by_path[p], on_it[p]) for p in l["paths"] if p in on_it]
             note = mem["files"].get(dest)
             ours_already = bool(old and note and note[0] == old[1] and abs(note[1] - old[2]) <= 2.1)
+            missed[l["name"]] = ours_already  # until it turns out to be there or on its way
             if ours_already or not old:
                 keep.add(fold(dest))
             if not rows:
@@ -531,11 +596,16 @@ def make_plan(library, req):
             data = pl.m3u(rows, firm)
             if old and (root / dest).read_bytes() == data:
                 keep.add(fold(dest))
+                del missed[l["name"]]
                 continue
             broken = old and not any((root / os.path.normpath(os.path.join(firm["folder"], x))).is_file() for x in entries(root / dest))
             if old and not ours_already and not broken:
+                own.add(fold(dest))
                 skipped.append([l["name"], "The card has its own playlist with this name, so that one was kept"])
                 continue
+            del missed[l["name"]]
+            if ours_already:
+                ours_too.add(l["name"])
             lists.append({"do": "update" if old else "copy", "dest": dest, "data": data, "name": l["name"], "key": list_key(l), "short": len(l["paths"]) + len(l["missing"]) - len(rows), "theirs": bool(old) and not ours_already})
 
     # the log: what is on the card now, so it can be looked at and changed while the card is away
@@ -550,12 +620,19 @@ def make_plan(library, req):
             stamp = old[4]  # this sync didn't look at the song, so what was known about it stays
         rows_now[there[k][0]] = log_row(s, src, stamp) if s else [os.path.basename(there[k][0]), "", "", None, None]
     changing = {l["name"] for l in lists}
-    listed = {l["name"]: list_key(l) for l in pl.saved(library, everything) if l["name"] not in changing and (not only or l["file"] in only)} if req.get("playlists") else {}
-    if only:  # the other playlists are as they were
-        listed = {**{n: k for n, k in ((mem["log"] or {}).get("lists") or {}).items() if n not in changing}, **listed}
-    mem["log"] = {"name": card["name"], "fs": card["fs"], "free": card["free"], "total": card["total"], "seen": time.time(), "rows": rows_now, "lists": listed} if req.get("log", True) else None
+    # a playlist that waits to be updated has an empty key: it's there, but not as it is now
+    known = [l for l in reversed(in_order(pl.saved(library, everything), firm)) if not only or l["file"] in only] if req.get("playlists") else []
+    listed = {**{l["name"]: list_key(l) for l in known if l["name"] not in changing}, **{n: "" for n in ours_too}}
+    if only or not req.get("playlists"):  # the other playlists are as they were, if they're still there
+        was = mem["log"] or {}
+        still = lambda n: firm.get("folder") and fold(list_dest(firm, n)) in there
+        stay = {n: k for n, k in (was.get("lists") or {}).items() if n not in changing and n not in listed and (only or still(n))}
+        listed, missed = {**stay, **listed}, {**{n: v for n, v in (was.get("left") or {}).items() if n in stay}, **missed}
+    mem["log"] = {"name": card["name"], "fs": card["fs"], "free": card["free"], "total": card["total"], "seen": time.time(), "rows": rows_now, "lists": listed, "left": missed,
+                  "own": sorted(own | {d for d in (mem["log"] or {}).get("own") or [] if d not in looked and d in there})} if req.get("log", True) else None
 
-    ours = [(r, v) for r, v in mem["files"].items() if fold(r) not in keep and fold(r) in there]
+    waiting = still_there(library, mem["files"], have)
+    ours = [(r, v) for r, v in mem["files"].items() if fold(r) not in keep and fold(r) in there and not waiting(v)]
     gone = [r for r, v in ours if there[fold(r)][1] == v[0] and abs(there[fold(r)][2] - v[1]) <= 2.1] if req.get("remove") else []
     block = card["block"] or 4096
     room = lambda n: -(-n // block) * block
@@ -576,6 +653,14 @@ def entries(path):
     return [f"../{re.sub('^([A-Za-z]:|/mnt/mmc)?/+', '', l)}" if re.match(r"([A-Za-z]:)?/", l) else l for l in out]
 
 
+def still_there(library, files, have):
+    """A test for what the app copied from songs that are in the music folder but can't be used right now: in a folder where a download
+    isn't finished, only online, or unreadable. They weren't taken out, so they stay on the player."""
+    held = {v[3] for v in files.values() if len(v) > 3 and v[3] and is_song(v[3]) and v[3] not in have and (library / v[3]).exists()}
+    folders = {os.path.dirname(p) for p in held}
+    return lambda v: len(v) > 3 and bool(v[3]) and (v[3] in held or not is_song(v[3]) and os.path.dirname(v[3]) in folders)
+
+
 def is_song(path):
     return os.path.splitext(path)[1].lower() in q.KINDS
 
@@ -592,6 +677,32 @@ def up_to_date(noted, now):
 
 def log_row(s, src, stamp):
     return [s["title"], s["artist"], pl.album_key(s), src, stamp]
+
+
+def list_dest(firm, name):
+    return f"{firm['folder']}/{safe(name)}.{firm.get('ext', 'm3u')}"
+
+
+def in_order(lists, firm):
+    """Of two playlists with one name, the one saved for this firmware comes first, and it's the one that is synced."""
+    return sorted(lists, key=lambda l: os.path.dirname(l["file"]) != firm.get("folder"))
+
+
+def list_songs(library, everything, firm, fs, own):
+    """The songs of the playlists a full sync copies. They go along with the ticked albums, so no playlist lands on a player without its songs.
+    Those of a playlist the player can't have don't."""
+    if not firm.get("folder"):
+        return set()
+    can = {s["path"] for s in everything if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []) and not (fs == "msdos" and s["bytes"] > BIGGEST_FAT)}
+    lists, own = {}, {fold(d) for d in own or []}
+    for l in in_order(pl.saved(library, everything), firm):
+        lists.setdefault(fold(l["name"]), l)
+    songs = set()
+    for l in lists.values():
+        paths = [p for p in l["paths"] if p in can]
+        if not (firm.get("max") and len(paths) > firm["max"] or firm.get("folders") and len({os.path.dirname(p) for p in paths}) > firm["folders"] or fold(list_dest(firm, l["name"])) in own):
+            songs.update(l["paths"])  # also what can't be copied, so the preview says why
+    return songs
 
 
 def list_key(l):
@@ -616,27 +727,52 @@ def show_log(library, req):
             on[r[3]] = (dest, r)
         else:  # its file was moved or renamed in the library since
             spare[pl.title_key(r[0]), pl.artist_key(r[1]), r[2], os.path.splitext(dest)[1].lower()].append((dest, r))
-    states, used = {}, set()
+    in_lists = list_songs(library, everything, firm, log["fs"], log.get("own"))
+    states, used, absent = {}, set(), set()  # absent: songs that aren't on the player but could be
     for s in everything:
         got = on.get(s["path"])
         if not got and (same := spare.get((pl.title_key(s["title"]), pl.artist_key(s["artist"]), pl.album_key(s), os.path.splitext(s["path"])[1].lower()))):
             got = same.pop()
         if got:
             used.add(got[0])
-        chosen = picks is None or pl.album_key(s) in picks
-        if chosen and not got:
-            if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []):
-                states[s["path"]] = "new"
+        chosen = picks is None or pl.album_key(s) in picks or opts.get("playlists", True) and s["path"] in in_lists
+        if not got:
+            if os.path.splitext(s["path"])[1].lower() not in firm.get("skip", []) and not (log["fs"] == "msdos" and s["bytes"] > BIGGEST_FAT):
+                absent.add(s["path"])
+                if chosen:
+                    states[s["path"]] = "new"
         elif got and chosen and not up_to_date(got[1][4], [*stamp_of(library / s["path"]), fit.recipe(s, needs)]) and (opts.get("update", True) or got[0] in m["files"]):
             states[s["path"]] = "changed"
         elif got:
             states[s["path"]] = "leaving" if not chosen and opts.get("remove") and got[0] in m["files"] else "on"
     gone = [d for d in log["rows"] if d not in used]
-    leaving = sum(d in m["files"] for d in gone) if opts.get("remove") else 0
-    waiting = [l["name"] for l in pl.saved(library, everything) if log["lists"].get(l["name"]) != list_key(l)] if opts.get("playlists", True) and firm.get("folder") else []
+    held = still_there(library, m["files"], paths)
+    leaving = sum(d in m["files"] and not held(m["files"][d]) for d in gone) if opts.get("remove") else 0
+    waiting, synced, why, stuck = [], {}, {}, []
+    folder_of = lambda p: os.path.dirname(on[p][0] if p in on else p)
+    own = {fold(d) for d in log.get("own") or []}
+    for name, l in {l["name"]: l for l in reversed(in_order(pl.saved(library, everything), firm))}.items():
+        key, there = list_key(l), [p for p in l["paths"] if p in absent or states.get(p) in ("new", "changed", "on")]
+        had, left = log["lists"].get(name), log.get("left") or {}
+        less = len(absent.intersection(l["paths"]))
+        if firm.get("folder") and (had != key or name in left):  # why it can't be synced
+            say = f"{firm['name']} reads playlists of up to {firm['max']} songs" if firm.get("max") and len(there) > firm["max"] else \
+                f"{firm['name']} reads playlists from up to {firm['folders']} folders" if firm.get("folders") and len({folder_of(p) for p in there}) > firm["folders"] else \
+                "The card has its own playlist with this name" if fold(list_dest(firm, name)) in own else \
+                "None of its songs are in your library" if not l["paths"] else \
+                "None of its songs can go on this player" if not there else ""
+            if say:
+                why[name] = say
+                stuck.append(name)
+        elif had is not None and less:
+            why[name] = f"{less} of its songs {'is' if less == 1 else 'are'}n't on the player yet"
+        if (had != key or less) and opts.get("playlists", True) and firm.get("folder") and name not in stuck:
+            waiting.append(name)
+        if had is not None and left.get(name, True):  # one that was left out counts only if an older copy is there
+            synced[name] = "on" if had == key and name not in left and not less else "changed"
     count = lambda what: sum(v == what for v in states.values())
     q.emit(type="log", seen=log["seen"], name=log["name"], songs=len(log["rows"]), states=states, new=count("new"), changed=count("changed"), leaving=count("leaving") + leaving,
-           lists=waiting, others=[[*log["rows"][d][:2], log["rows"][d][2].split("\x01")[-1]] for d in sorted(gone)][:2000])
+           lists=waiting, synced=synced, why=why, stuck=stuck, others=[[*log["rows"][d][:2], log["rows"][d][2].split("\x01")[-1]] for d in sorted(gone)][:2000])
 
 
 def set_choices(req):
@@ -795,7 +931,7 @@ def sync(library, req):
         p["theirs"] = [j["dest"] for j in p["jobs"] if j["theirs"]]
     root, mem, files, top = p["root"], p["mem"], p["mem"]["files"], mount_of(library)
     if not p["fits"]:
-        raise q.Halt("There isn't enough room on the card. Choose fewer albums and check again.")
+        raise q.Halt("There isn't enough room on the card. Check the card again to see how much is missing.")
     if len(p["gone"]) > req.get("agreed", 0):
         raise q.Halt("The songs to remove have changed since you checked. Check the card again.")
     if len(p["theirs"]) > req.get("agreed_replace", 0):
@@ -839,6 +975,8 @@ def sync(library, req):
                 files.pop(r, None)
                 if mem["log"]:
                     mem["log"]["rows"].pop(r, None)
+                    for n in [n for n in mem["log"]["lists"] if p["firm"].get("folder") and fold(list_dest(p["firm"], n)) == fold(r)]:
+                        del mem["log"]["lists"][n]
                 done["removed"] += is_song(r)
                 touched.add(os.path.dirname(r))
             except OSError as x:
@@ -1073,7 +1211,7 @@ def bring(library, req):
 def main():
     a = argparse.ArgumentParser()
     a.add_argument("folder")
-    a.add_argument("do", choices=["cards", "plan", "sync", "log", "choose", "find", "bring", "covers", "tag"])
+    a.add_argument("do", choices=["cards", "plan", "sync", "log", "choose", "find", "bring", "covers", "tag", "contents", "erase"])
     a.add_argument("--list")
     opt = a.parse_args()
     q.JSON = True
@@ -1099,6 +1237,8 @@ def main():
                 show_log(library, req)
             elif opt.do == "tag":
                 tag_card(library, req)
+            elif opt.do in ("contents", "erase"):
+                (before_erasing if opt.do == "contents" else erase)(library, req)
             elif opt.do == "covers":
                 make_covers(library, req)
             elif opt.do in ("find", "bring"):

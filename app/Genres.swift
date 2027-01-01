@@ -55,12 +55,16 @@ struct GenreList: View {
                 .controlSize(.small).fixedSize().accessibilityLabel("Genres: \(label)")
                 .popover(isPresented: $open, arrowEdge: .trailing) {
                     VStack(spacing: 8) {
-                        TextField("Find", text: $find).textFieldStyle(.roundedBorder)
+                        TextField("Find", text: $find).textFieldStyle(.roundedBorder).onSubmit { open = false }
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 2) { ForEach(found(genres, find)) { group($0) } }.padding(.horizontal, 2)
                         }.frame(height: 280)
-                        Button("Clear") { chosen = [] }.disabled(chosen.isEmpty).frame(maxWidth: .infinity, alignment: .leading)
-                    }.padding(12).frame(width: 290)
+                        HStack {
+                            Button("Clear") { chosen = [] }.disabled(chosen.isEmpty)
+                            Spacer()
+                            Button("OK") { open = false }.keyboardShortcut(.defaultAction)  // what was ticked already counts
+                        }
+                    }.foregroundStyle(Color.plain).padding(12).frame(width: 290).background(Color.raised)  // the system's own can be dark in a light theme
                 }
         }
     }

@@ -510,6 +510,62 @@ def also4_count_after_one_playlist():
 
 
 @test
+def playlists_on_the_player():
+    w = World()
+    w.card = image("exfat")
+    for i in (1, 2, 3):
+        flac(w.lib / f"Band/Album/0{i}.flac", f"Song {i}", track=i, tone=300 + 90 * i)
+    song = lambda *n: [f"Band/Album/0{i}.flac" for i in n]
+    save = lambda name, *n: w.run("playlists.py", "save", req={"format": "q2-pod", "name": name, "paths": song(*n), "replace": True})
+    save("Mix", 1)
+    save("Road", 2)
+    w.sync()
+    card = w.run("sync.py", "cards")["cards"]["cards"][0]
+    log = lambda: w.run("sync.py", "log", req={"id": card["id"]})["log"]
+    check("both playlists count as synced", log()["synced"] == {"Mix": "on", "Road": "on"} and not log()["lists"], log())
+    save("New", 3)
+    save("Mix", 1, 2)
+    now = {"Mix": "changed", "Road": "on"}
+    check("a changed one and a new one are told apart", log()["synced"] == now and sorted(log()["lists"]) == ["Mix", "New"], log())
+    w.plan()
+    check("looking at the card doesn't change that", log()["synced"] == now and sorted(log()["lists"]) == ["Mix", "New"], log())
+    w.sync(only=["_explaylist_data/New.m3u"])
+    check("syncing one leaves the others as they were", log()["synced"] == {**now, "New": "on"} and log()["lists"] == ["Mix"], log())
+    w.plan(playlists=False)
+    check("with Copy my playlists off, those on the card still count", log()["synced"] == {**now, "New": "on"}, log())
+    (w.card / "_explaylist_data/Road.m3u").unlink()
+    w.plan(playlists=False)
+    check("one that was deleted from the card doesn't", log()["synced"] == {"Mix": "changed", "New": "on"}, log())
+    w.sync()
+    check("a full sync brings them all up to date", log()["synced"] == {"Mix": "on", "Road": "on", "New": "on"} and not log()["lists"], log())
+    (w.card / "_explaylist_data/Own.m3u").write_text("../" + next(w.card.rglob("*1*.flac")).relative_to(w.card).as_posix() + "\n")
+    save("Own", 3)
+    w.sync()
+    check("a playlist left out for the card's own isn't called synced, and isn't waiting", "Own" not in log()["synced"] and not log()["lists"], log())
+    check("it says why", "its own playlist" in log()["why"].get("Own", "") and log()["stuck"] == ["Own"] and list(log()["why"]) == ["Own"], log())
+    save("Own", 2, 3)
+    check("also after it was changed here", log()["stuck"] == ["Own"] and not log()["lists"], log())
+    w.sync(only=["_explaylist_data/New.m3u"])
+    check("and after another one was synced", log()["stuck"] == ["Own"], log())
+    (w.lib / "_explaylist_data/Gone.m3u").write_text("../Band/Album/missing.flac\n")
+    check("one without any songs says so", "in your library" in log()["why"].get("Gone", "") and "Gone" in log()["stuck"] and "Gone" not in log()["lists"], log())
+    (w.lib / "_explaylist_data/Gone.m3u").unlink()
+    save("Fresh", 1)
+    unticked = w.run("sync.py", "log", req={"id": card["id"], "settings": {"picks": [], "firmware": "q2-pod", "playlists": True, "remove": True}})["log"]
+    check("one whose songs aren't ticked still waits, because its songs go along", "Fresh" in unticked["lists"] and not unticked["why"].get("Fresh"), unticked)
+    (w.lib / "_explaylist_data/Fresh.m3u").unlink()
+    long = w.run("sync.py", "log", req={"id": card["id"], "settings": {"firmware": "neo-ce", "playlists": True}})["log"]
+    check("a firmware's limits aren't in the way of short ones", not long["why"], long)
+    (w.lib / "Playlists").mkdir(exist_ok=True)
+    (w.lib / "Playlists/Long.m3u").write_text("../Band/Album/01.flac\n" * 160)
+    long = w.run("sync.py", "log", req={"id": card["id"], "settings": {"firmware": "neo-ce", "playlists": True}})["log"]
+    check("one that's too long for the firmware says so", "up to 150" in long["why"].get("Long", "") and long["stuck"] == ["Long"] and "Long" not in long["lists"], long)
+    (w.lib / "Playlists/Long.m3u").unlink()
+    w.sync(playlists=False, remove=True, agreed=9)
+    check("removed playlists don't count anymore", log()["synced"] == {}, log())
+
+
+@test
 def resume2_playlists_keep_songs_already_on_the_card():
     w = World()
     w.card = image("exfat")
@@ -518,13 +574,14 @@ def resume2_playlists_keep_songs_already_on_the_card():
     w.run("playlists.py", "save", req={"format": "q2-pod", "name": "Mix", "paths": [f"{x}/Album/01.flac" for x in ("Ann", "Bob", "Cat")]})
     lines = lambda: [x for x in (w.card / "_explaylist_data/Mix.m3u").read_text(encoding="utf-8").splitlines() if x[0] != "#"]
     w.sync(picks=["Ann\x01Album", "Bob\x01Album"])
-    check("a song that isn't on the card is left out", len(lines()) == 2, lines())
-    p = w.plan(picks=["Ann\x01Album"])["plan"]
-    check("a song on the card stays in the playlist when its artist isn't ticked", p["playlists"] == [], p)
+    check("a song from an album that isn't ticked comes along", len(lines()) == 3, lines())
     p = w.plan(picks=["Ann\x01Album"], remove=True)["plan"]
-    check("a song that gets removed is taken out", p["remove"] >= 1 and p["playlists"] == [["Mix", 2]], p)
+    check("and stays when songs are removed, because its playlist needs it", p["remove"] == 0 and p["playlists"] == [], p)
+    w.run("playlists.py", "save", req={"format": "q2-pod", "name": "Mix", "paths": [f"{x}/Album/01.flac" for x in ("Ann", "Bob")], "replace": True})
+    p = w.plan(picks=["Ann\x01Album"], remove=True)["plan"]
+    check("a song that left the playlist is removed", p["remove"] == 1 and p["playlists"] == [["Mix", 0]], p)
     w.sync(picks=["Ann\x01Album"], remove=True, agreed=9)
-    check("and every line still opens a song", len(lines()) == 1 and all((w.card / "_explaylist_data" / x).is_file() for x in lines()), lines())
+    check("and every line still opens a song", len(lines()) == 2 and all((w.card / "_explaylist_data" / x).is_file() for x in lines()), lines())
 
 
 @test
@@ -622,7 +679,7 @@ def sync_on_simulated_cards():
         later(w.lib / "Björk/Début/02.flac")
         s = w.sync()["synced"]
         check(f"{kind}: an edited song is updated", s["updated"] == 1 and s["new"] == 0 and not s["problems"], s)
-        s = w.sync(remove=True, picks=[], agreed=9)["synced"]
+        s = w.sync(remove=True, picks=[], playlists=False, agreed=9)["synced"]
         check(f"{kind}: Remove takes the app's own copies off", s["removed"] == 3 and not [p for p in w.card.rglob("*.flac") if p.name[0] != "."], s)
 
 
@@ -1146,6 +1203,108 @@ def playlists_need_an_import_on_the_q2():
 
 
 @test
+def several_playlists_together():
+    w = World()
+    w.card = image("exfat")
+    for a in ("Ann", "Bob", "Cat", "Dan"):
+        flac(w.lib / f"{a}/Album/01.flac", f"{a} song", a)
+    for name, who in (("One", ("Ann", "Bob")), ("Two", ("Bob", "Cat")), ("Three", ("Dan",))):
+        w.run("playlists.py", "save", req={"format": "q2-pod", "name": name, "paths": [f"{a}/Album/01.flac" for a in who]})
+    s = w.sync(picks=[], playlists=False, only=["_explaylist_data/One.m3u", "_explaylist_data/Two.m3u"])["synced"]
+    songs = sorted(p.parent.parent.name for p in w.card.rglob("*.flac"))
+    check("two playlists bring all their songs, each once", songs == ["Ann", "Bob", "Cat"] and s["new"] == 3 and s["playlists"] == 2 and not s["problems"], [songs, s])
+    check("and no other playlist", sorted(p.name for p in (w.card / "_explaylist_data").glob("[!.]*")) == ["One.m3u", "Two.m3u"])
+
+
+@test
+def formatting_a_card():
+    for kind in ("exfat", "fat32"):
+        w = World()
+        w.card = image(kind)
+        flac(w.lib / "Ann/Album/01.flac", "Mine", "Ann")
+        w.sync()
+        own = w.card / "Own/Album/01.flac"
+        own.parent.mkdir(parents=True)
+        flac(own, "Only here", "Bob")
+        (w.card / "notes.txt").write_text("hello")
+        card = w.run("sync.py", "cards")["cards"]["cards"][0]
+        w.run("sync.py", "choose", req={"id": card["id"], "settings": {"picks": ["Ann\x01Album"], "firmware": "q2-pod"}})
+        ask = {"card": card["path"], "id": card["id"]}
+        files = lambda: sorted(p.name for p in w.card.rglob("*") if p.is_file() and p.name[0] != "." and "." not in str(p.relative_to(w.card))[:1])
+        before = files()
+        r = w.run("sync.py", "contents", req=ask)["contents"]
+        check(f"{kind}: it says what would be lost", (r["songs"], r["only"], r["unread"]) == (2, 1, 0) and r["files"] >= 1 and files() == before, r)
+        e = w.run("sync.py", "erase", req={**ask, "id": "another", "mark": r["mark"]})
+        check(f"{kind}: another card is never erased", "erased" not in e and "nothing was erased" in e["error"]["text"] and files() == before, e)
+        (w.card / "new.txt").write_text("just added")
+        e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
+        check(f"{kind}: nothing is erased when files changed since", "erased" not in e and "changed since" in e["error"]["text"] and (w.card / "new.txt").exists() and own.exists(), e)
+        r = w.run("sync.py", "contents", req=ask)["contents"]
+        with open(own, "rb") as f:
+            f.read(9)
+            e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
+        check(f"{kind}: nothing is erased while a file is open", "erased" not in e and "still using it" in e["error"]["text"] and own.exists(), e)
+        swap = f"import sys; sys.path.insert(0, {str(ENGINE)!r}); import host; from pathlib import Path; host.erase(Path({str(w.card)!r}), {card['fs']!r}, 'X', 'the card from before')"
+        said = subprocess.run([sys.executable, "-B", "-c", swap], capture_output=True, text=True).stderr
+        check(f"{kind}: a card that took the place of the first isn't erased", "isn't the card you were asked about" in said and own.exists(), said[-300:])
+        e = w.run("sync.py", "erase", req={**ask, "mark": r["mark"]})
+        check(f"{kind}: formatting empties it", e.get("erased", {}).get("path") == str(w.card) and files() == [], e)
+        now = w.run("sync.py", "cards")["cards"]["cards"]
+        check(f"{kind}: it keeps its format, name and settings", len(now) == 1 and (now[0]["fs"], now[0]["name"], now[0]["id"]) == (card["fs"], card["name"], e["erased"]["id"]) and now[0]["settings"]["picks"] == ["Ann\x01Album"] and not now[0]["seen"], now)
+        check(f"{kind}: the library isn't changed", (w.lib / "Ann/Album/01.flac").exists())
+        s = w.sync()["synced"]
+        check(f"{kind}: and it can be synced again", s["new"] == 1 and not s["problems"], s)
+        e = w.run("sync.py", "contents", req={"card": str(w.lib), "id": card["id"]})
+        check(f"{kind}: a folder or another drive is refused", "contents" not in e and "nothing was erased" in e["error"]["text"], e)
+
+
+@test
+def playlists_bring_all_their_songs():
+    w = World()
+    w.card = image("exfat")
+    for a in ("Ann", "Bob", "Cat"):
+        flac(w.lib / f"{a}/Album/01.flac", f"{a} song", a)
+    save = lambda name, *who: w.run("playlists.py", "save", req={"format": "q2-pod", "name": name, "paths": [f"{a}/Album/01.flac" for a in who], "replace": True})
+    songs = lambda: sorted(p.parent.parent.name for p in w.card.rglob("*.flac"))
+    save("Mix", "Ann", "Bob")
+    ann = {"picks": ["Ann\x01Album"]}
+    w.sync(**ann, playlists=False)
+    check("with Copy my playlists off, only what's ticked is copied", songs() == ["Ann"], songs())
+    w.sync(**ann)
+    check("with it on, a playlist's songs come along from albums that aren't ticked", songs() == ["Ann", "Bob"], songs())
+    lines = [l for l in (w.card / "_explaylist_data/Mix.m3u").read_text().splitlines() if l and l[0] != "#"]
+    check("and the playlist on the player has them all", len(lines) == 2 and all((w.card / "_explaylist_data" / l).is_file() for l in lines), lines)
+    card = w.run("sync.py", "cards")["cards"]["cards"][0]
+    log = lambda **k: w.run("sync.py", "log", req={"id": card["id"], "settings": {"firmware": "q2-pod", "playlists": True, **ann, **k}})["log"]
+    check("nothing is waiting then", log()["synced"] == {"Mix": "on"} and not log()["lists"] and log()["new"] == 0, log())
+    p = w.plan(**ann, remove=True)["plan"]
+    check("Remove what I no longer sync leaves them there", p["remove"] == 0, p)
+    next(p for p in w.card.rglob("*.flac") if p.parent.parent.name == "Bob").unlink()
+    w.plan(**ann)
+    check("a playlist that misses songs on the player isn't called up to date", log()["synced"] == {"Mix": "changed"} and log()["lists"] == ["Mix"] and log()["new"] == 1 and log()["why"]["Mix"].startswith("1 of its songs isn't"), log())
+    w.sync(**ann)
+    check("the next sync brings the missing one", songs() == ["Ann", "Bob"] and log()["synced"] == {"Mix": "on"} and not log()["why"], log())
+
+
+@test
+def playlists_on_a_neo_with_hydos():
+    w = World()
+    w.card = image("exfat")
+    flac(w.lib / "Band/Album/01.flac", "One")
+    w.run("playlists.py", "save", req={"format": "neo-ce", "name": "Mix", "paths": ["Band/Album/01.flac"], "replace": True})
+    w.sync(firmware="neo-ce")
+    card = w.run("sync.py", "cards")["cards"]["cards"][0]
+    log = w.run("sync.py", "log", req={"id": card["id"], "settings": {"firmware": "neo-hydos", "playlists": True}})["log"]
+    check("playlists from Community Edition count for Hydos too", log["synced"] == {"Mix": "on"} and not log["lists"] and not log["why"], log)
+    p = w.plan(firmware="neo-hydos")["plan"]
+    check("so there's nothing to copy again", p["new"] + p["updated"] + len(p["playlists"]) == 0, p)
+    (w.card / "Playlists/Mix.m3u").unlink()
+    w.sync(firmware="neo-hydos")
+    lines = [l for l in (w.card / "Playlists/Mix.m3u").read_text().splitlines() if l and l[0] != "#"]
+    check("and Hydos gets its own", len(lines) == 1 and (w.card / "Playlists" / lines[0]).is_file(), lines)
+
+
+@test
 def edit_details_of_songs():
     w = World()
     a = flac(w.lib / "Band/Album/01.flac", "One", "Band", "Album", 1, date="1999", originaldate="1998-03-02", genre="Rock")
@@ -1446,6 +1605,77 @@ def firmware_inside_the_player():
         check("over Hydos it goes on the card instead", w.run("firmware.py", "drives", req={**neo, "now": "neo-hydos"})["drives"]["drives"] == [])
     finally:
         del os.environ["DAPTIMIZER_TEST_PLAYER"]
+
+
+@test
+def album_still_downloading_stays_on_the_player():
+    w = World(); w.card = image("exfat")
+    for i in (1, 2): flac(w.lib / f"Band/Album/0{i}.flac", f"Song {i}", track=i)
+    flac(w.lib / "Ann/Other/01.flac", "Else", "Ann", "Other")
+    w.sync()
+    (w.lib / "Band/Album/03.flac.part").write_bytes(b"x")
+    p = w.plan(remove=True)["plan"]
+    check("a folder that's still downloading isn't taken off the player", p["remove"] == 0, p["removed"])
+    card = json.loads(next((w.state / "cards").glob("*.json")).read_text())
+    l = w.run("sync.py", "log", req={"id": next((w.state / "cards").glob("*.json")).stem, "settings": {**card["settings"], "remove": True}})["log"]
+    check("nor does the log say so", l["leaving"] == 0, l)
+
+@test
+def names_that_are_not_text():
+    w = World()
+    if sys.platform == "darwin":
+        return  # macOS drives only take proper text
+    flac(w.lib / "Band/Album/01.flac", "Song")
+    os.rename(os.fsencode(w.lib / "Band/Album/01.flac"), os.fsencode(w.lib / "Band/Album") + b"/caf\xe9.flac")
+    flac(w.lib / "Band/Other/01.flac", "Fine", album="Other")
+    s, l = w.scan(), w.run("playlists.py", "songs")
+    check("the scan leaves out the file and says so", len(s["albums"]) == 1 and len(s["scanned"]["skipped"]) == 1, s)
+    check("the other songs can go in playlists", len(l["songs"]["songs"]) == 1, l)
+
+@test
+def cover_search_without_internet():
+    w = World()
+    out = inside(w, """
+import types, urllib.error, daptimizer as q
+asked = []
+def fetch(url):
+    asked.append(url); raise urllib.error.URLError(TimeoutError("timed out"))
+q.fetch = fetch
+for n in "First", "Second", "Third": q.search_cover("Band", n)
+print("asked", len(asked))
+""", w.lib)
+    check("a site that doesn't answer isn't asked for every album", "asked 2" in out, out)
+
+
+@test
+def second_scan_reads_only_what_changed():
+    w = World()
+    for i in (1, 2, 3):
+        flac(w.lib / f"Band/Album/0{i}.flac", f"Song {i}", track=i, picture=jpeg("navy", 320))
+    (w.lib / "Band/Album/cover.jpg").write_bytes(jpeg("navy", 320))
+    w.optimize()
+    first, again = w.scan(), w.scan()
+    check("a second scan says the same", first["albums"] == again["albums"] and first["scanned"] == again["scanned"], (first, again))
+    code = """
+import daptimizer as q
+read = []
+real = q.Track.__init__
+def init(self, path): read.append(Path(path).name); real(self, path)
+q.Track.__init__ = init
+sys.argv = ["x", sys.argv[1], "--app", "scan", "--offline"]
+q.os._exit = lambda n: None
+q.main()
+print("read", sorted(read))
+"""
+    check("and opens no songs", "read []" in inside(w, code, w.lib))
+    f = FLAC(w.lib / "Band/Album/02.flac"); size = os.path.getsize(f.filename)
+    f["artist"] = "Bond"; f.save()
+    out = inside(w, code, w.lib)
+    check("a song of the same size with other tags is read again", os.path.getsize(f.filename) == size and "read ['02.flac']" in out, out[-300:])
+    f["artist"] = "Band feat. Ann"; f.save()
+    check("and its change is found", any(c[0] == "artist" for c in w.scan()["albums"][0]["changes"]))
+    (w.lib / "Band/Album/cover.jpg").write_bytes(jpeg("red", 900))
+    check("so is a larger folder image", any(c[0] == "cover" for c in w.scan()["albums"][0]["changes"]))
 
 
 def main():

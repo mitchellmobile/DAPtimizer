@@ -9,7 +9,7 @@ struct ArtistPage: View {
     struct Shelf: Identifiable { let album: Album; let songs: [Line]; var id: String { album.id } }
     struct Line: Identifiable { let path, title, by: String; let disc, track, secs: Int; var id: String { path } }
 
-    var albums: [Album] { store.albums.filter { $0.artist == name } }
+    var albums: [Album] { store.albums(by: name) }
 
     /// The songs of each album in order. A search keeps the songs that match, or a whole album when its title does.
     var shelves: [Shelf] {
