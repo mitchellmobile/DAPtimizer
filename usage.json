@@ -1,0 +1,19 @@
+{
+  "key": "A-US-4383533450",
+  "features": {
+    "open": "Open the app",
+    "daptimizer.py apply": "Optimize",
+    "daptimizer.py undo": "Undo Last Run",
+    "daptimizer.py artist": "Change Artist",
+    "daptimizer.py combine": "Combine Discs",
+    "daptimizer.py edit": "Edit Details",
+    "daptimizer.py cover": "Choose Cover",
+    "sync.py sync": "Sync",
+    "sync.py bring": "Bring music in",
+    "sync.py erase": "Format Card",
+    "playlists.py import": "Import a list",
+    "playlists.py save": "Save playlist",
+    "organize.py gather": "Gather music",
+    "firmware.py put": "Install firmware"
+  }
+}

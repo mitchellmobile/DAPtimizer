@@ -4,6 +4,12 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+### New
+
+- **Share which features you use:** the app asks once whether it may send the names of the features you use, such as Sync. Nothing is sent unless you click **Share**. Song names, artists, files and folders are never sent, and you can change your answer in the settings.
+
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

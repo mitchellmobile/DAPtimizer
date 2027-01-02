@@ -110,6 +110,7 @@ public class MainWindow : Window
     public async void Begin()
     {
         if (!Settings.Now.GuideSeen) guide.Start();
+        _ = Usage.Begin();
         App.Store.SettingsChanged();
         await App.Cards.Watch();
         var drives = await Task.Run(Computer.Drives); var looking = false;
@@ -351,10 +352,11 @@ public class MainWindow : Window
         await Show(close =>
         {
             var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, HorizontalAlignment = HorizontalAlignment.Right };
+            var even = buttons.Contains("Don't Share");  // neither answer stands out, and Enter never says yes by accident
             foreach (var b in buttons.Reverse())
             {
-                var x = Ui.Button(b, () => { picked = b; close(); }, b == buttons[0] ? "warm" : "");
-                x.IsDefault = b == buttons[0]; x.IsCancel = buttons.Length == 1 || b is "Cancel" or "Later" || b == "OK";
+                var x = Ui.Button(b, () => { picked = b; close(); }, b == buttons[0] && !even ? "warm" : "");
+                x.IsDefault = b == (even ? "Don't Share" : buttons[0]); x.IsCancel = buttons.Length == 1 || b is "Cancel" or "Later" or "Don't Share" || b == "OK";
                 row.Children.Add(x);
             }
             return Col(14, Text(title, 17, wrap: true), new ScrollViewer { MaxHeight = 300, Content = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Foreground = Soft } }, row);

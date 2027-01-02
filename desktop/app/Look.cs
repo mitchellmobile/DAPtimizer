@@ -157,8 +157,9 @@ public static class Look
         // apart from the rest, which is drawn again with every color while the slider moves
         var own = new Part(() => (Now.Style, Pick(StyleOf(Now.Id)) == StyleOf(Now.Id).Sets.Length), () => Pick(StyleOf(Now.Id)) == StyleOf(Now.Id).Sets.Length ? Mixer(Own(StyleOf(Now.Id))) : null);
         var done = Button("Done", close, "warm"); done.IsCancel = true; done.HorizontalAlignment = HorizontalAlignment.Right;
-        App.Themed = () => { cards.Update(); colors.Update(); own.Update(); };
-        return Col(18, Text("Appearance", 18), cards, Divider(), colors, own, done);
+        var share = Usage.Available ? new Part(() => Now, () => Col(18, Divider(), Switch("Share which features you use", Usage.What, Settings.Now.ShareUsage == true, Usage.Answer))) : null;
+        App.Themed = () => { cards.Update(); colors.Update(); own.Update(); share?.Update(); };
+        return Col(18, Text("Appearance", 18), cards, Divider(), colors, own, share, done);
     }
 
     static Control Choice(string name, int? dot, bool on, Action pick)
