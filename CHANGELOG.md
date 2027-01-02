@@ -4,6 +4,14 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.
+
+### New
+
+- **Not yet tested:** the app now says when a player's settings haven't been tried on a real one, under **Model** when you add or edit a DAP. Only the Shanling Q2 and Fosi Audio DAP Neo have been tried. **Install firmware** says it too for the Shanling M1 Plus and DAP Neo, because firmware has only been installed on a real Q2.
+
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

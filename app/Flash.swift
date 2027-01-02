@@ -14,6 +14,7 @@ struct Firmwares: Decodable, Hashable {
     /// What the picture of the buttons to press says.
     struct Buttons: Decodable, Hashable { let title, text: String }
     let kind, help: String
+    var tested: Bool? = nil   // true once this app has put a firmware on a real one
     let buttons: Buttons?   // how to start it with the player's buttons
     let stuck: String?
     let choices: [Choice]
@@ -214,6 +215,9 @@ struct FlashSheet: View {
             }
             if !f.replace.isEmpty {
                 box(warn: true) { Text("These files on \(f.target?.name ?? "the drive") look like firmware too, and the player could take the wrong one: \(f.replace.joined(separator: ", ")). Flash replaces them.") }
+            }
+            if f.player.firmware?.tested != true {
+                Label("Not yet tested. This app hasn't installed firmware on a real \(f.player.short) yet.", systemImage: "exclamationmark.triangle").font(.ui(size: 14)).fixedSize(horizontal: false, vertical: true)
             }
             Text("Your music isn't touched. An older firmware file on the card is replaced. Charge the player first: if an update is interrupted, it may not start any more." + (["Shanling", "Fosi Audio"].contains(f.choice.by) ? "" : " \(f.player.maker) doesn't support this firmware."))
                 .font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)

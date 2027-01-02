@@ -16,7 +16,7 @@ public record FirmwareChoice(string Id, string Name, string By, string Note, str
     public override string ToString() => Name;
 }
 public record FirmwareButtons(string Title, string Text);  // what the picture of the buttons to press says
-public record Firmwares(string Kind, string Help, FirmwareChoice[] Choices, string? Stuck = null, FirmwareButtons? Buttons = null);
+public record Firmwares(string Kind, string Help, FirmwareChoice[] Choices, string? Stuck = null, FirmwareButtons? Buttons = null, bool? Tested = null);
 public record FirmwareFile(string Path, string Name, string Version, long Bytes, string Sha, bool Sure);
 public record FirmwareDrive(string Id, string Name, string Path, long Free, bool Locked) { public override string ToString() => Name; }
 
@@ -149,6 +149,7 @@ public static class Flash
                 else if (looked)
                     body.Children.Add(Box(Kind_.Plain, Text(way.To == "card" ? $"Plug in your {player.Short} with its memory card in it." : $"Plug in your {player.Short} with its USB cable. It shows up as a drive named {way.To}.", 13, wrap: true), Button("Look Again", Look, "small")));
                 if (replace.Length > 0) body.Children.Add(Box(Kind_.Warn, Text($"These files on {drives.FirstOrDefault(d => d.Id == drive)?.Name ?? "the drive"} look like firmware too, and the player could take the wrong one: {string.Join(", ", replace)}. Flash replaces them.", 13, wrap: true)));
+                if (all.Tested != true) body.Children.Add(new Grid { ColumnDefinitions = new("26,*") }.With(Icon("warning", 17, Amber).Top_(), Text($"Not yet tested. This app hasn't installed firmware on a real {player.Short} yet.", 13, wrap: true).In(1)));
                 body.Children.Add(Note("Your music isn't touched. An older firmware file on the card is replaced. Charge the player first: if an update is interrupted, it may not start any more." + (choice.By is "Shanling" or "Fosi Audio" ? "" : $" {player.Maker} doesn't support this firmware.")));
             }
             if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
