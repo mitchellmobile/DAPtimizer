@@ -1302,6 +1302,9 @@ def playlists_on_a_neo_with_hydos():
     w.sync(firmware="neo-hydos")
     lines = [l for l in (w.card / "Playlists/Mix.m3u").read_text().splitlines() if l and l[0] != "#"]
     check("and Hydos gets its own", len(lines) == 1 and (w.card / "Playlists" / lines[0]).is_file(), lines)
+    w.sync(firmware="neo-os")
+    lines = [l for l in (w.card / "Playlists/Mix.m3u8").read_text().splitlines() if l and l[0] != "#"]
+    check("Neo-OS gets the kind of file it reads", len(lines) == 1 and (w.card / "Playlists" / lines[0]).is_file(), lines)
 
 
 @test
@@ -1522,6 +1525,42 @@ def firmware_files():
 
 
 @test
+def newest_firmware_on_github():
+    """Neo-OS names its file after its version, so the newest release is asked which file it has."""
+    import hashlib
+    w = World()
+    code = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import firmware as f
+q, case = f.q, json.loads(sys.argv[2])
+data = open(case["file"], "rb").read()
+def fetch(url):
+    if case["down"]: raise OSError("rate limit")
+    return json.dumps({"assets": [{"name": n, "browser_download_url": case["at"] + n, "digest": "sha256:" + case["sha"]} for n in case["names"]]}).encode()
+q.fetch, f.download = fetch, lambda url, name: (print(json.dumps({"type": "asked", "url": url})), (data, "9.9"))[1]
+q.JSON = True
+try: f.get({"model": "fosi-dap-neo", "choice": "neo-os", "now": case["now"]})
+except q.Halt as x: q.emit(type="error", text=str(x))
+"""
+    f = w.dir / "neo.img"
+    f.write_bytes(rockchip())
+    sha, home = hashlib.sha256(f.read_bytes()).hexdigest(), "https://github.com/Carbon-66/Neo-OS/releases/download/v9.9/"
+    def get(**k):
+        case = {"file": str(f), "down": False, "at": home, "sha": sha, "names": ["DP3_V210.IMG", "source.zip"], "now": "neo-stock", **k}
+        out = subprocess.run([sys.executable, "-B", "-c", code, str(ENGINE), json.dumps(case)], capture_output=True, text=True, env=w.env())
+        return {e["type"]: e for e in map(json.loads, out.stdout.splitlines())} or out.stderr
+    r = get()
+    check("a newer file with another name is found and keeps its name", r["asked"]["url"] == home + "DP3_V210.IMG" and r["ready"]["name"] == "DP3_V210.IMG" and r["ready"]["version"] == "9.9" and r["ready"]["sure"], r)
+    r = get(sha="0" * 64)
+    check("one that doesn't match GitHub's checksum isn't kept", "ready" not in r and "checksum" in r["error"]["text"], r)
+    usual = "https://github.com/Carbon-66/Neo-OS/releases/latest/download/DP3_V200.IMG"
+    check("when GitHub doesn't answer, the usual address is used", (r := get(down=True))["asked"]["url"] == usual and r["ready"]["name"] == "DP3_V200.IMG", r)
+    check("an address outside the project isn't followed", get(at="https://example.com/")["asked"]["url"] == usual)
+    r = get(now="neo-hydos")
+    check("over Hydos, Fosi's own has to go on first", "asked" not in r and "Fosi's own" in r["error"]["text"], r)
+
+
+@test
 def firmware_on_a_card():
     w = World()
     w.card = image("fat32", "300m")
@@ -1603,6 +1642,8 @@ def firmware_inside_the_player():
         r = w.run("firmware.py", "put", req={**more, "replace": r["there"]["files"]})
         check("and replaced after a yes", "copied" in r and not (player / "my disk.img").exists(), r)
         check("over Hydos it goes on the card instead", w.run("firmware.py", "drives", req={**neo, "now": "neo-hydos"})["drives"]["drives"] == [])
+        check("and over Neo-OS too", w.run("firmware.py", "drives", req={**neo, "now": "neo-os"})["drives"]["drives"] == [])
+        check("Neo-OS goes in the player itself over Fosi's own", [x["path"] for x in w.run("firmware.py", "drives", req={**neo, "choice": "neo-os"})["drives"]["drives"]] == [str(player)])
     finally:
         del os.environ["DAPTIMIZER_TEST_PLAYER"]
 

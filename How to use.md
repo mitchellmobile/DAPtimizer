@@ -67,7 +67,7 @@ You can put custom firmware on some players, and go back to the maker's own. Cli
 |---|---|---|
 | Shanling Q2 | Q2 Pod | From Shanling's page |
 | Shanling M1 Plus | M1+ Music | From Shanling's page |
-| Fosi Audio DAP Neo | Hydos | From Fosi's page |
+| Fosi Audio DAP Neo | Hydos or Neo-OS | From Fosi's page |
 
 **Before you start:** charge the player and back up its card. If an update is interrupted, the player may not start any more. The player's maker doesn't support custom firmware.
 
@@ -86,6 +86,8 @@ If the Q2 starts as usual instead, turn it off and try again, pressing « first.
 
 **Flash** works the same way. On an M1 Plus, you then start the update from the player's menu. On a DAP Neo, pick what it runs today under **On it now**, because that decides where the file goes and how the update starts. With Fosi's firmware, connect the player itself: it shows up as a drive named DAP Sys. The app shows the steps for your player.
 
+**Newest versions:** each time you click **Flash**, the app gets the newest version of the custom firmware that its maker has released. Q2 Pod, M1+ Music and Neo-OS come from GitHub, and Hydos comes from its maker's site.
+
 **Going back to the maker's own firmware**
 
 Under **Install**, pick the maker's own. Click **Open Its Page**, download the firmware there, and click **Choose the File**. You don't have to unzip it. Then click **Flash**.
@@ -94,9 +96,11 @@ Under **Install**, pick the maker's own. Click **Open Its Page**, download the f
 - **Wrong files are refused.** Shanling's updates say which player they're for, so the app won't copy an M1 Plus update to a Q2. It also won't use a damaged file, or a card that belongs to another DAP. If a file doesn't say which player it's for, the app tells you and asks you to confirm where you got it.
 - **Your music isn't touched.** An older firmware file on the card is replaced, so the player can't take the wrong one. On a DAP Neo, the app asks first, because an `.img` file may be something else.
 - **kanofw on a DAP Neo** can't be replaced from here. Go back to Fosi's own firmware first, with the steps on kanofw's page.
+- **From Hydos to Neo-OS, or back,** install Fosi's own firmware in between. Neither maker says that one installs over the other.
+- **If Neo-OS doesn't start,** bringing the player back needs a 64-bit Windows PC. The steps are on the **Recovery** tab of its page.
 - **If the player doesn't start,** click **If something goes wrong** for its recovery steps.
 
-Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
+Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music, Hydos and Neo-OS downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
 
 ## Optimization settings
 
@@ -261,6 +265,7 @@ Drag songs in the list to change the order. Give a new playlist a name and click
 | Echo Mini | EchoPod | `Playlists`, relative paths |
 | DAP Neo | Fosi's own | No playlist support listed by Fosi |
 | DAP Neo | Hydos | `Playlists`, relative paths. The player reads up to 48 playlists |
+| DAP Neo | Neo-OS | `Playlists`, relative paths, M3U8 (not tried on a player yet) |
 | Android | Poweramp | `Playlists`, relative paths, M3U8 |
 
 Playlists are saved in your music folder. To put one on your player, connect it, open the playlist and click **Sync to Player**. You can also right-click it in the sidebar, or click **Sync** beside it on the **DAP playlists** page. You'll see what will be copied first. Only that playlist and any of its songs that are missing or out of date are copied, nothing is removed, and your other choices for the player stay as they are. A full **Sync** copies all your playlists when **Copy my playlists** is on, with all of their songs, even from albums you haven't ticked in **DAP music**. If they don't all fit, the check says how much room is missing. Turn off **Copy my playlists** and sync only the playlists you want.
