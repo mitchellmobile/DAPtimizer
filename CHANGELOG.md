@@ -4,6 +4,14 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.
+
+### New
+
+- **Report a Problem:** when something goes wrong, or the app closed unexpectedly the last time, you can report it. A filled-in form opens on GitHub in your browser, and nothing is posted until you submit it. The app doesn't put song names, folder names, or your name in the report. You need a free GitHub account.
+
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

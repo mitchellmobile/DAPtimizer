@@ -578,11 +578,10 @@ def main():
                 reached = pop.update(songs)
             send_songs(library, songs, pop, reached)
     except q.Halt as x:
-        q.emit(type="error", text=str(x))
+        q.emit(type="error", text=str(x), detail=q.fault(x))
     except Exception as x:
-        import traceback
         text = "Can't reach the internet right now." if isinstance(x, urllib.error.URLError) else f"Something unexpected happened: {x}"
-        q.emit(type="error", text=q.FULL_DISK if q.disk_full(x) else text, detail=traceback.format_exc())
+        q.emit(type="error", text=q.FULL_DISK if q.disk_full(x) else text, detail=q.fault(x))
     sys.stdout.flush()
     os._exit(0)
 

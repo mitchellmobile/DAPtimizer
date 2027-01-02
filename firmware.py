@@ -356,7 +356,7 @@ def main():
         else:
             (get if opt.do == "get" else check)(req)
     except q.Halt as x:
-        q.emit(type="error", text=str(x))
+        q.emit(type="error", text=str(x), detail=q.fault(x))
     except Exception as x:
         if req.get("card") and not host.mounted(req["card"]):
             text = "The drive was disconnected, so the firmware wasn't copied. Connect it and try again."
@@ -364,7 +364,7 @@ def main():
             text = "There isn't enough room, so it stopped."
         else:
             text = f"Something unexpected happened: {x}"
-        q.emit(type="error", text=text)
+        q.emit(type="error", text=text, detail=q.fault(x))
     sys.stdout.flush()
     os._exit(0)
 

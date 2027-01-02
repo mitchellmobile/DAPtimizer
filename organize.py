@@ -328,9 +328,9 @@ def main():
         req = json.loads(Path(opt.list).read_text(encoding="utf-8")) if opt.list else {}
         {"places": lambda: places(target), "look": lambda: look(target, req), "gather": lambda: gather(target, req), "undo": lambda: undo(target)}[opt.do]()
     except q.Halt as x:
-        q.emit(type="error", text=str(x))
+        q.emit(type="error", text=str(x), detail=q.fault(x))
     except Exception as x:
-        q.emit(type="error", text=q.FULL_DISK if q.disk_full(x) else f"Something unexpected happened: {x}")
+        q.emit(type="error", text=q.FULL_DISK if q.disk_full(x) else f"Something unexpected happened: {x}", detail=q.fault(x))
     sys.stdout.flush()
     os._exit(0)
 

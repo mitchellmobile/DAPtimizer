@@ -158,7 +158,7 @@ public static class Look
         var own = new Part(() => (Now.Style, Pick(StyleOf(Now.Id)) == StyleOf(Now.Id).Sets.Length), () => Pick(StyleOf(Now.Id)) == StyleOf(Now.Id).Sets.Length ? Mixer(Own(StyleOf(Now.Id))) : null);
         var done = Button("Done", close, "warm"); done.IsCancel = true; done.HorizontalAlignment = HorizontalAlignment.Right;
         App.Themed = () => { cards.Update(); colors.Update(); own.Update(); };
-        return Col(18, Text("Appearance", 18), cards, Divider(), colors, own, done);
+        return Col(18, Text("Appearance", 18), cards, Divider(), colors, own, Wide(Button("Report a Problem", () => Bugs.Report()), done));
     }
 
     static Control Choice(string name, int? dot, bool on, Action pick)

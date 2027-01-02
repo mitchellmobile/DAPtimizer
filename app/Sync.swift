@@ -533,7 +533,7 @@ struct SyncPage: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text(warning($0)) }
         .alert("\(s.wiped ?? "The card") is formatted", isPresented: Binding(get: { s.wiped != nil }, set: { if !$0 { s.wiped = nil } })) { Button("OK") {} } message: { Text("It's empty now, and still belongs to \(s.dap.name). To copy your music, click Check the Card.") }
-        .alert("Something went wrong", isPresented: Binding(get: { s.error != nil }, set: { if !$0 { s.error = nil } })) { Button("OK") {} } message: { Text(s.error ?? "") }
+        .wentWrong(Binding(get: { s.error }, set: { s.error = $0 }))
     }
 
     func start() { if let f = firmware { Task { await s.sync(store.library, f.id) } } }

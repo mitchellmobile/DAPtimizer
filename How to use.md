@@ -211,6 +211,16 @@ The first time you open the app, and again after an update, macOS may ask whethe
 
 If you clicked Don't Allow, open System Settings, then Privacy & Security, then Files and Folders, and turn it on for DAPtimizer.
 
+## Reporting a problem
+
+When something goes wrong, the message has a **Report a Problem** button. If the app closed unexpectedly, it offers to report that the next time you open it. You can also report something at any time: on a Mac, open the **Help** menu and choose **Report a Problem**. On Windows and Linux, click the gear and then **Report a Problem**.
+
+1. A form opens on GitHub in your browser. You need a free GitHub account.
+2. Describe what happened. If the app showed a message, type it there.
+3. Check the details that the app filled in, and submit the form.
+
+Nothing is posted until you submit it. Reports are public, so the app fills in only its version, your system, your player's model and firmware, and where in the code the error was. It leaves out the message itself, because that can name a song or a folder.
+
 ## Checking an album's tags
 
 Click an album to see its songs in the panel on the right, each with the tags that are in the file now: title, artist, album, album artist, track, disc, year, genre, volume and cover size. **Hide All** folds them away, and clicking a song opens just that one. A yellow triangle marks a missing title, artist, album or track number, a track number used twice, or an album name that differs from the other songs. To change them, see **Editing song details**.

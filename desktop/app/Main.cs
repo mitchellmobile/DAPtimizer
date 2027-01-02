@@ -34,6 +34,7 @@ public class TheApp : Application
     {
         using var one = new Mutex(true, (OperatingSystem.IsLinux() ? "Global\\" : "") + "DAPtimizer-app", out var first);
         if (!first) return;  // it's open already, and two copies would get in each other's way
+        AppDomain.CurrentDomain.UnhandledException += (_, e) => Bugs.Crashing(e.ExceptionObject);
         AppBuilder.Configure<TheApp>().UsePlatformDetect().StartWithClassicDesktopLifetime(args);
     }
 }
@@ -63,6 +64,7 @@ public class MainWindow : Window
         try { Icon = new(AssetLoader.Open(new("avares://DAPtimizer/icon.png"))); } catch (Exception x) when (x is FileNotFoundException or InvalidOperationException) { }
         guide = new(this);
         App.Changed = () => { App.Themed?.Invoke(); if (queued) return; queued = true; Dispatcher.UIThread.Post(() => { queued = false; Show_(); }, DispatcherPriority.Background); };
+        Bugs.Open = url => _ = Launcher.LaunchUriAsync(new(url));
         App.Ask = Ask; App.ShowReport = r => _ = Report(r); App.ShowMove = m => _ = AskMove(m);
         App.ShowCovers = a => _ = Fixes.ChooseCover(a, this, Show); App.ShowCombine = c => _ = Fixes.Join(c, Show); App.ShowDetails = l => _ = Details.Edit(l, Show); App.ShowReview = l => _ = Fixes.Review(l, Show);
         App.EditDap = (d, c) => Profiles.Edit(d, c, Show); App.AskWhose = c => Profiles.Whose(c, Show); App.OpenFirmware = d => Flash.Open(d, this, Show);
@@ -111,6 +113,7 @@ public class MainWindow : Window
     {
         if (!Settings.Now.GuideSeen) guide.Start();
         App.Store.SettingsChanged();
+        _ = Bugs.AskAboutCrash();
         await App.Cards.Watch();
         var drives = await Task.Run(Computer.Drives); var looking = false;
         timer = new(TimeSpan.FromSeconds(3), DispatcherPriority.Background, async (_, _) =>
@@ -344,7 +347,7 @@ public class MainWindow : Window
     }
     static Control? FirstButton(Control c) => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(c).OfType<Control>().FirstOrDefault(x => x is TextBox or Avalonia.Controls.Button);
 
-    /// The first button is the main one. Escape picks Cancel or Later, or the only button.
+    /// The first button is the main one. Escape picks Cancel, Later or Not Now, or the only button.
     async Task<string?> Ask(string title, string text, string[] buttons)
     {
         string? picked = null;
@@ -354,7 +357,7 @@ public class MainWindow : Window
             foreach (var b in buttons.Reverse())
             {
                 var x = Ui.Button(b, () => { picked = b; close(); }, b == buttons[0] ? "warm" : "");
-                x.IsDefault = b == buttons[0]; x.IsCancel = buttons.Length == 1 || b is "Cancel" or "Later" || b == "OK";
+                x.IsDefault = b == buttons[0]; x.IsCancel = buttons.Length == 1 || b is "Cancel" or "Later" or "Not Now" || b == "OK";
                 row.Children.Add(x);
             }
             return Col(14, Text(title, 17, wrap: true), new ScrollViewer { MaxHeight = 300, Content = new SelectableTextBlock { Text = text, TextWrapping = TextWrapping.Wrap, LineHeight = 18, Foreground = Soft } }, row);

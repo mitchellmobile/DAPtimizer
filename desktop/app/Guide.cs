@@ -26,7 +26,7 @@ public class Guide : Panel
         new("options", "sync", "Sync to your player", "Sync DAP is at the top left, under your DAP. Connect the player or its card and say which DAP it's for. After that, the app loads that DAP by itself. Choose what to copy and click Check the Card. You see every change before anything is copied. Format Card erases a card so you can start fresh, and tells you first what's on it. DAP music and DAP playlists, under it, show what's on your player and what isn't. Tick several playlists there to sync them together.", Filter.Sync),
         new("switches", "switches", "Three switches for each player", "Track what's synced remembers what's on your DAP, for DAP music and DAP playlists. Sync automatically starts when you connect it. Bring music in copies songs from the player to your library. Set each one the way you like.", Filter.Sync),
         new("settings", "gear", "Make it yours", "Click the gear to choose how the app looks: Modern, Material You or Original, on a light or dark page, in colors you like.", Filter.All),
-        new(null, "checked", "You're ready", "Start by setting up your DAP and choosing your music folder. To see this again, click the i button at the top right."),
+        new(null, "checked", "You're ready", "Start by setting up your DAP and choosing your music folder. To see this again, click the i button at the top right. If something goes wrong, click the gear and choose Report a Problem."),
     ];
 
     public static bool Showing { get; private set; }

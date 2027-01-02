@@ -98,6 +98,8 @@ public static class Flash
             var got = await window.StorageProvider.OpenFilePickerAsync(new() { Title = $"Choose the {choice.Name} firmware for {player.Name}", FileTypeFilter = [new("Firmware") { Patterns = all.Kind == "shanling" ? ["*.tar", "*.bin", "*.zip"] : ["*.img", "*.IMG", "*.zip", "*.rar"] }, FilePickerFileTypes.All] });
             if (got.Count > 0 && got[0].TryGetLocalPath() is { } p) await Ready("check", new { model = player.Id, choice = choice.Id, now, file = p });
         }
+        // the message is copied, since it can be gone by the time the button is clicked
+        Control Wrong(string text) => Col(8, Text(text, 12.5, Coral, wrap: true), Button("Report a Problem", () => Bugs.Report(text), "small").LeftSide());
         void Web(string url) => _ = window.Launcher.LaunchUriAsync(new(url));
         Control Box(Kind_ kind, params Control?[] c) => new Border { Background = kind == Kind_.Warn ? Tint : Fill, CornerRadius = R(10), Padding = new(14), Child = Col(8, c) };
 
@@ -120,7 +122,7 @@ public static class Flash
                     body.Children.Add(Note("When the player has started with its new firmware, click It's Installed. The app then saves playlists the way that firmware reads them."));
                 }
                 body.Children.Add(Row(10, Button("If something goes wrong", () => Web(all.Help), "small")));
-                if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
+                if (wrong != null) body.Children.Add(Wrong(wrong));
                 foot.Child = Wide(new Panel(), ejected ? null : Button("Eject", Eject).If(free), Button("Not Yet", () => done()), Button("It's Installed", () => { installed = choice.Id; done(); }, "warm"));
                 return;
             }
@@ -151,7 +153,7 @@ public static class Flash
                 if (replace.Length > 0) body.Children.Add(Box(Kind_.Warn, Text($"These files on {drives.FirstOrDefault(d => d.Id == drive)?.Name ?? "the drive"} look like firmware too, and the player could take the wrong one: {string.Join(", ", replace)}. Flash replaces them.", 13, wrap: true)));
                 body.Children.Add(Note("Your music isn't touched. An older firmware file on the card is replaced. Charge the player first: if an update is interrupted, it may not start any more." + (choice.By is "Shanling" or "Fosi Audio" ? "" : $" {player.Maker} doesn't support this firmware.")));
             }
-            if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
+            if (wrong != null) body.Children.Add(Wrong(wrong));
             var close = Button("Close", () => done()); close.IsCancel = true;
             foot.Child = !free ? Wide(new Panel(), Button("Stop", () => Stop())) : Wide(new Panel(), close, way == null ? null : Button(replace.Length > 0 ? "Replace and Flash" : "Flash", Go, "warm").If(CanFlash()));
         }
