@@ -153,9 +153,12 @@ async Task FixesPart()
     // two discs that show as two albums
     S.Filter = Filter.All; await Task.Delay(300); var one = Of("Skull & Bones (1)"); Ok(one?.Apart.Length == 2, "discs that belong together are found"); if (one == null) return;
     S.Select(one.Id, false); await Task.Delay(1500); Ok(Says("disc 1 of 2"), "the album says so"); await Shot("disc");
+    await Press("Close the details"); await Press("Combine Discs (1)\u2026"); await Task.Delay(300); Ok(Says("Cypress Hill, 2 discs") && Says("hold Ctrl"), "Music health lists the separate discs"); await Shot("separate discs");
+    await Press("Combine Skull & Bones"); await Task.Delay(500); Ok(Find("Move Skull & Bones (1) down") != null, "picking one opens it"); await Press("Cancel"); S.Select(one.Id, false); await Task.Delay(600);
     await Press("Combine Discs\u2026"); await Task.Delay(500); foreach (var look in new[] { "light", "dark" }) { Look.Set(look, false); await Task.Delay(300); await Shot("combine " + look); }
     await Press("Move Skull & Bones (2) up"); await Press("Move Skull & Bones (2) down"); await Press("Combine"); await Finished("combining"); await Task.Delay(600);
     var both = Of("Skull & Bones"); Ok(both is { Tracks: 6, Discs: 1 } && S.Selection.Contains(both.Id), "the discs are one album"); await Shot("combined");
+    await Press("Close the details"); await Press("Combine Discs\u2026"); await Task.Delay(300); Ok(Says("No separate discs found"), "nothing is left to combine"); await Shot("no separate discs"); await Press("Close");
     await Press("Undo last run"); await Press("Undo"); await Finished("undo"); Ok(Of("Skull & Bones (1)") != null && Of("Skull & Bones") == null, "undo takes them apart");
     S.Selection = [Of("Skull & Bones (1)")!.Id, Of("Skull & Bones (2)")!.Id]; App.Changed(); await Task.Delay(400); await Press("Combine into One Album\u2026"); await Task.Delay(300); Ok(Find("Move Skull & Bones (1) down") != null, "picked albums can be combined"); await Press("Cancel");
     // an album nobody can find a cover for

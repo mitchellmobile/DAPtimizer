@@ -238,6 +238,8 @@ final class Store {
     var move: Move?  // waiting for a yes
     var covering: Album?
     var combining: Combine?
+    var findingDiscs = false   // the list of albums that come as separate discs
+    var nextCombine: Combine?  // picked in that list, opens once it's closed
     var changing: Editing?   // songs whose details are being typed
     var runs = 0             // goes up when files may have changed, so open lists of tags read them again
     var reviewing: Review?
@@ -605,6 +607,12 @@ struct HealthTiles: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 sorting
             }.frame(minHeight: 26)
+            if store.filter != .skipped {
+                HStack(spacing: 10) {
+                    Text("Hold Command to pick several albums").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+                    Button(Combine.label(store)) { store.findingDiscs = true }.fixedSize().disabled(store.phase != .idle).help("Albums that come as separate discs")
+                }
+            }
         }
         .padding(.horizontal, 24).padding(.top, 18).padding(.bottom, 12)
     }
@@ -905,6 +913,7 @@ struct Main: View {
         .sheet(isPresented: $showReport, onDismiss: { store.report = nil }) { if let r = store.report { ReportView(report: r) } }
         .sheet(item: $store.reviewing) { ReviewSheet(store: store, review: $0) }
         .sheet(item: $store.covering) { CoverSheet(store: store, cards: cards, album: $0) }
+        .sheet(isPresented: $store.findingDiscs, onDismiss: { store.combining = store.nextCombine; store.nextCombine = nil }) { DiscsSheet(store: store) }
         .sheet(item: $store.combining) { CombineSheet(store: store, lists: lists, cards: cards, c: $0) }
         .sheet(item: $store.changing) { EditSheet(store: store, lists: lists, cards: cards, e: $0) }
         .sheet(item: $store.move) { MoveSheet(store: store, lists: lists, cards: cards, move: $0) }

@@ -25,6 +25,10 @@ public record Combine(List<Album> Albums, string Title)
         return parts.Count > 1 ? new(parts, a.Whole ?? a.Title) : a.Discs > 1 ? new([a], a.Title) : null;
     }
     public static Combine Of(IEnumerable<Album> l) { List<Album> s = [.. l.OrderBy(a => a.Title, Say.Order)]; return new(s, s.FirstOrDefault(a => a.Whole != null)?.Whole ?? s[0].Title); }
+    /// Every album in the library that shows as separate discs.
+    public static Combine[] Found() => [.. App.Store.Albums.Where(First).Select(a => Of(a)).OfType<Combine>().OrderBy(c => c.Title, Say.Order)];
+    public static string Label => App.Store.Albums.Count(First) is > 0 and var n ? $"Combine Discs ({n})\u2026" : "Combine Discs\u2026";
+    static bool First(Album a) => a.Apart.Length > 1 && a.Apart[0] == a.Id;
     public int Songs => Albums.Sum(a => a.Tracks);
     public int Discs => Albums.Sum(a => Math.Max(1, a.Discs));
 }
@@ -153,6 +157,30 @@ public static class Fixes
     }
 
     // ---------- joining discs ----------
+    /// The albums that come as separate discs, to pick one to combine.
+    public static async Task FindDiscs(Func<Func<Action, Control>, double, Task> show)
+    {
+        Combine? picked = null; var found = Combine.Found();
+        await show(close =>
+        {
+            var done = Button("Close", close); done.IsCancel = true;
+            var rows = new StackPanel();
+            foreach (var c in found)
+            {
+                if (rows.Children.Count > 0) rows.Children.Add(Divider());
+                rows.Children.Add(Wide(new Grid { ColumnDefinitions = new("60,*") }.With(Cover(c.Albums[0].Thumb, 5, 48).LeftSide(), Col(1, Text(c.Title, 13, wrap: true), Text($"{c.Albums[0].Artist}, {c.Albums.Count} discs", 12, Soft, wrap: true)).In(1)),
+                    Button("Combine\u2026", () => { picked = c; close(); }, "small").Named($"Combine {c.Title}").If(App.Store.Phase == Phase.Idle)).At(new(10)));
+            }
+            var none = found.Length == 0;
+            return Col(16, Text(none ? "No separate discs found" : "Combine discs", 17),
+                none ? null : Text("Your player shows each disc of these as its own album. Choose one to check its order and name. Nothing changes until you confirm.", color: Soft, wrap: true),
+                none ? null : new Border { Child = new ScrollViewer { Content = rows, MaxHeight = 340 }, Background = Fill, CornerRadius = R(10) },
+                Text((none ? "To combine discs yourself" : "If an album is missing here") + ", close this, hold Ctrl and click each of its discs, then click Combine into One Album in the panel on the right.", color: Soft, wrap: true),
+                Buttons(done));
+        }, 540);
+        if (picked != null) await Join(picked, show);
+    }
+
     public static async Task Join(Combine c, Func<Func<Action, Control>, double, Task> show)
     {
         var l = c.Albums; var one = true; var yes = false; string title = c.Title, by = l[0].Artist;

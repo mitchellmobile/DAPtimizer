@@ -160,7 +160,12 @@ Only the tags change. The files keep their names and folders. **Undo Last Run** 
 
 ## Combining discs into one album
 
-Some albums come as separate discs, such as "Skull & Bones (1)" and "Skull & Bones (2)", and players show those as two albums. When the app thinks an album is one of several discs, it says so in the panel on the right. Click **Combine Discs** there, or pick several albums yourself and click **Combine into One Album**.
+Some albums come as separate discs, such as "Skull & Bones (1)" and "Skull & Bones (2)", and players show those as two albums. To combine them:
+
+1. Open **Music health** and click **Combine Discs** at the top. It lists the albums that the app recognizes as separate discs, and the number on the button says how many there are.
+2. Click **Combine** next to an album.
+
+If an album isn't in the list, hold Command (Ctrl on Windows and Linux), click each of its discs, and then click **Combine into One Album** in the panel on the right. You can also start from a single disc: when the app thinks an album is one of several discs, the panel on the right says so and has its own **Combine Discs** button.
 
 Check the order and the name, then choose:
 
@@ -169,7 +174,7 @@ Check the order and the name, then choose:
 
 Only the tags change, and the files stay in their folders. Optimize the album afterwards so all its songs share one volume level. If it's already on your player, the next sync updates it. Undo takes the discs apart again.
 
-An album that already shows as one but has several discs can also be numbered straight through, with the same button.
+An album that already shows as one but has several discs can also be numbered straight through. Click the album, and then click **Combine Discs** in the panel on the right.
 
 ## Choosing how the app looks
 
