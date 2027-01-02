@@ -1246,7 +1246,7 @@ def main():
             else:
                 set_choices(req)
     except q.Halt as x:
-        q.emit(type="error", text=str(x))
+        q.emit(type="error", text=str(x), detail=q.fault(x))
     except OSError as x:
         if library and library_gone(library, top, x):
             text = LIBRARY_GONE
@@ -1256,9 +1256,9 @@ def main():
             text = "There was a problem reading the card or the drive your library is on. Check that both are connected and try again."
         else:
             text = f"Something unexpected happened: {x}"
-        q.emit(type="error", text=text)
+        q.emit(type="error", text=text, detail=q.fault(x))
     except Exception as x:
-        q.emit(type="error", text=f"Something unexpected happened: {x}")
+        q.emit(type="error", text=f"Something unexpected happened: {x}", detail=q.fault(x))
     sys.stdout.flush()
     os._exit(0)
 

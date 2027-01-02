@@ -10,6 +10,7 @@ The Windows and Linux apps have the same changes. They haven't been tried on rea
 
 ### New
 
+- **Report a Problem:** when something goes wrong, or the app closed unexpectedly the last time, you can report it. A filled-in form opens on GitHub in your browser, and nothing is posted until you submit it. The app doesn't put song names, folder names, or your name in the report. You need a free GitHub account.
 - **Not yet tested:** the app now says when a player's settings haven't been tried on a real one, under **Model** when you add or edit a DAP. Only the Shanling Q2 and Fosi Audio DAP Neo have been tried. **Install firmware** says it too for the Shanling M1 Plus and DAP Neo, because firmware has only been installed on a real Q2.
 
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)

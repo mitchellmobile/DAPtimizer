@@ -165,7 +165,10 @@ struct FlashSheet: View {
                 Text("Flash downloads the firmware, checks it, and puts it on your player.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
             }
             if let steps = f.steps { if let b = f.buttons { guide(b) } else { after(steps) } } else { before }
-            if let w = f.wrong { Text(w).font(.ui(size: 14)).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true) }
+            if let w = f.wrong {
+                Text(w).font(.ui(size: 14)).foregroundStyle(Color.coral).fixedSize(horizontal: false, vertical: true)
+                Button("Report a Problem") { Bugs.report(w) }
+            }
             foot
         }
         .font(.ui(size: 15)).buttonStyle(PlainPlate()).padding(24).frame(width: 540)

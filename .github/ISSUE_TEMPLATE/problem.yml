@@ -1,0 +1,21 @@
+# DAPtimizer opens this form with "details" filled in (app/Bugs.swift, desktop/app/Bugs.cs). Renaming this file or that id breaks it for apps people already have.
+name: Report a problem
+description: Something went wrong in DAPtimizer, or it closed by itself
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Everyone can read this report. Leave out anything you want to keep private.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What were you doing, and what did you expect? If the app showed a message, type it here.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Details from the app
+      description: The app fills this in when you choose Report a Problem. It has no song names, folder names, or personal details. If it's empty, type your version of DAPtimizer, your computer, and your player.
+      render: text

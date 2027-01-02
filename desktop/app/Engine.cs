@@ -31,12 +31,13 @@ public static class Engine
             UseShellExecute = false, CreateNoWindow = true, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
             StandardOutputEncoding = Encoding.UTF8, StandardErrorEncoding = Encoding.UTF8, StandardInputEncoding = new UTF8Encoding(false), WorkingDirectory = Folder,
         };
+        args = [.. args];
         foreach (var a in (string[])["-I", "-B", "-u", Path.Combine(Folder, script), library, .. args]) info.ArgumentList.Add(a);
         using var p = new Process { StartInfo = info };
         try { p.Start(); } catch (Exception x) { return x.Message; }
         started?.Invoke(() => { try { p.StandardInput.WriteLine("stop"); p.StandardInput.Flush(); } catch (Exception x) when (x is IOException or ObjectDisposedException or InvalidOperationException) { } });
         var errors = p.StandardError.ReadToEndAsync();
-        bool finished = false; string? failure = null;
+        bool finished = false; string? failure = null, detail = null;
         var spoke = new TaskCompletionSource(); _ = Watch(spoke.Task);
         while (await p.StandardOutput.ReadLineAsync() is { } line)
         {
@@ -44,14 +45,16 @@ public static class Engine
             JsonElement e;
             try { e = line.Length > 50_000 ? await Task.Run(() => Parse(line)) : Parse(line); } catch (JsonException) { continue; }
             var type = e.Str("type");
-            if (type == "error") { failure = e.Str("text"); finished = true; continue; }
+            if (type == "error") { failure = e.Str("text"); detail = e.TryGetProperty("detail", out var d) ? d.GetString() : null; finished = true; continue; }
             if (type is not ("album" or "progress")) finished = true;
             handle(e);
         }
         spoke.TrySetResult();
         var message = await errors;
         await p.WaitForExitAsync();
-        return failure ?? (finished ? null : message == "" ? "It stopped unexpectedly." : message[^Math.Min(500, message.Length)..]);
+        failure ??= finished ? null : message == "" ? "It stopped unexpectedly." : message[^Math.Min(500, message.Length)..];
+        if (failure != null) Bugs.Note(script, [.. args], failure, detail, message, p.ExitCode);
+        return failure;
     }
 
     static JsonElement Parse(string line) { using var d = JsonDocument.Parse(line); return d.RootElement.Clone(); }

@@ -46,6 +46,7 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Sync DAP, DAP music, DAP playlists | `Sync.swift` | `Sync.cs`, `SyncPage.cs` |
 | Installing firmware | `Flash.swift` | `Flash.cs` |
 | Gather music | `Gather.swift` | `Gather.cs` |
+| Reporting errors and crashes | `Bugs.swift` | `Bugs.cs` |
 | Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |
 | Styles and color palettes | `Theme.swift` | `Look.cs`, `Ui.cs` (shared controls) |
 | First-run guide | `Tour.swift` | `Guide.cs` |
@@ -71,7 +72,7 @@ tests/app_checks.sh                                                   # Mac app 
 tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
 ```
 
-`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks`, `genres` (needs songs tagged Hip-Hop, Rap, Boom Bap, Jazz and Jazz Fusion) or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks`, `genres` (needs songs tagged Hip-Hop, Rap, Boom Bap, Jazz and Jazz Fusion), `bugs` (error and crash reports; sends nothing) or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
 
 The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
 
@@ -88,6 +89,7 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 - New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`. Anything a person would notice also gets a line in `CHANGELOG.md`, at the top under "Not released yet" (add that heading if it isn't there).
 - Visual changes go on all three systems. Keep text large, sidebar text most of all. Words are regular, and bold only points something out: the open row, an artist's name, trouble. Modern has a dark page and an iTunes-inspired light one with real contrast; Material You has both too; Original (`retro` in the code) is Winamp on Windows XP, and should look strongly vintage.
 - Colors are mixed from two per palette, the same way in `Tones` (`Theme.swift`) and `Palette` (`Look.cs`). Change both. Every palette, and any color a person picks, must leave words readable; the checks measure it.
+- Bug reports are public GitHub issues that the person submits in their browser. Fill in only the kind of error and places in the code, never an error's message, which can hold a song, a path or a name. In the engine, every `emit(type="error")` passes `detail=fault(x)`. The form is `.github/ISSUE_TEMPLATE/problem.yml`; released apps link to that file name.
 - The details on the right never show an album that isn't on the page.
 
 ## App data

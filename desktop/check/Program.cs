@@ -85,6 +85,7 @@ async Task Main_()
     if (args.Length > 1 && args[1] == "firmware") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FirmwarePart(args[2]); return; }
     if (args.Length > 1 && args[1] == "browse") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await BrowsePart(); return; }
     if (args.Length > 1 && args[1] == "genres") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await GenresPart(); return; }
+    if (args.Length > 1 && args[1] == "bugs") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await BugsPart(); return; }
     if (args.Length > 1 && args[1] == "looks") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await Looks(); return; }
     var steps = new[] { "welcome", "player", "folder", "gather", "optimize", "albums", "bar", "sidebar", "playlists", "sync", "switches", "settings", "ready" };
     await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded, "the first scan");
@@ -134,6 +135,27 @@ async Task Main_()
     await Wait(() => App.Cards.Busy == null, "the card search after switching");
     App.ShowMove(Move.Of(App.Store.Albums.First(a => a.Artist == "Juno Park"))); await Task.Delay(400); await Shot("change artist"); w.KeyTextInput("Mara Venn"); await Task.Delay(300); _ = App.Cards.FindCards(); Ok(App.Cards.Busy != null, "a drive is being looked for during the click"); await Press("Change Artist"); await Wait(() => Find("Done") != null, "changing the artist", 60); await Press("Done"); Ok(App.Store.Albums.Count(a => a.Artist == "Mara Venn") == 3, "the album moved");
     await SyncPart();
+}
+async Task BugsPart()  // nothing is sent: the link is only looked at
+{
+    var opened = ""; Bugs.Open = u => opened = Uri.UnescapeDataString(u); string[] secrets = ["Secret Song", "Secret Folder", "Secret Name"];
+    bool Clean() => opened.StartsWith(Bugs.Form + "&title=") && !secrets.Any(opened.Contains) && !opened.Contains(dir) && opened.Contains("DAPtimizer " + Bugs.Version) && opened.Contains(Daps.Now.Player.Name);
+    // an error from the engine, one where it breaks before it can say so, and one of the app's own
+    File.WriteAllText(Path.Combine(Engine.Folder, "fails.py"), "import sys; sys.path.insert(0, sys.path[0] or '.'); sys.path.insert(0, __file__.rsplit('/', 1)[0])\nimport daptimizer as q\ndef look():\n    raise OSError(2, 'No file', '/Secret Folder/Secret Song.flac')\ntry:\n    look()\nexcept Exception as x:\n    q.emit(type='error', text=f'Something unexpected happened: {x}', detail=q.fault(x))\n");
+    File.WriteAllText(Path.Combine(Engine.Folder, "breaks.py"), "def look():\n    raise KeyError('Secret Song')\nlook()\n");
+    async Task Fail(string script, string shot) { opened = ""; var why = await Engine.Run(script, "/Secret Folder", ["plan", "--list", "/Secret Folder/x"], null, _ => { }); _ = App.Tell(why!); await Wait(() => Find("Report a Problem") != null, "the message"); await Shot(shot); await Press("Report a Problem"); Console.WriteLine(opened + "\n"); }
+    await Fail("fails.py", "error"); Ok(Clean() && opened.Contains("fails.py plan: FileNotFoundError ENOENT") && opened.Contains("fails.py:4 look"), "an error's report says what and where, and nothing private");
+    await Fail("breaks.py", "broken"); Ok(Clean() && opened.Contains("breaks.py plan: KeyError") && opened.Contains("breaks.py:2 look"), "so does one of a program that broke");
+    opened = ""; _ = App.Tell("Secret Song can't be moved."); await Press("Report a Problem"); Ok(Clean() && !opened.Contains("breaks.py"), "another message isn't mixed up with the last error");
+    opened = ""; _ = App.Tell("Fine"); await Press("OK"); Ok(opened == "", "OK opens nothing");
+    Bugs.Report(); Ok(opened.Contains("breaks.py plan"), "from Settings, it's about the last error"); await Press("Settings"); await Task.Delay(400); Ok(Find("Report a Problem") != null, "Settings has the button"); await Shot("settings"); await Press("Done");
+    Ok(Bugs.Link(new('x', 500), string.Join("\n", Enumerable.Repeat(new string('\u00e9', 300), 50))).Length <= Bugs.Longest, "a link is never too long");
+    // a crash, and the next time the app opens
+    try { try { secrets[9].ToString(); } catch (Exception x) { throw new InvalidOperationException("Secret Name", x); } } catch (Exception x) { Bugs.Crashing(x); }
+    opened = ""; var asked = Bugs.AskAboutCrash(); await Wait(() => Find("Report") != null, "the question about the crash"); await Shot("crash"); await Press("Report"); await asked; Console.WriteLine(opened);
+    Ok(Clean() && opened.Contains("Crash: InvalidOperationException from IndexOutOfRangeException"), "a crash can be reported the next time, with nothing private");
+    await Bugs.AskAboutCrash(); Ok(Find("Report") == null, "and is asked about once");
+    Bugs.Crashing(new Exception("Secret Name")); opened = ""; asked = Bugs.AskAboutCrash(); await Wait(() => Find("Not Now") != null, "the question again"); w.KeyPress(Key.Escape, 0, PhysicalKey.Escape, null); await asked; Ok(opened == "", "Escape means no");
 }
 async Task FixesPart()
 {

@@ -1129,6 +1129,20 @@ def emit(**event):
     print(json.dumps(event, ensure_ascii=False), flush=True)
 
 
+def fault(x):
+    """What kind of error it was and where in the code, for a bug report. Reports are public, so its message stays out: it can hold a song's name or a path."""
+    def kind(x):
+        number = getattr(x, "errno", None)
+        return type(x).__name__ + (f" {errno.errorcode.get(number, number)}" if isinstance(number, int) else "")
+
+    before, lines, at = x.__cause__ or x.__context__, [], x.__traceback__
+    while at:
+        code = at.tb_frame.f_code
+        lines.append("%s:%d %s" % (re.split(r"[\\/]", code.co_filename)[-1], at.tb_lineno, code.co_name))
+        at = at.tb_next
+    return "\n".join([kind(x) + (f" after {kind(before)}" if before else ""), *lines[-10:]])
+
+
 def progress(text, n=0, total=0):
     if JSON:
         if text:
@@ -1818,10 +1832,9 @@ def app_main(opt):
         else:
             app_apply(library, opt.list, opt)
     except Halt as x:
-        emit(type="error", text=str(x))
+        emit(type="error", text=str(x), detail=fault(x))
     except Exception as x:
-        import traceback
-        emit(type="error", text=FULL_DISK if disk_full(x) else f"Something unexpected happened: {x}", detail=traceback.format_exc())
+        emit(type="error", text=FULL_DISK if disk_full(x) else f"Something unexpected happened: {x}", detail=fault(x))
     sys.stdout.flush()
     os._exit(0)
 

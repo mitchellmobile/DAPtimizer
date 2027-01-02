@@ -410,7 +410,7 @@ struct PlaylistPage: View {
             Button("Show in Finder") { if let f = p.done?.file { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: (store.library ?? "") + "/" + f)]) } }
             Button("OK", role: .cancel) {}
         } message: { Text("It's in your music folder. " + (p.done?.note ?? "")) }
-        .alert("Something went wrong", isPresented: Binding(get: { p.error != nil }, set: { if !$0 { p.error = nil } })) { Button("OK") {} } message: { Text(p.error ?? "") }
+        .wentWrong(Binding(get: { p.error }, set: { p.error = $0 }))
     }
 
     @ViewBuilder var list: some View {

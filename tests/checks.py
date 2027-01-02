@@ -1650,6 +1650,35 @@ print("asked", len(asked))
 
 
 @test
+def bug_reports_say_nothing_private():
+    print("\nbug reports say what broke and where, without names or paths")
+    code = """import sys; sys.path.insert(0, sys.argv[1])
+import daptimizer as q
+def copy():
+    raise PermissionError(13, "Secret reason", "/Secret Folder/Secret Song.flac")
+def sync():
+    try:
+        copy()
+    except OSError as x:
+        raise q.Halt("Secret Song couldn't be copied.") from x
+for f in (copy, sync):
+    try:
+        f()
+    except Exception as x:
+        q.emit(type="error", text=str(x), detail=q.fault(x))
+"""
+    script = TMP / "broken.py"
+    script.write_text(code)
+    said = [json.loads(x)["detail"] for x in subprocess.run([sys.executable, "-B", str(script), str(ENGINE)], capture_output=True, text=True).stdout.splitlines()]
+    check("the kind of error and the places in the code", len(said) == 2 and said[0] == "PermissionError EACCES\nbroken.py:12 <module>\nbroken.py:4 copy", said)
+    check("what caused it", said[-1].startswith("Halt after PermissionError EACCES\n"), said)
+    check("nothing private", not any("Secret" in x or str(TMP) in x for x in said), said)
+    for f in sorted(ENGINE.glob("*.py")):
+        sent = re.findall(r'emit\(type="error".*', f.read_text(encoding="utf-8"))
+        check(f"every error in {f.name} says where it was", all("detail=" in x for x in sent), sent)
+
+
+@test
 def second_scan_reads_only_what_changed():
     w = World()
     for i in (1, 2, 3):

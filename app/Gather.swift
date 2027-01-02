@@ -154,7 +154,7 @@ struct GatherPage: View {
             Button("Cancel", role: .cancel) {}
         } message: { Text("This deletes the \(plural(g.undoFiles, "file")) copied to \(name(g.target)) last time. Copies you've changed since are kept, and so is any copy whose original is gone.") }
         .alert("Done", isPresented: Binding(get: { g.note != nil }, set: { if !$0 { g.note = nil } })) { Button("OK") {} } message: { Text(g.note ?? "") }
-        .alert("Something went wrong", isPresented: Binding(get: { g.error != nil }, set: { if !$0 { g.error = nil } })) { Button("OK") {} } message: { Text(g.error ?? "") }
+        .wentWrong(Binding(get: { g.error }, set: { g.error = $0 }))
     }
 
     func name(_ path: String) -> String { URL(fileURLWithPath: path).lastPathComponent }

@@ -64,6 +64,8 @@ Try DAPtimizer on a copy of some music first. Reports of what works and what doe
 
 Looking up covers and song popularity sends artist, album and song names to Apple's and Deezer's public search. There are no accounts and no analytics.
 
+If you choose **Report a Problem**, a form opens on GitHub in your browser with the app's version, your system, your player's model and firmware, and where in the code the error was. Opening the form sends those details to GitHub, but nothing is posted until you submit it. Song names, folder names, and your name aren't included.
+
 ## Build it
 
 **Mac:** needs Xcode Command Line Tools, [Homebrew](https://brew.sh) and [uv](https://docs.astral.sh/uv/).

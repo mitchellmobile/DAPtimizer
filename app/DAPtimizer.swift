@@ -413,18 +413,20 @@ struct WaitingView: View {
     let errors = pieces(err.fileHandleForReading)
     let wait = Waiting.shared.start()
     defer { Waiting.shared.end(wait) }
-    var finished = false, failure: String?
+    var finished = false, failure: String?, detail: String?
     for await data in lines(out.fileHandleForReading) {
         Waiting.shared.end(wait)
         guard let e = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let type = e["type"] as? String else { continue }
-        if type == "error" { failure = e["text"] as? String; finished = true; continue }
+        if type == "error" { failure = e["text"] as? String; detail = e["detail"] as? String; finished = true; continue }
         if type != "album" && type != "progress" { finished = true }
         handle(e, data)
     }
     var said = Data()
     for await d in errors { said.append(d) }
     let message = String(decoding: said, as: UTF8.self)
-    return failure ?? (finished ? nil : message.isEmpty ? "It stopped unexpectedly." : String(message.suffix(500)))
+    failure = failure ?? (finished ? nil : message.isEmpty ? "It stopped unexpectedly." : String(message.suffix(500)))
+    if let failure { Bugs.note(script, args, text: failure, detail: detail, said: message, code: p.isRunning ? nil : p.terminationStatus) }
+    return failure
 }
 
 // MARK: - Look
@@ -917,9 +919,8 @@ struct Main: View {
         } message: {
             Text("This puts back \(plural(store.undoFiles, "file")) from \(when). " + (store.undoOlder ? "This run is from an older version of the app, so any later edits to the same covers and tags are lost." : "Covers and tags you've changed since then are kept."))
         }
-        .alert("Something went wrong", isPresented: Binding(get: { store.error != nil }, set: { if !$0 { store.error = nil } })) {
-            Button("OK") {}
-        } message: { Text(store.error ?? "") }
+        .wentWrong($store.error)
+        .modifier(CrashAlert())
     }
 
     var when: String {
@@ -972,7 +973,7 @@ struct Main: View {
             .defaultSize(width: 1240, height: 800)
             .commands {
                 CommandGroup(replacing: .newItem) { Button("Choose Music Folder") { delegate.store.chooseLibrary() }.keyboardShortcut("o") }
-                CommandGroup(replacing: .help) { Button("Show the Guide") { Tour.shared.start(delegate.store) } }
+                CommandGroup(replacing: .help) { Button("Show the Guide") { Tour.shared.start(delegate.store) }; Button("Report a Problem…") { Bugs.report() } }
             }
         SwiftUI.Settings { SettingsPage() }
     }

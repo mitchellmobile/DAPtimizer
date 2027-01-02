@@ -34,6 +34,31 @@ import Foundation
         check("every line arrives whole and in order", words.count == 3001 && words[0].count == 300_000 && words[1] == "é\u{2028}0" && words.last == "é\u{2028}2999", words.count)
         check("what went wrong is passed on", why?.contains("it broke") == true, why ?? "nothing")
 
+        print("\nbugs a report says what broke and where, and nothing private")
+        var opened = ""
+        Bugs.open = { opened = $0.absoluteString.removingPercentEncoding ?? "" }
+        Bugs.report(why)
+        check("a program that broke", opened.hasPrefix(Bugs.form + "&title=talk.py: ") && opened.contains("macOS ") && !opened.contains("it broke") && !opened.contains(root), opened)
+        Bugs.note("sync.py", ["plan", "--list", "/Secret Folder/x"], text: "Secret Song", detail: "KeyError\nsync.py:12 plan", said: "", code: 0)
+        Bugs.report("Secret Song")
+        check("an error of the engine", opened.contains("sync.py plan: KeyError") && opened.contains("sync.py:12 plan") && !opened.contains("Secret"), opened)
+        Bugs.report("Secret Name")
+        check("another message isn't mixed up with the last error", !opened.contains("sync.py") && !opened.contains("Secret"), opened)
+        Bugs.report()
+        check("from the Help menu, it's about the last error", opened.contains("sync.py plan: KeyError"), opened)
+        check("what Python prints when it breaks", Bugs.trace("Traceback (most recent call last):\n  File \"/Secret Folder/sync.py\", line 3, in <module>\n    look()\nKeyError: 'Secret Song'\n") == "KeyError\nsync.py:3 <module>", Bugs.trace("") ?? "nothing")
+        check("a link is never too long", Bugs.link(String(repeating: "x", count: 500), Array(repeating: String(repeating: "é", count: 300), count: 50).joined(separator: "\n")).absoluteString.count <= Bugs.longest)
+        let logs = URL(fileURLWithPath: root).appendingPathComponent("logs"), ips = logs.appendingPathComponent("DAPtimizer-2027-01-01-120000.ips")
+        try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+        try? #"""
+            {"app_name":"DAPtimizer","app_version":"1.0 RC 1.3.3","bug_type":"309","bundleID":"local.daptimizer"}
+            {"userID":501,"procPath":"/Users/Secret Name/DAPtimizer.app","exception":{"type":"EXC_BREAKPOINT","signal":"SIGTRAP"},"faultingThread":1,
+             "usedImages":[{"name":"DAPtimizer","path":"/Users/Secret Name"}],"threads":[{"frames":[]},{"frames":[{"imageOffset":5,"symbol":"Store.scan()","imageIndex":0},{"imageOffset":77,"imageIndex":0}]}]}
+            """#.write(to: ips, atomically: true, encoding: .utf8)
+        let crash = Bugs.newest(in: logs, after: .distantPast)?.0
+        check("a crash, from what macOS wrote down", crash == "EXC_BREAKPOINT SIGTRAP\nVersion 1.0 RC 1.3.3\nDAPtimizer Store.scan()\nDAPtimizer +77", crash ?? "nothing")
+        check("an old crash isn't brought up again", Bugs.newest(in: logs, after: Date().addingTimeInterval(60)) == nil)
+
         print("\nhits all the way at Hits")
         func made(_ artist: String, _ i: Int, _ size: Double) -> Song {
             Song(path: "\(artist)/\(i)", title: "\(i)", artist: artist, album: "", by: artist, genres: [], year: 2000, secs: 200, disc: 1, track: i, key: "\(artist)|\(i)", depth: Double(i) / 40, prefer: 0, hit: (1 - Double(i) / 40) * size)
