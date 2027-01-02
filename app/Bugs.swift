@@ -17,9 +17,9 @@ import SwiftUI
 
     /// The same for a program that broke before it could say so itself: the kind of error and the places from what Python printed.
     static func trace(_ said: String) -> String? {
-        let places = said.matches(of: /File "(?:[^"\n]*[\/\\])?([^"\/\\\n]+)", line (\d+), in (\S+)/).map { "\($0.1):\($0.2) \($0.3)" }
+        let places = said.matches(of: #/File "(?:[^"\n]*[\/\\])?([^"\/\\\n]+)", line (\d+), in (\S+)/#).map { "\($0.1):\($0.2) \($0.3)" }
         guard !places.isEmpty else { return nil }
-        let end = said.split(whereSeparator: \.isNewline).last.flatMap { $0.prefixMatch(of: /[A-Za-z_][\w.]*/) }.map { String($0.0) }
+        let end = said.split(whereSeparator: \.isNewline).last.flatMap { $0.prefixMatch(of: #/[A-Za-z_][\w.]*/#) }.map { String($0.0) }
         return ([end ?? "Error"] + places.suffix(10)).joined(separator: "\n")
     }
 
