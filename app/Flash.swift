@@ -7,7 +7,7 @@ struct Firmwares: Decodable, Hashable {
     struct Way: Decodable, Hashable { let to, name, steps: String; let from: [String]? }
     struct Choice: Decodable, Identifiable, Hashable {
         let id, name, by, note, page: String
-        let get: String?
+        let get, help: String?   // help is for a firmware with its own recovery steps
         let ways: [Way]
         func way(_ now: String) -> Way? { ways.first { $0.from?.contains(now) ?? true } }
     }
@@ -228,7 +228,7 @@ struct FlashSheet: View {
             }
         }
         Text("When the player has started with its new firmware, click It's Installed. The app then saves playlists the way that firmware reads them.").font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
-        Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }.controlSize(.small)
+        Button("If Something Goes Wrong") { web(f.choice.help ?? f.player.firmware?.help ?? f.choice.page) }.controlSize(.small)
     }
 
     /// The one thing left to do, with the player's buttons drawn.
@@ -242,7 +242,7 @@ struct FlashSheet: View {
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(18).frame(maxWidth: .infinity, alignment: .leading).background(Color.veil(0.06), in: Box(12))
-        Button("If Something Goes Wrong") { web(f.player.firmware?.help ?? f.choice.page) }.controlSize(.small)
+        Button("If Something Goes Wrong") { web(f.choice.help ?? f.player.firmware?.help ?? f.choice.page) }.controlSize(.small)
     }
 
     var foot: some View {

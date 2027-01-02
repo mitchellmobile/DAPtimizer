@@ -20,6 +20,7 @@ from daptimizer import host
 KEEP = q.CACHE / "firmware"
 BIGGEST = 400_000_000
 FILES = {"shanling": r"update\.(tar|bin)", "rockchip": r"[\w .-]+\.img"}  # how firmware files are called on these players
+RELEASE = re.compile(r"/releases/download/v?([^/]+)/")  # where GitHub keeps the files of one version
 SPARE = 100_000_000  # what the players want free to unpack an update
 
 # The Q2's recovery system writes these two to the player when it finds them in this folder. It doesn't check them, so "put" does.
@@ -44,7 +45,7 @@ class Follow(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, url):
         if not url.startswith("https://"):
             raise q.Halt("The download was sent to an address that isn't secure, so it stopped.")
-        if m := re.search(r"/releases/download/v?([^/]+)/", url):
+        if m := RELEASE.search(url):
             self.version = m[1]
         return super().redirect_request(req, fp, code, msg, headers, url)
 
@@ -52,6 +53,8 @@ class Follow(urllib.request.HTTPRedirectHandler):
 def download(url, name):
     """(contents, version) of a file, held in memory until it has been checked."""
     follow, out = Follow(), io.BytesIO()
+    if m := RELEASE.search(url):
+        follow.version = m[1]
     ask = urllib.request.Request(url, headers={"User-Agent": "daptimizer/1.0"})
     with urllib.request.build_opener(follow).open(ask, timeout=30) as r:
         total = int(r.headers.get("Content-Length") or 0)
@@ -69,18 +72,32 @@ def download(url, name):
     return out.getvalue(), follow.version
 
 
+def newest(fw):
+    """(address, file name, checksum) of the newest release on GitHub, for a firmware whose file is named after its version. None if GitHub doesn't say."""
+    try:
+        release = json.loads(q.fetch(f"https://api.github.com/repos/{fw['repo']}/releases/latest"))
+        files = [a for a in release["assets"] if re.fullmatch(fw["file"], a["name"], re.I)]
+        if len(files) != 1 or not files[0]["browser_download_url"].startswith(f"https://github.com/{fw['repo']}/releases/download/"):
+            return None
+        kind, _, sha = (files[0].get("digest") or "").partition(":")
+        return files[0]["browser_download_url"], files[0]["name"], sha.lower() if kind == "sha256" else ""
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):  # GitHub only answers so many questions an hour
+        return None
+
+
 def get(req):
     player, fw, way = choice_of(req)
     if not fw.get("get"):
         raise q.Halt(f"{fw['name']} can't be downloaded from here. Get it from its page, then choose the file.")
+    url, name, sha = (newest(fw) if fw.get("repo") else None) or (fw["get"], "", "")
     try:
-        data, version = download(fw["get"], fw["name"])
-        said = q.fetch(fw["sums"]).decode("utf-8", "replace").lower() if fw.get("sums") else None
+        data, version = download(url, fw["name"])
+        said = q.fetch(fw["sums"]).decode("utf-8", "replace").lower() if fw.get("sums") else sha or None
     except (urllib.error.URLError, TimeoutError, ConnectionError) as x:
         raise q.Halt(f"{fw['name']} couldn't be downloaded ({getattr(x, 'reason', None) or x}). Check your internet connection, or get it from its page and choose the file.")
     if said is not None and hashlib.sha256(data).hexdigest() not in said:
-        raise q.Halt("The download doesn't match the checksum its maker lists, so it wasn't kept. Try again later, or get it from its page.")
-    ready(player, fw, way, data, "", version, bool(said))
+        raise q.Halt("The download doesn't match the checksum listed for it, so it wasn't kept. Try again later, or get it from its page.")
+    ready(player, fw, way, data, name, version, bool(said))
 
 
 def check(req):

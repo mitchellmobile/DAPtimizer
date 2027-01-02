@@ -4,6 +4,12 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+### New
+
+- **Neo-OS for the Fosi Audio DAP Neo:** install it with **Flash**, go back to Fosi's own firmware, and sync playlists in the format it reads. **Flash** always downloads the newest version, as it does for Q2 Pod, M1+ Music, and Hydos. It hasn't been tried on a real player yet.
+
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

@@ -10,7 +10,7 @@ namespace DAPtimizer;
 
 /// What can be installed on a player. `Ways` differ by what it runs now: where the file goes and what to do on the player.
 public record FirmwareWay(string To, string Name, string Steps, string[]? From = null);
-public record FirmwareChoice(string Id, string Name, string By, string Note, string Page, FirmwareWay[] Ways, string? Get = null)
+public record FirmwareChoice(string Id, string Name, string By, string Note, string Page, FirmwareWay[] Ways, string? Get = null, string? Help = null)
 {
     public FirmwareWay? Way(string now) => Ways.FirstOrDefault(w => w.From == null || w.From.Contains(now));
     public override string ToString() => Name;
@@ -119,7 +119,7 @@ public static class Flash
                     body.Children.Add(Box(Kind_.Plain, [.. steps.Split('\n').Select((s, i) => (Control)new Grid { ColumnDefinitions = new("26,*") }.With(Text($"{i + 1}.", 13, Amber).Top_(), Text(s, 13, wrap: true).In(1)))]));
                     body.Children.Add(Note("When the player has started with its new firmware, click It's Installed. The app then saves playlists the way that firmware reads them."));
                 }
-                body.Children.Add(Row(10, Button("If something goes wrong", () => Web(all.Help), "small")));
+                body.Children.Add(Row(10, Button("If something goes wrong", () => Web(choice.Help ?? all.Help), "small")));
                 if (wrong != null) body.Children.Add(Text(wrong, 12.5, Coral, wrap: true));
                 foot.Child = Wide(new Panel(), ejected ? null : Button("Eject", Eject).If(free), Button("Not Yet", () => done()), Button("It's Installed", () => { installed = choice.Id; done(); }, "warm"));
                 return;
