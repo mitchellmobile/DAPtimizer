@@ -410,16 +410,17 @@ struct WaitingView: View {
     let errors = pieces(err.fileHandleForReading)
     let wait = Waiting.shared.start()
     defer { Waiting.shared.end(wait) }
-    var finished = false, failure: String?
+    var finished = false, failure: String?, last = ""
     for await data in lines(out.fileHandleForReading) {
         Waiting.shared.end(wait)
         guard let e = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let type = e["type"] as? String else { continue }
         if type == "error" { failure = e["text"] as? String; finished = true; continue }
-        if type != "album" && type != "progress" { finished = true }
+        if type != "album" && type != "progress" { finished = true; last = type }
         handle(e, data)
     }
     var said = Data()
     for await d in errors { said.append(d) }
+    if finished && failure == nil { Usage.shared.ran(script, args, last) }
     let message = String(decoding: said, as: UTF8.self)
     return failure ?? (finished ? nil : message.isEmpty ? "It stopped unexpectedly." : String(message.suffix(500)))
 }
@@ -857,6 +858,7 @@ struct Main: View {
         .overlay(alignment: .bottom) { NoticeView(p: lists) }
         .overlay(alignment: .top) { WaitingView() }
         .overlay { TourView(store: store) }
+        .modifier(UsageQuestion(free: UserDefaults.standard.bool(forKey: "guideSeen") && Tour.shared.at == nil && cards.arrived == nil && cards.asking == nil && store.editing == nil))
         .onAppear { if !UserDefaults.standard.bool(forKey: "guideSeen") { Tour.shared.start(store) } }
         .frame(minWidth: 960, minHeight: 600)
         .preferredColorScheme(Look.bright ? .light : .dark)

@@ -62,7 +62,9 @@ The Android and Poweramp settings haven't been tried on a real device either. Tr
 
 ## What it sends online
 
-Looking up covers and song popularity sends artist, album and song names to Apple's and Deezer's public search. There are no accounts and no analytics.
+Looking up covers and song popularity sends artist, album and song names to Apple's and Deezer's public search. There are no accounts.
+
+The first time it opens, the app asks whether it may share which features you use. Unless you click **Share**, it sends nothing about that. If you do, it sends the feature's name, such as Sync, the app's version, your system and its version, and a random number that's new each time the app opens. [Aptabase](https://aptabase.com) counts them and works out your country and region from your internet address. Song names, artists, files and folders are never sent. [`usage.json`](usage.json) lists every name that can be sent, and the switch is in the app's settings.
 
 ## Build it
 

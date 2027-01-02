@@ -184,6 +184,15 @@ Click the gear at the top right, or choose **Settings** in the DAPtimizer menu.
 
 The change is immediate. The app remembers the colors of each style.
 
+## Sharing which features you use
+
+After the guide, the app asks once whether it may share which features you use. This shows which parts of DAPtimizer people use, and so what to improve.
+
+- **If you click Share:** the app sends a feature's name when you use it, such as Sync or Combine Discs, with the app's version and your system. It also sends a random number that's new each time the app opens. Aptabase, the service that counts them, works out your country and region from your internet address.
+- **If you click Don't Share:** nothing about your use is sent.
+
+Song names, artists, files, folders and your player are never sent. To change your answer, click the gear and use the **Share which features you use** switch.
+
 ## Bringing your music together
 
 If your music is spread over several folders and drives, open **Gather music** in the sidebar, under **Library maintenance**. You don't have to use it.

@@ -25,6 +25,7 @@ Skip `app/tools`, `desktop/tools`, `desktop/linux/python`, any `bin` or `obj`, `
 | `fit.py` | Fits a song to one DAP while Sync copies it (cover size, artist names, tag fixes) and keeps the ready-made covers per size |
 | `organize.py` | Gather music: copies songs from several places into one folder, with undo |
 | `firmware.py` | Downloads and checks a firmware for one player, and copies it to the card or the player's own drive. For a Q2 it also puts the unpacked update there, which the player installs when it's restarted with two buttons held |
+| `usage.py`, `usage.json` | Sends a feature's name to Aptabase when the person said yes. The JSON file holds the app key and every name that can be sent |
 | `host.py` | Everything that depends on the operating system. Mac, Windows and Linux versions of the same functions |
 | `players.json` | Player profiles: cover size, notes, playlist formats per firmware, and which firmware can be installed (`firmware`) |
 
@@ -48,6 +49,7 @@ The same feature usually lives in both apps, so a change to one normally needs t
 | Gather music | `Gather.swift` | `Gather.cs` |
 | Changing an artist by dragging | `Move.swift` | search for `Move` (record in `Model.cs`) |
 | Styles and color palettes | `Theme.swift` | `Look.cs`, `Ui.cs` (shared controls) |
+| Sharing which features are used | `Usage.swift` | `Usage` in `Engine.cs` |
 | First-run guide | `Tour.swift` | `Guide.cs` |
 | Data types | in each file | `Model.cs` |
 
@@ -71,7 +73,7 @@ tests/app_checks.sh                                                   # Mac app 
 tests/shots.sh FOLDER-WITH-SOME-ALBUMS PICTURES                       # Mac themes as pictures, and Gather
 ```
 
-`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks`, `genres` (needs songs tagged Hip-Hop, Rap, Boom Bap, Jazz and Jazz Fusion) or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
+`desktop/check` clicks through the desktop window without a screen. It takes a folder holding `engine/` (with `python/`) and `Music/`, then optionally `details` (song details, cover size and format warnings), `daps` (saved DAPs; needs the paths of two empty test cards), `fixes` (covers, discs and settings; needs two `Skull & Bones` discs and an album without a cover), `browse` (artist page, sidebar, DAP menu and every palette), `firmware` (needs the internet and the path of an empty test card), `format` (formatting a card; needs the path of an empty test card), `sync`, `looks`, `usage` (the question about sharing, and what is sent), `genres` (needs songs tagged Hip-Hop, Rap, Boom Bap, Jazz and Jazz Fusion) or `mix` (which songs a playlist gets; needs no songs). Set `HOME` to a folder inside it, or it refuses to run, so Gather never looks at real music.
 
 The Windows and Linux apps haven't been run on real computers. Say so instead of calling them tested.
 
@@ -88,6 +90,7 @@ The Windows and Linux apps haven't been run on real computers. Say so instead of
 - New features also go in the guide (`Tour.swift`, `Guide.cs`) and `How to use.md`. Anything a person would notice also gets a line in `CHANGELOG.md`, at the top under "Not released yet" (add that heading if it isn't there).
 - Visual changes go on all three systems. Keep text large, sidebar text most of all. Words are regular, and bold only points something out: the open row, an artist's name, trouble. Modern has a dark page and an iTunes-inspired light one with real contrast; Material You has both too; Original (`retro` in the code) is Winamp on Windows XP, and should look strongly vintage.
 - Colors are mixed from two per palette, the same way in `Tones` (`Theme.swift`) and `Palette` (`Look.cs`). Change both. Every palette, and any color a person picks, must leave words readable; the checks measure it.
+- Usage reporting is off until the person clicks Share, and sends only names from `usage.json`: never songs, artists, files, folders or players. A new feature that runs the engine gets a line there.
 - The details on the right never show an album that isn't on the page.
 
 ## App data

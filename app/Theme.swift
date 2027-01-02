@@ -372,6 +372,15 @@ struct SettingsPage: View {
                     ColorPicker("Choose your color", selection: Binding(get: { Color.rgb(look.ownColor(style)) }, set: { if let c = $0.hex { look.choose(color: c, for: style) } }), supportsOpacity: false).labelsHidden()
                 }
             }
+            if Usage.shared.available {
+                Divider()
+                Toggle(isOn: Binding(get: { Usage.shared.share == true }, set: { Usage.shared.answer($0) })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Share which features you use")
+                        Text(Usage.what).font(.ui(size: 14)).foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.toggleStyle(Flip()).controlSize(.small)
+            }
         }
         .font(.ui(size: 15)).foregroundStyle(Color.plain)
         .padding(24).frame(width: 680, alignment: .leading).background(Backdrop()).tint(.amber)

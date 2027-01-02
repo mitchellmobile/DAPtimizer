@@ -7,7 +7,7 @@ A="$T/Checks.app/Contents"; mkdir -p "$A/MacOS" "$A/Resources" "$T/src" "$T/home
 cp "$P"/app/*.swift "$T/src/"; sed -i '' 's/^@main struct DAPtimizerApp/struct DAPtimizerApp/' "$T/src/DAPtimizer.swift"; cp "$H/app_checks.swift" "$T/src/"
 SDK=/Library/Developer/CommandLineTools/SDKs/MacOSX26.5.sdk; [ -d "$SDK" ] || SDK=$(xcrun --show-sdk-path)
 nice swiftc -sdk "$SDK" -swift-version 5 -parse-as-library -target $(uname -m)-apple-macosx15.0 "$T"/src/*.swift -o "$A/MacOS/Checks"
-cp "$P"/*.py "$P/players.json" "$A/Resources/"; for x in "$TOOLS"/*(/) "$TOOLS/ffmpeg"; do ln -s "${x:A}" "$A/Resources/"; done
+cp "$P"/*.py "$P/players.json" "$P/usage.json" "$A/Resources/"; for x in "$TOOLS"/*(/) "$TOOLS/ffmpeg"; do ln -s "${x:A}" "$A/Resources/"; done
 printf 'import json, sys\nfor t in ["x" * 300000] + [f"\\u00e9\\u2028{i}" for i in range(3000)]:\n    sys.stdout.buffer.write((json.dumps({"type": "progress", "text": t}, ensure_ascii=False) + "\\n").encode())\nsys.stdout.flush()\nsys.exit("it broke")\n' > "$A/Resources/talk.py"
 printf 'import sys\nsys.stdin.read()\n' > "$A/Resources/stuck.py"  # says nothing, like a card waiting for macOS to allow it
 echo '<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>local.daptimizer.checks</string><key>CFBundleExecutable</key><string>Checks</string></dict></plist>' > "$A/Info.plist"

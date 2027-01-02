@@ -36,7 +36,7 @@ public static class Engine
         try { p.Start(); } catch (Exception x) { return x.Message; }
         started?.Invoke(() => { try { p.StandardInput.WriteLine("stop"); p.StandardInput.Flush(); } catch (Exception x) when (x is IOException or ObjectDisposedException or InvalidOperationException) { } });
         var errors = p.StandardError.ReadToEndAsync();
-        bool finished = false; string? failure = null;
+        bool finished = false; string? failure = null; var last = "";
         var spoke = new TaskCompletionSource(); _ = Watch(spoke.Task);
         while (await p.StandardOutput.ReadLineAsync() is { } line)
         {
@@ -45,12 +45,13 @@ public static class Engine
             try { e = line.Length > 50_000 ? await Task.Run(() => Parse(line)) : Parse(line); } catch (JsonException) { continue; }
             var type = e.Str("type");
             if (type == "error") { failure = e.Str("text"); finished = true; continue; }
-            if (type is not ("album" or "progress")) finished = true;
+            if (type is not ("album" or "progress")) { finished = true; last = type; }
             handle(e);
         }
         spoke.TrySetResult();
         var message = await errors;
         await p.WaitForExitAsync();
+        if (finished && failure == null) Usage.Ran(script, args, last);
         return failure ?? (finished ? null : message == "" ? "It stopped unexpectedly." : message[^Math.Min(500, message.Length)..]);
     }
 
@@ -63,6 +64,56 @@ public static class Engine
         await File.WriteAllTextAsync(file, text, new UTF8Encoding(false));
         try { return await use(file); }
         finally { try { File.Delete(file); } catch (IOException) { } }
+    }
+}
+
+/// Tells which features are used, only after the person said yes. usage.json lists every name that can be sent, and usage.py sends it.
+public static class Usage
+{
+    record Known(string Key, Dictionary<string, string> Features);
+    public const string Question = "Share which features you use?";
+    public const string What = "DAPtimizer can send the name of a feature when you use it, such as Sync, with the app's version and your system. Aptabase, the service that counts them, works out your country and region from your internet address. Songs, artists, files and folders are never sent.";
+    static readonly string session = Guid.NewGuid().ToString();  // a new one each time the app opens, never saved
+    static Known? known; static bool read;
+    static Known? List
+    {
+        get
+        {
+            if (read) return known;
+            read = true;
+            try { known = Json.Read<Known>(File.ReadAllText(Path.Combine(Engine.Folder, "usage.json"))); } catch (Exception x) when (x is IOException or JsonException or UnauthorizedAccessException) { }
+            return known;
+        }
+    }
+    public static bool Available => List != null && (List.Key != "" || Environment.GetEnvironmentVariable("DAPTIMIZER_TEST_USAGE") != null);
+
+    public static void Answer(bool yes)
+    {
+        var first = yes && Settings.Now.ShareUsage != true;
+        Settings.Now.ShareUsage = yes; Settings.Now.Save();
+        if (first) Note("open");
+    }
+
+    /// Asks once, after the guide.
+    public static async Task Begin()
+    {
+        Note("open");
+        if (!Available || Settings.Now.ShareUsage != null) return;
+        do await Task.Delay(1000); while (Guide.Showing);
+        if (await App.Ask(Question, What + " You can change this in Settings.", ["Share", "Don't Share"]) is { } said) Answer(said == "Share");
+    }
+
+    /// A program of the engine did what it was asked. `last` is the last thing it said.
+    public static void Ran(string script, IEnumerable<string> args, string last)
+    {
+        if (last is not ("edits" or "exists" or "there") && args.FirstOrDefault(a => a != "--app") is { } what) Note($"{script} {what}");  // those are only a preview or a question
+    }
+
+    static void Note(string feature)
+    {
+        if (!Available || Settings.Now.ShareUsage != true || !List!.Features.ContainsKey(feature)) return;
+        var version = (System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(Usage).Assembly)?.InformationalVersion ?? "").Split('+')[0];
+        _ = Engine.Run("usage.py", session, [feature, version], null, _ => { });
     }
 }
 
@@ -88,6 +139,7 @@ public class Settings
     public int CoverChoice { get; set; }  // 0 fits the player
     public string[] Firmware { get; set; } = [];
     public bool GuideSeen { get; set; }
+    public bool? ShareUsage { get; set; }  // null until the person has answered
     public string Theme { get; set; } = "dark";
     public Dictionary<string, int> Palettes { get; set; } = [];  // the palette of each style, by its place in the list
     public Dictionary<string, int> OwnColors { get; set; } = [];

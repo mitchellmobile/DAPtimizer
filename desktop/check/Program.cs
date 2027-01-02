@@ -5,8 +5,10 @@ using DAPtimizer; using Page = DAPtimizer.Page;
 var dir = args[0]; var shots = Path.Combine(dir, "shots"); Directory.CreateDirectory(shots);
 Settings.Path = Path.Combine(dir, "app.json"); Engine.Folder = Path.Combine(dir, "engine"); Engine.Python = Path.Combine(Engine.Folder, "python", "bin", "python3");
 if (!(Environment.GetEnvironmentVariable("HOME") ?? "").StartsWith(dir)) { Console.WriteLine("Set HOME to a folder inside " + dir + " first, so this never looks at real music."); return 1; }
-File.WriteAllText(Settings.Path, Json.Write(new Settings { Library = Path.Combine(dir, "Music"), GuideSeen = args.Length > 1 }));
-if (args.Length > 1 && args[1] == "daps") File.WriteAllText(Settings.Path, Json.Write(new { Library = Path.Combine(dir, "Music"), GuideSeen = true, Player = "shanling-q2", Names = "guests", CoverChoice = 500, Firmware = new[] { "q2-fake", Player.All.First(p => p.Id == "shanling-q2").Playlists[^1].Id } }));
+File.WriteAllText(Settings.Path, Json.Write(new Settings { Library = Path.Combine(dir, "Music"), GuideSeen = args.Length > 1, ShareUsage = args.Length > 1 && args[1] == "usage" ? null : false }));
+if (args.Length > 1 && args[1] == "daps") File.WriteAllText(Settings.Path, Json.Write(new { Library = Path.Combine(dir, "Music"), GuideSeen = true, ShareUsage = false, Player = "shanling-q2", Names = "guests", CoverChoice = 500, Firmware = new[] { "q2-fake", Player.All.First(p => p.Id == "shanling-q2").Playlists[^1].Id } }));
+System.Net.HttpListener? service = null;  // stands in for Aptabase, so a check never reaches the real one
+if (args.Length > 1 && args[1] == "usage") { service = new(); service.Prefixes.Add("http://127.0.0.1:48613/"); service.Start(); Environment.SetEnvironmentVariable("DAPTIMIZER_TEST_USAGE", "http://127.0.0.1:48613"); }
 AppBuilder.Configure<TheApp>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
 int bad = 0, n = 0; var clock = System.Diagnostics.Stopwatch.StartNew();
 void Ok(bool ok, string what) { Console.WriteLine($"{(ok ? "ok  " : "BAD ")} {what}"); if (!ok) bad++; }
@@ -79,6 +81,7 @@ async Task Main_()
     w.Begin(); await Task.Delay(500);
     var short_ = args.Length > 1 && args[1] == "sync"; if (short_) { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await SyncPart(); return; }
     if (args.Length > 1 && args[1] == "fixes") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FixesPart(); return; }
+    if (args.Length > 1 && args[1] == "usage") { await UsagePart(); return; }
     if (args.Length > 1 && args[1] == "format") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await FormatPart(args[2]); return; }
     if (args.Length > 1 && args[1] == "daps") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DapsPart(args[2], args[3]); return; }
     if (args.Length > 1 && args[1] == "details") { await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); await DetailsPart(); return; }
@@ -279,6 +282,25 @@ async Task DapsPart(string one, string two)
     Plug(null); await Look_(null); Plug(two); _ = C.FindCards(); _ = C.Watch(); await Wait(() => Says("Which DAP is"), "a card connected while the app is busy still asks", 20); await Press("Not Now");
     await Look_(null); await Look_(two); await Wait(() => Says("Which DAP is"), "the question again", 15); Ok(Says("Which DAP is"), "its card asks again"); await Press("Add Gym Echo\u2026"); await Task.Delay(500); await Press("Save"); await Task.Delay(500); Ok(Daps.List.Length == 2 && Daps.Now is { Name: "Gym Echo", Model: "echo-mini" } && C.Card?.Path == two, "a new DAP can be made for it: " + Daps.Now.Name); Daps.Remove(Daps.Now.Id); C.Follow();
     await Look_(null); await Look_(two); await Wait(() => Says("Which DAP is"), "the last question", 15); await Press("It's Not a DAP"); await Task.Delay(300); await Written(); Ok(Tag(two) == "", "a drive that isn't a DAP loses the file"); await Look_(null); await Look_(two); Ok(!Says("Which DAP is") && C.Card?.Path != two, "a drive that isn't a DAP is left alone"); Plug(null);
+}
+/// The question about sharing which features are used, and what is sent after each answer.
+async Task UsagePart()
+{
+    List<string> sent = []; bool? Said() => Json.Read<Settings>(File.ReadAllText(Settings.Path))?.ShareUsage;
+    _ = Task.Run(async () => { while (true) { var c = await service!.GetContextAsync(); using var r = new StreamReader(c.Request.InputStream); var t = await r.ReadToEndAsync(); lock (sent) sent.Add(t); c.Response.Close(); } });
+    bool Got(string name) { lock (sent) return sent.Any(t => t.Contains($"\"eventName\": \"{name}\"")); }
+    async Task Optimize() { App.Store.Filter = Filter.All; await Task.Delay(300); await Press(Fixes.ReviewLabel(App.Store.Needs.Length)); await Press($"Apply to {Say.Plural(App.Store.Needs.Length, "Album")}"); await Wait(() => Find("Done") != null, "optimizing", 90); await Press("Done"); }
+    await Wait(() => Find("Don't Share") != null, "the question"); await Shot("usage question");
+    Ok(sent.Count == 0 && Said() == null, "nothing is sent before the answer");
+    await Press("Don't Share"); await Wait(() => App.Store.HasLoaded && App.Store.Phase == Phase.Idle && App.Lists.Loaded && App.Cards.Busy == null, "the first scan"); Ok(Said() == false, "no is remembered");
+    await Optimize(); await Task.Delay(1500); Ok(sent.Count == 0, "and nothing is sent after it");
+    await Press("Settings"); await Task.Delay(300); await Shot("usage switch");
+    async Task Flip() => await Click(All().OfType<Avalonia.Controls.Primitives.ToggleButton>().LastOrDefault(t => Avalonia.Automation.AutomationProperties.GetName(t) == "Share which features you use"), "the switch");
+    await Flip(); await Wait(() => Got("Open the app"), "the first name"); Ok(Said() == true, "the switch turns it on"); await Press("Done");
+    await Press("Undo last run"); await Press("Undo"); await Wait(() => Find("Done") != null, "undo", 60); await Press("Done"); await Wait(() => Got("Undo Last Run"), "the undo");
+    Ok(sent.Count == 2 && !sent.Any(t => t.Contains(dir) || t.Contains("Music")), $"only the names are sent, and the checks in between aren't ({sent.Count})");
+    await Press("Settings"); await Task.Delay(300); await Flip(); await Press("Done"); Ok(Said() == false, "and off");
+    await Optimize(); await Task.Delay(1500); Ok(sent.Count == 2, "nothing is sent once it's off");
 }
 async Task Looks()
 {

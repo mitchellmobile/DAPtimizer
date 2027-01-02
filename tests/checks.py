@@ -1678,6 +1678,45 @@ print("read", sorted(read))
     check("so is a larger folder image", any(c[0] == "cover" for c in w.scan()["albums"][0]["changes"]))
 
 
+@test
+def usage_sends_only_a_feature_name():
+    import http.server, threading
+    got = []
+
+    class Service(http.server.BaseHTTPRequestHandler):
+        def do_POST(self):
+            got.append((self.path, json.loads(self.rfile.read(int(self.headers["Content-Length"])))))
+            self.send_response(200), self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    server = http.server.HTTPServer(("127.0.0.1", 0), Service)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    w = World()
+
+    def use(feature, to=f"http://127.0.0.1:{server.server_port}"):
+        env = {k: v for k, v in w.env().items() if k != "DAPTIMIZER_TEST_USAGE"} | ({"DAPTIMIZER_TEST_USAGE": to} if to else {})
+        return subprocess.run([sys.executable, "-I", "-B", str(ENGINE / "usage.py"), "abc", feature, "1.0"], env=env, capture_output=True, text=True)
+
+    r = use("sync.py sync")
+    e = got[0][1][0] if got else {}
+    check("a feature is sent by its name", len(got) == 1 and got[0][0] == "/api/v0/events" and e["eventName"] == "Sync" and e["sessionId"] == "abc", got or r)
+    check("with the version and system, and nothing else", set(e) == {"timestamp", "sessionId", "eventName", "systemProps", "props"} and e["props"] == {}
+          and set(e["systemProps"]) == {"isDebug", "osName", "osVersion", "appVersion", "sdkVersion"}, e)
+    use("/Music/Band/Secret.flac"), use("sync.py plan")
+    check("anything that isn't a feature is never sent", len(got) == 1, got)
+    use("sync.py sync", None)
+    check("tests never reach the real service", len(got) == 1)
+    server.shutdown(), server.server_close()
+    r = use("sync.py sync")
+    check("no connection is no problem", r.returncode == 0 and not r.stderr, r.stderr)
+    known = json.loads((ENGINE / "usage.json").read_text(encoding="utf-8"))
+    check("the key is empty or an Aptabase one", re.fullmatch(r"(A-(EU|US)-\d+)?", known["key"]), known["key"])
+    odd = [f for f in known["features"] if f != "open" and f'"{f.split()[1]}"' not in next(x for x in (ENGINE / f.split()[0]).read_text(encoding="utf-8").splitlines() if "choices=[" in x and '"on"' not in x)]
+    check("every feature is something the engine does", not odd, odd)
+
+
 def main():
     print("Engine:", ENGINE)
     try:

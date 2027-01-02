@@ -21,6 +21,6 @@
     <AvaloniaResource Include="icon.png" Condition="Exists('icon.png')" />
   </ItemGroup>
   <ItemGroup>
-    <None Include="../../*.py;../../players.json" LinkBase="engine" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../*.py;../../players.json;../../usage.json" LinkBase="engine" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
