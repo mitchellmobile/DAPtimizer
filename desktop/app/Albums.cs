@@ -26,7 +26,7 @@ public class AlbumPage : UserControl
         page.Children.Add(bar);
         var g = new Grid { ColumnDefinitions = new("*,1,340") };
         var covers = new DockPanel();
-        var head = new Part(() => (App.Store.Filter, App.Store.Albums, App.Store.Skipped, App.Store.Search, App.Store.HasLoaded, App.Store.Unavailable, App.Store.Folder, Settings.Now.SortByArtist), Health); DockPanel.SetDock(head, Dock.Top); covers.Children.Add(head);
+        var head = new Part(() => (App.Store.Filter, App.Store.Albums, App.Store.Skipped, App.Store.Search, App.Store.HasLoaded, App.Store.Unavailable, App.Store.Folder, (Settings.Now.SortByArtist, App.Store.Phase)), Health); DockPanel.SetDock(head, Dock.Top); covers.Children.Add(head);
         covers.Children.Add(new Part(() => (App.Store.Filter, App.Store.Albums, App.Store.Skipped, App.Store.Search, App.Store.HasLoaded, (App.Store.Unavailable, App.Store.Folder), (columns, Settings.Now.SortByArtist), App.Store.Filter.Page == Page.Artist ? App.Lists.Songs : null), Albums));
         g.Children.Add(guide.Spot("albums", covers));
         g.Children.Add(Upright().In(1));
@@ -61,7 +61,8 @@ public class AlbumPage : UserControl
         var words = page == Page.Skipped ? s.Skipped.Length == 0 ? "" : "These were left as they are." : Say.Plural(n, "album") + (s.Search.Trim() == "" ? "" : " found");
         var line = Wide(Text(words, color: Soft), page == Page.Skipped ? null : Text("Sort by", color: Soft), page == Page.Skipped ? null : Segments([("Album title", !by, () => Sort(false)), ("Artist name", by, () => Sort(true))]));
         line.MinHeight = 34; line.SizeChanged += (_, e) => line.Children[0].IsVisible = page == Page.Skipped || e.NewSize.Width >= 340;  // sorting comes first in a small window
-        return new Border { Padding = new(24, 16, 24, 12), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Col(12, Tiles([.. l]), line) };
+        var pick = page == Page.Skipped ? null : Wide(Text("Hold Ctrl to pick several albums", color: Soft, wrap: true), Button(Combine.Label, () => App.ShowDiscs(), "small").If(s.Phase == Phase.Idle));
+        return new Border { Padding = new(24, 16, 24, 12), BorderBrush = Line, BorderThickness = new(0, 0, 0, 1), Child = Col(12, Tiles([.. l]), line, pick) };
     }
 
     // ---------- the covers ----------

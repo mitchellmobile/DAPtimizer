@@ -171,6 +171,53 @@ struct Combine: Identifiable {
         albums = list.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
         title = list.compactMap(\.whole).first ?? albums.first?.title ?? ""
     }
+
+    /// Every album in the library that shows as separate discs.
+    @MainActor static func found(_ store: Store) -> [Combine] {
+        store.albums.filter { $0.apart.count > 1 && $0.apart.first == $0.id }.compactMap { Combine($0, store) }.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+    @MainActor static func label(_ store: Store) -> String {
+        let n = store.albums.filter { $0.apart.count > 1 && $0.apart.first == $0.id }.count
+        return n > 0 ? "Combine Discs (\(n))…" : "Combine Discs…"
+    }
+}
+
+/// The albums that come as separate discs, to pick one to combine.
+struct DiscsSheet: View {
+    let store: Store
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        let found = Combine.found(store)  // looked up each time, so a new scan never leaves old albums on show
+        VStack(alignment: .leading, spacing: 16) {
+            Text(found.isEmpty ? "No separate discs found" : "Combine discs").font(.ui(size: 19))
+            if !found.isEmpty {
+                Text("Your player shows each disc of these as its own album. Choose one to check its order and name. Nothing changes until you confirm.").foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+                if found.count > 5 { ScrollView { rows(found) }.frame(height: 340).background(Color.veil(0.05), in: Box(10)) } else { rows(found).background(Color.veil(0.05), in: Box(10)) }
+            }
+            Text((found.isEmpty ? "To combine discs yourself" : "If an album is missing here") + ", close this, hold Command and click each of its discs, then click Combine into One Album in the panel on the right.")
+                .foregroundStyle(.quiet).fixedSize(horizontal: false, vertical: true)
+            HStack { Spacer(); Button("Close", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction) }
+        }
+        .font(.ui(size: 15)).buttonStyle(PlainPlate()).padding(24).frame(width: 540)
+    }
+
+    func rows(_ found: [Combine]) -> some View {
+        LazyVStack(spacing: 0) {
+            ForEach(found) { c in
+                HStack(spacing: 12) {
+                    Cover(album: c.albums[0], radius: 5).frame(width: 48, height: 48)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(c.title).font(.ui(size: 15)).lineLimit(2)
+                        Text("\(c.albums[0].artist), \(c.albums.count) discs").font(.ui(size: 14)).foregroundStyle(.quiet).lineLimit(1)
+                    }
+                    Spacer(minLength: 8)
+                    Button("Combine…") { store.nextCombine = c; dismiss() }.disabled(store.phase != .idle).accessibilityLabel("Combine \(c.title)")
+                }.padding(10)
+                if c.id != found.last?.id { Divider() }
+            }
+        }
+    }
 }
 
 struct CombineSheet: View {

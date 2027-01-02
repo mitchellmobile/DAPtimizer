@@ -4,6 +4,16 @@ What changed in each version of DAPtimizer, newest first. Each version's name li
 
 A DAP is a digital audio player, such as the Shanling Q2.
 
+## Not released yet
+
+### New
+
+- **Combine Discs in Music health:** a button at the top lists every album that shows up as separate discs, so you can combine each one without looking for its discs first.
+
+### Changed
+
+- **Music health** says again that you can hold Command (Ctrl on Windows and Linux) to pick several albums. That hint was lost in 1.0 RC 1.3.2.
+
 ## [1.0 RC 1.3.3](https://github.com/mitchellmobile/DAPtimizer/releases/tag/v1.0-rc.1.3.3) (2027-01-01)
 
 The Windows and Linux apps have the same changes. They haven't been tried on real computers yet.

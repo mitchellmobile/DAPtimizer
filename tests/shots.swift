@@ -159,6 +159,7 @@ import AppKit
             if let a = store.albums.first(where: \.nocover) ?? store.albums.first { store.selection = [a.id]; let d = window(Details(store: store, lists: lists).info(a).frame(maxHeight: .infinity, alignment: .top).background(Backdrop()), 340, 760); await shot(d, "\(t.rawValue) no cover"); d.close() }
             if let a = store.albums.first(where: { $0.apart.count > 1 }), let c = Combine(a, store) {
                 store.selection = [a.id]; let d = window(Details(store: store, lists: lists).info(a).frame(maxHeight: .infinity, alignment: .top).background(Backdrop()), 340, 760); await shot(d, "\(t.rawValue) disc"); d.close()
+                let l = window(DiscsSheet(store: store).background(Backdrop()), 540, 340); await shot(l, "\(t.rawValue) separate discs"); l.close()
                 let n = window(CombineSheet(store: store, lists: lists, cards: cards, c: c).background(Backdrop()), 500, 560); await shot(n, "\(t.rawValue) combine"); n.close()
                 let m = window(CoverSheet(store: store, cards: cards, album: a).background(Backdrop()), 780, 570); try? await Task.sleep(for: .seconds(5)); await shot(m, "\(t.rawValue) cover"); m.close()
             }
