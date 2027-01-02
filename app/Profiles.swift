@@ -262,6 +262,7 @@ struct DapSheet: View {
                 GridRow { Text("Model"); Picker("Model", selection: Binding(get: { d.player?.id ?? "" }, set: { if $0 != d.model { model($0) } })) {
                     ForEach(Player.by(company)) { Text($0.short).tag($0.id) }
                 }.labelsHidden() }
+                if let t = d.player?.untested { GridRow { Text(""); Text(t).font(.ui(size: 14)).foregroundStyle(.quiet) } }
                 GridRow { Text("Firmware"); Picker("Firmware", selection: Binding(get: { d.format?.id ?? "" }, set: { d.firmware = $0 })) { ForEach(d.player?.playlists ?? []) { Text($0.name).tag($0.id) } }.labelsHidden() }
                 if d.player?.firmware != nil {
                     GridRow {

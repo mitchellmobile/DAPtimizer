@@ -19,11 +19,13 @@ public record PlaylistFormat(string Id, string Name, string Folder, string Style
     public override string ToString() => Name;
 }
 
-public record Player(string Id, string Maker, string Name, string Screen, int Cover, bool? Tidy, string Note, PlaylistFormat[] Playlists, Firmwares? Firmware = null)
+public record Player(string Id, string Maker, string Name, string Screen, int Cover, bool? Tidy, string Note, PlaylistFormat[] Playlists, Firmwares? Firmware = null, bool? Tested = null)
 {
     public override string ToString() => Name;
     /// The name without the company in front, for a list that only has that company's players. "Android with Poweramp" stays whole.
     public string Short => Name.StartsWith(Maker + " ") && !char.IsLower(Name[Maker.Length + 1]) ? Name[(Maker.Length + 1)..] : Name;
+    /// What to say when nobody has tried its settings on a real one yet.
+    public string? Untested => Tested == true ? null : "Not yet tested on a real player.";
     static Player[]? all;
     public static Player[] All => all ??= Json.Read<Player[]>(File.ReadAllText(Path.Combine(Engine.Folder, "players.json"))) ?? [];
 }

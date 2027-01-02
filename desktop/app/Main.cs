@@ -201,7 +201,7 @@ public class MainWindow : Window
     {
         var info = Ui.Button(Icon("info", 15, Soft), () => { }, "plain").Named("About this DAP's settings");
         info.Flyout = new Flyout { Placement = PlacementMode.RightEdgeAlignedTop };
-        ((Flyout)info.Flyout).Opening += (_, _) => ((Flyout)info.Flyout).Content = Col(8, Text(App.Store.Player.Name, 14), Text(App.Store.Player.Note, 13, wrap: true)).At(new(6)).Wid(290);
+        ((Flyout)info.Flyout).Opening += (_, _) => ((Flyout)info.Flyout).Content = Col(8, Text(App.Store.Player.Name, 14), App.Store.Player.Untested is { } untested ? Note(untested) : null, Text(App.Store.Player.Note, 13, wrap: true)).At(new(6)).Wid(290);
         return new Border
         {
             Background = Look.Retro ? Avalonia.Media.Brushes.Black : Look.Now.Bright ? Raised : Fill, BorderBrush = Line, BorderThickness = new(Look.Now.Bright || Look.Retro ? 1 : 0), [Avalonia.Controls.Documents.TextElement.ForegroundProperty] = Look.Retro ? Amber : Bright, CornerRadius = R(12), Padding = new(14), Margin = new(10, 12, 10, 8),

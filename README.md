@@ -35,7 +35,7 @@ The current version is **1.0 RC 1.3.3** (release candidate 1.3.3). Get it from [
 | Snowsky Echo Mini | 170 px |
 | Android with Poweramp | 720 px |
 
-The Shanling settings other than the Q2's come from specifications, manuals and reviews, and haven't been tried on the players yet.
+Only the Shanling Q2 and the Fosi Audio DAP Neo have been tried on real players. The settings for the others come from specifications, manuals, reviews and forums, and the app marks those players **Not yet tested**. Firmware has only been installed on a real Q2.
 
 ## What it does
 
@@ -58,7 +58,7 @@ The Shanling settings other than the Q2's come from specifications, manuals and 
 | Windows (64-bit) | Not yet tried on a real computer |
 | Linux (64-bit Intel or AMD) | Not yet tried on a real computer |
 
-The Android and Poweramp settings haven't been tried on a real device either. Try DAPtimizer on a copy of some music first. Reports of what works and what doesn't are welcome in Issues.
+Try DAPtimizer on a copy of some music first. Reports of what works and what doesn't are welcome in Issues.
 
 ## What it sends online
 
