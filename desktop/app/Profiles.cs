@@ -265,6 +265,7 @@ public static class Profiles
                 rest.Children.Clear();
                 rest.Children.Add(Line("Company", Choose("Company", Player.All.Select(p => p.Maker).Distinct(), m => m == d.Player.Maker, m => Model(Player.All.First(p => p.Maker == m))).Wide_()));
                 rest.Children.Add(Line("Model", Choose("Model", Player.All.Where(p => p.Maker == d.Player.Maker).Select(p => new Pick(p.Id, p.Short)), p => p.Id == d.Player.Id, p => Model(Player.All.First(x => x.Id == p.Id))).Wide_()));
+                if (d.Player.Untested is { } untested) rest.Children.Add(Line("", Note(untested)));
                 rest.Children.Add(Line("Firmware", Choose("Firmware", d.Player.Playlists, f => f.Id == d.Format?.Id, f => Set(d with { Firmware = f.Id })).Wide_()));
                 if (d.Player.Firmware != null) rest.Children.Add(Line("", Wide(Note("Choose what's on the player now, or install another one."), Button("Install Firmware\u2026", () => { d = d with { Name = Clean() }; flash = true; close(); }, "small"))));
                 rest.Children.Add(Line("Covers", Choose("Covers", covers, p => p.Id == (!d.Covers ? "-1" : custom ? "-2" : $"{d.CoverChoice}"), p =>

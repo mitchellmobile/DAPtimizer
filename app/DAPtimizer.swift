@@ -26,6 +26,7 @@ struct Player: Decodable, Identifiable, Hashable {
     let id, maker, name, screen: String
     let cover: Int
     let tidy: Bool?
+    var tested: Bool? = nil   // true once its settings have been tried on a real one
     let note: String
     let playlists: [PlaylistFormat]
     var firmware: Firmwares? = nil   // what can be installed on it
@@ -33,6 +34,8 @@ struct Player: Decodable, Identifiable, Hashable {
         guard let u = Bundle.main.url(forResource: "players", withExtension: "json"), let d = try? Data(contentsOf: u) else { return [] }
         return (try? JSONDecoder().decode([Player].self, from: d)) ?? []
     }()
+    /// What to say when nobody has tried its settings on a real one yet.
+    var untested: String? { tested == true ? nil : "Not yet tested on a real player." }
     /// The manufacturers, in the order of the file.
     static let makers: [String] = all.reduce(into: []) { if !$0.contains($1.maker) { $0.append($1.maker) } }
     static func by(_ maker: String) -> [Player] { all.filter { $0.maker == maker } }

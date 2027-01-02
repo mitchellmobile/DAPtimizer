@@ -690,6 +690,8 @@ def player_profiles():
     check("players of one maker are together", all(m == makers[i - 1] or m not in makers[:i] for i, m in enumerate(makers)), makers)
     ids, firms = [p["id"] for p in everyone], [f["id"] for p in everyone for f in p["playlists"]]
     check("no two players or firmwares share an ID", len(set(ids)) == len(ids) and len(set(firms)) == len(firms), firms)
+    tried = [p["id"] for p in everyone if p.get("tested")], [p["id"] for p in everyone if p.get("firmware", {}).get("tested")]
+    check("only players tried for real count as tested", tried == (["shanling-q2", "fosi-dap-neo"], ["shanling-q2"]), tried)
     w = World()
     w.card = image("fat32")
     flac(w.lib / "Band/Album/01.flac", "One", "Band", "Album", 1, 440)

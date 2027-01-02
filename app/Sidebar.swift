@@ -144,6 +144,7 @@ struct PlayerCard: View {
                     .popover(isPresented: $info, arrowEdge: .trailing) {
                         VStack(alignment: .leading, spacing: 8) {
                             Text(store.player?.name ?? "").font(.ui(size: 17))
+                            if let t = store.player?.untested { Text(t).foregroundStyle(.quiet) }
                             Text(store.player?.note ?? "").fixedSize(horizontal: false, vertical: true)
                         }.font(.ui(size: 15)).foregroundStyle(Color.plain).padding(16).frame(width: 270, alignment: .leading).background(Color.raised)
                     }

@@ -57,7 +57,7 @@ When you add a DAP, choose its **Company** first. The **Model** list then shows 
 | 480 px | M1s, M2s, M3s, M5 |
 | 720 px | M5 Ultra |
 
-Sizes come from each player's screen, because Shanling doesn't publish a cover limit. These settings come from specifications, manuals and reviews, and haven't been tried on the players yet. Playlist import isn't confirmed for the M0 Pura, M0s, M1s and M5 Ultra, and opening playlists from folders isn't confirmed for the M1, M2s and M5. The app says so next to the playlist. For a Shanling that runs Android, choose **Android with Poweramp**.
+Sizes come from each player's screen, because Shanling doesn't publish a cover limit. These settings come from specifications, manuals and reviews, and haven't been tried on the players yet, so the app shows **Not yet tested** under the model. The Snowsky Echo Mini and Android with Poweramp show it too. Playlist import isn't confirmed for the M0 Pura, M0s, M1s and M5 Ultra, and opening playlists from folders isn't confirmed for the M1, M2s and M5. The app says so next to the playlist. For a Shanling that runs Android, choose **Android with Poweramp**.
 
 ## Installing another firmware
 
@@ -96,7 +96,7 @@ Under **Install**, pick the maker's own. Click **Open Its Page**, download the f
 - **kanofw on a DAP Neo** can't be replaced from here. Go back to Fosi's own firmware first, with the steps on kanofw's page.
 - **If the player doesn't start,** click **If something goes wrong** for its recovery steps.
 
-Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons. No firmware has been installed on a real M1 Plus or DAP Neo with it yet.
+Hydos doesn't run on the Q2. The Q2 Pod, M1+ Music and Hydos downloads have been checked with this app. On a real Q2, Q2 Pod 2.1.4 was installed over Shanling's V1.39 with the buttons. No firmware has been installed on a real M1 Plus or DAP Neo with it yet, and the app says **Not yet tested** before you click **Flash**.
 
 ## Optimization settings
 
